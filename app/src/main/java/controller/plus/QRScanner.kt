@@ -1,0 +1,307 @@
+package controller.plus
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.ImageFormat
+import android.graphics.*
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.*
+import android.media.ImageReader
+import android.os.*
+import android.view.*
+import android.widget.*
+import com.google.zxing.*
+import com.google.zxing.common.HybridBinarizer
+import kotlin.math.*
+
+class QRScanner(private val activity:Activity,private val onProblem:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:(()->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
+ private val thread=HandlerThread("tap-qr").apply{start()};private val worker=Handler(thread.looper);private val main=Handler(Looper.getMainLooper())
+ private var camera:CameraDevice?=null;private var capture:CameraCaptureSession?=null;private var reader:ImageReader?=null;private var found=false;private var lastScan=0L
+ /** ENTER CODE is open over the scanner: the camera stops reading until it comes back. */
+ @Volatile private var paused=false;@Volatile private var repeating:CaptureRequest?=null
+ private val preview=TextureView(activity)
+ private val message=ControllerLCD(activity).apply {
+   title=tr("Scan QR")
+   text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")
+ }
+ override fun onCreate(state:Bundle?){
+   super.onCreate(state)
+   preview.surfaceTextureListener=this
+   val console=ScannerConsole(activity,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
+   setContentView(console)
+   window?.apply {
+     setBackgroundDrawableResource(android.R.color.black);setWindowAnimations(0);setLayout(-1,-1)
+     decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+   }
+   displays.registerDisplayListener(turned,main)
+   setOnDismissListener{displays.unregisterDisplayListener(turned);capture?.close();camera?.close();reader?.close();thread.quitSafely()}
+ }
+ // The camera turns its picture upright for the device's natural orientation (portrait on phones,
+ // landscape on most tablets); the app turns it back by the screen's rotation, as Google's Camera2
+ // sample and CameraX do (ScannerCamera.plan). 1.13.2 never turned it, so in landscape the picture
+ // lay on its side (seen on a tablet, 12 Nov 2026). An emulator keeps its phone upright while the
+ // app is in landscape, so there a correct preview looks sideways until the emulator is turned too.
+ private var sensorOrientation=90;private var bufferW=1280;private var bufferH=720
+ private val displays=activity.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+ private val turned=object:android.hardware.display.DisplayManager.DisplayListener{
+   override fun onDisplayAdded(id:Int){};override fun onDisplayRemoved(id:Int){}
+   override fun onDisplayChanged(id:Int){fit()}
+ }
+ private fun displayDegrees():Int{
+   val rotation=(if(Build.VERSION.SDK_INT>=30)activity.display else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay)?.rotation?:Surface.ROTATION_0
+   return when(rotation){Surface.ROTATION_90->90;Surface.ROTATION_180->180;Surface.ROTATION_270->270;else->0}
+ }
+ private fun fit(){
+   val w=preview.width.toFloat();val h=preview.height.toFloat();if(w<=0f||h<=0f)return
+   val plan=ScannerCamera.plan(w,h,bufferW,bufferH,sensorOrientation,displayDegrees())
+   preview.setTransform(Matrix().apply{setScale(plan.sx,plan.sy,w/2,h/2);postRotate(plan.degrees,w/2,h/2);postScale(plan.scale,plan.scale,w/2,h/2)})
+ }
+ /**
+  * ENTER CODE opens the code's LCD over the scanner. BACK comes back here and the camera reads
+  * again; a found link closes both and goes where a scanned code's link goes ([onCode]).
+  */
+ private fun enterCode(){
+   val joined=onCode?:return
+   if(found)return
+   paused=true;runCatching{capture?.stopRepeating()}
+   JoinCodePanel(activity,{paused=false;resume()}){link->found=true;dismiss();joined(link)}.show()
+ }
+ private fun resume(){val session=capture?:return;val request=repeating?:return;runCatching{session.setRepeatingRequest(request,null,worker)}}
+ private fun failed(code:String){main.post{message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")+"\n"+StatusCatalog.of(code).shownLine;onProblem(code)}}
+ @SuppressLint("MissingPermission") private fun open(surface:SurfaceTexture){
+   if(activity.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){failed("S1");return}
+   val manager=activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+   try{
+     val id=manager.cameraIdList.firstOrNull{manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_BACK}?:manager.cameraIdList.first()
+     val traits=manager.getCameraCharacteristics(id)
+     sensorOrientation=traits.get(CameraCharacteristics.SENSOR_ORIENTATION)?:90
+     // Continuous focus only where the camera has it: asking a fixed-focus camera for it can fail the request.
+     val focus=traits.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)==true
+     val map=traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);val screen=activity.resources.displayMetrics
+     val tries=ScannerCamera.attempts(map?.getOutputSizes(ImageFormat.YUV_420_888)?.map{it.width to it.height}.orEmpty(),
+       map?.getOutputSizes(SurfaceTexture::class.java)?.map{it.width to it.height}.orEmpty(),
+       max(screen.widthPixels,screen.heightPixels),min(screen.widthPixels,screen.heightPixels))
+     manager.openCamera(id,object:CameraDevice.StateCallback(){
+       override fun onOpened(device:CameraDevice){camera=device;configure(device,surface,tries,0,focus)}
+       override fun onDisconnected(device:CameraDevice){device.close();failed("S4")}
+       override fun onError(device:CameraDevice,error:Int){device.close();failed("S4")}
+     },worker)
+   }catch(_:Exception){failed("S4")}
+ }
+ /** Starts the preview and the code reader at one size; when the camera refuses it, the next smaller one. */
+ private fun configure(device:CameraDevice,surface:SurfaceTexture,tries:List<Pair<Pair<Int,Int>,Pair<Int,Int>>>,step:Int,focus:Boolean){
+   if(step>=tries.size){device.close();failed("S4");return}
+   val (scan,view)=tries[step]
+   bufferW=view.first;bufferH=view.second;main.post{fit()}
+   reader?.close()
+   surface.setDefaultBufferSize(view.first,view.second)
+   val display=Surface(surface);val input=ImageReader.newInstance(scan.first,scan.second,ImageFormat.YUV_420_888,2);reader=input
+   input.setOnImageAvailableListener({read(it)},worker)
+   val next={display.release();configure(device,surface,tries,step+1,focus)}
+   try{device.createCaptureSession(listOf(display,input.surface),object:CameraCaptureSession.StateCallback(){
+     override fun onConfigured(session:CameraCaptureSession){capture=session
+       try{val request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply{addTarget(display);addTarget(input.surface);if(focus)set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)}.build()
+         repeating=request;if(!paused)session.setRepeatingRequest(request,null,worker)}catch(_:Exception){failed("S4")}}
+     override fun onConfigureFailed(session:CameraCaptureSession){next()}
+   },worker)}catch(_:Exception){next()}
+ }
+ private fun read(r:ImageReader){
+   val image=r.acquireLatestImage()?:return
+   try{
+     if(found||paused||SystemClock.elapsedRealtime()-lastScan<180)return
+     lastScan=SystemClock.elapsedRealtime()
+     val plane=image.planes[0]
+     val text=ScannerCamera.decode(ScannerCamera.luminance(plane.buffer,image.width,image.height,plane.rowStride,plane.pixelStride),image.width,image.height)?:return
+     try{Pairing.parse(text)}catch(_:Exception){failed("S2");return}
+     found=true
+     main.post{val uri=android.net.Uri.parse(text);val fields=android.net.Uri.parse("https://local/?"+(uri.fragment?:""));message.text=(fields.getQueryParameter("name")?:fields.getQueryParameter("title")?:uri.host?:tr("CODE FOUND")).take(64);main.postDelayed({if(isShowing){dismiss();onScan(text)}},700)}
+   }catch(_:Exception){}finally{image.close()}
+ }
+ override fun onSurfaceTextureAvailable(surface:SurfaceTexture,width:Int,height:Int){open(surface)}
+ override fun onSurfaceTextureSizeChanged(surface:SurfaceTexture,width:Int,height:Int){fit()}
+ override fun onSurfaceTextureDestroyed(surface:SurfaceTexture):Boolean=true
+ override fun onSurfaceTextureUpdated(surface:SurfaceTexture){}
+}
+
+/** The camera is a recessed part of the controller; instructions and failures stay on glass. */
+internal class ScannerConsole(context:Context,preview:View,private val lcd:ControllerLCD,onClose:()->Unit,onReport:()->Unit={},onDesktop:(()->Unit)?=null,onShare:(()->Unit)?=null,onCode:(()->Unit)?=null):FrameLayout(context) {
+ private val d=resources.displayMetrics.density
+ private val camera=FrameLayout(context).apply {
+   setBackgroundColor(Color.BLACK);clipToOutline=true
+   outlineProvider=object:ViewOutlineProvider(){override fun getOutline(v:View,o:Outline){o.setRoundRect(0,0,v.width,v.height,10*d)}}
+   addView(preview,LayoutParams(-1,-1))
+ }
+ private val close=ControllerKey(context,tr("BACK")).apply {setOnClickListener{onClose()}}
+ private val report=ControllerKey(context,tr("REPORT A PROBLEM")).apply{setOnClickListener{onReport()}}
+ /** Typing the code the computer shows under its QR, for a phone whose camera cannot read it (12 Nov 2026: in the paste key's old place). */
+ internal val code=onCode?.let{open->ControllerKey(context,tr("ENTER CODE")).apply{contentDescription=tr("Enter code");tag="scanner-enter-code";setOnClickListener{open()}}}
+ /** Until a computer is saved: WEBSITE / APP and SHARE, under a line printed on the plastic. */
+ internal val desktop=onDesktop?.let { open -> ControllerKey(context,tr("WEBSITE / APP"),Colors.hex(DesktopLink.TEAL)).apply{contentDescription=tr("Website and app");tag="scanner-website-app";setTextColor(Color.WHITE);setOnClickListener{open()}} }
+ internal val share=onShare?.let { send -> ControllerKey(context,tr("SHARE")).apply{contentDescription=tr("Share the app link");tag="scanner-share-link";setOnClickListener{send()}} }
+ private var line=RectF()
+ private val up=ControllerKey(context,"▲").apply {contentDescription=tr("Scroll instructions up");setOnClickListener{lcd.move(-1)}}
+ private val down=ControllerKey(context,"▼").apply {contentDescription=tr("Scroll instructions down");setOnClickListener{lcd.move(1)}}
+ private var body=RectF()
+ private var well=RectF()
+ init {setBackgroundColor(Color.BLACK);setWillNotDraw(false);addView(camera);addView(lcd);addView(close);code?.let{addView(it)};addView(report);desktop?.let{addView(it)};share?.let{addView(it)}}
+ override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+   val safe=if(Build.VERSION.SDK_INT>=30)rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())else null
+   val g=ScannerGeometry.of(width/d,height/d,(safe?.left?:0)/d,(safe?.top?:0)/d,(safe?.right?:0)/d,(safe?.bottom?:0)/d,desktop!=null)
+   body=g.body.rectF();well=g.well.rectF();line=g.line?.rectF()?:RectF()
+   desktop?.let{key->g.desktop?.let{put(key,it.left,it.top,it.width(),it.height())}}
+   share?.let{key->g.share?.let{put(key,it.left,it.top,it.width(),it.height())}}
+   put(lcd,g.lcd.left,g.lcd.top,g.lcd.width(),g.lcd.height())
+   val enter=code
+   if(enter!=null){put(enter,g.code.left,g.code.top,g.code.width(),g.code.height());put(report,g.report.left,g.report.top,g.report.width(),g.report.height())}
+   else {
+     // A scanner without ENTER CODE: REPORT A PROBLEM takes its slot, and the whole row when the two
+     // would stand side by side, so no gap is left.
+     val row=g.code.top==g.report.top
+     put(report,g.code.left,g.code.top,if(row)g.report.right-g.code.left else g.code.width(),g.code.height())
+   }
+   put(close,g.close.left,g.close.top,g.close.width(),g.close.height())
+   put(camera,well.left+8,well.top+8,well.width()-16,well.height()-16)
+ }
+ private fun put(v:View,x:Float,y:Float,w:Float,h:Float){val a=(x*d).roundToInt();val b=(y*d).roundToInt();val ww=max(1,(w*d).roundToInt());val hh=max(1,(h*d).roundToInt());v.measure(MeasureSpec.makeMeasureSpec(ww,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(hh,MeasureSpec.EXACTLY));v.layout(a,b,a+ww,b+hh)}
+ override fun dispatchDraw(c:Canvas) {
+   super.dispatchDraw(c)
+   val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Colors.hex("#a9b88d");strokeWidth=3*d;style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND }
+   val inset=18*d;val length=22*d
+   for((x,sx) in listOf(well.left*d+inset to 1f,well.right*d-inset to -1f))for((y,sy) in listOf(well.top*d+inset to 1f,well.bottom*d-inset to -1f)) {
+     c.drawLine(x,y,x+length*sx,y,p);c.drawLine(x,y,x,y+length*sy,p)
+   }
+ }
+ override fun onDraw(c:Canvas) {
+   val p=Pen(Matrix().apply{setScale(d,d)},d)
+   Kit.body(c,p,Kit.rect(body,36f),PadTheme.classic)
+   Kit.recess(c,p,Kit.rect(well,16f),Colors.hex("#45434b"),1.3f)
+   Kit.deboss(c,p,Pen.glyphs("CONTROLLER+",Fonts.keycap(false),8f,body.centerX(),body.bottom-13),Colors.hex("#716b70"),true)
+   if(desktop!=null&&!line.isEmpty) {
+     // Printed on the plastic, as large as fits the line's width.
+     val font=Fonts.rounded(800);var size=13f
+     val words=DesktopLink.scannerLine()
+     while(size>8f&&RectF().also{Pen.glyphs(words,font,size,0f,0f).computeBounds(it,true)}.width()>line.width())size-=.5f
+     Kit.deboss(c,p,Pen.glyphs(words,font,size,line.centerX(),line.centerY()),Colors.hex("#4a4650"),true)
+   }
+ }
+}
+
+/**
+ * Where the scanner's parts go, in dp. On a wide screen (a tablet held sideways) the console fills
+ * the screen, the camera window takes most of it and stays at least as wide as it is tall, and the
+ * instructions screen is only as tall as it needs to be, centred with its keys beside the camera.
+ */
+internal object ScannerGeometry {
+  /** A plain rectangle (JVM tests cannot use Android's RectF). */
+  data class Box(val left:Float,val top:Float,val right:Float,val bottom:Float) {
+    fun width()=right-left
+    fun height()=bottom-top
+    fun centerX()=(left+right)/2
+    fun rectF()=RectF(left,top,right,bottom)
+  }
+  /** [code] is ENTER CODE's slot, [report] REPORT A PROBLEM's; [desktop] (WEBSITE / APP), [share] and [line] (printed above them) only while no computer is saved. */
+  data class Frames(val body:Box,val well:Box,val lcd:Box,val code:Box,val report:Box,val close:Box,val desktop:Box?=null,val line:Box?=null,val share:Box?=null)
+  /** WEBSITE / APP and the smaller SHARE beside it, across [row]. */
+  private fun linkKeys(row:Box):Pair<Box,Box> {val shareW=min(120f,max(76f,row.width()*.3f));return Box(row.left,row.top,row.right-shareW-8,row.bottom) to Box(row.right-shareW,row.top,row.right,row.bottom)}
+  fun of(width:Float,height:Float,safeLeft:Float=0f,safeTop:Float=0f,safeRight:Float=0f,safeBottom:Float=0f,desktop:Boolean=false):Frames {
+    val left=max(12f,safeLeft);val right=width-max(12f,safeRight)
+    val top=max(12f,safeTop);val bottom=height-max(12f,safeBottom)
+    val w=min(right-left,1400f);val h=min(bottom-top,1000f)
+    val body=Box((left+right-w)/2,(top+bottom-h)/2,(left+right+w)/2,(top+bottom+h)/2)
+    val x=body.left+20;val end=body.right-20;val y=body.top+20;val base=body.bottom-30
+    return if(w>h) {
+      val wide=w>900f
+      // A wide console gives the camera a window at least as wide as it is tall.
+      val split=if(wide) max(x+(end-x)*.6f,min(x+(base-y)+12,end-340f)) else x+(end-x)*.52f
+      val well=Box(x,y,split-12,base)
+      val col=split+12;val colW=end-col
+      if(desktop) {
+        // The printed line and WEBSITE / APP with SHARE across the column, then ENTER CODE and REPORT A PROBLEM side by side.
+        val keys=6f+20f+6f+48f+8f+48f
+        val lcdH=if(wide) min(300f,base-y-keys) else max(64f,base-y-keys)
+        val top0=if(wide) y+(base-y-(lcdH+keys))/2 else y
+        val lineTop=top0+lcdH+6;val keyTop=lineTop+26;val pairTop=keyTop+56;val half=(colW-8)/2
+        val (site,send)=linkKeys(Box(col,keyTop,end,keyTop+48))
+        return Frames(body,well,Box(col,top0,end,top0+lcdH),Box(col,pairTop,col+half,pairTop+48),Box(end-half,pairTop,end,pairTop+48),
+          Box(well.centerX()-32,well.bottom-64,well.centerX()+32,well.bottom-20),site,Box(col,lineTop,end,lineTop+20),send)
+      }
+      val lcdH=if(wide) min(300f,base-y-124) else max(64f,base-y-124)
+      val top0=if(wide) y+(base-y-(lcdH+116))/2 else y
+      Frames(body,well,Box(col,top0,end,top0+lcdH),Box(col,top0+lcdH+12,end,top0+lcdH+60),
+        Box(col,top0+lcdH+68,end,top0+lcdH+116),Box(well.centerX()-32,well.bottom-64,well.centerX()+32,well.bottom-20))
+    } else {
+      val screenH=min(180f,max(112f,h*.26f));val screenY=base-64-screenH-if(desktop)76f else 0f
+      // The camera window ends above the instructions screen (it used to run 40 dp under it, BACK included).
+      val well=Box(x,y,end,screenY-68)
+      Frames(body,well,Box(x,screenY-56,end,screenY-56+screenH),Box(x,base-108,end,base-60),Box(x,base-52,end,base-4),
+        Box(well.centerX()-32,well.bottom-64,well.centerX()+32,well.bottom-20),
+        if(desktop)linkKeys(Box(x,base-164,end,base-116)).first else null,if(desktop)Box(x,base-190,end,base-170) else null,
+        if(desktop)linkKeys(Box(x,base-164,end,base-116)).second else null)
+    }
+  }
+}
+
+/** The scanner's camera arithmetic and decoding, apart from Android so JVM tests can check them. */
+internal object ScannerCamera {
+  data class Plan(val sx:Float,val sy:Float,val degrees:Float,val scale:Float)
+  /**
+   * TextureView stretches the camera picture over the view. The camera has already turned the
+   * picture upright for the device's natural orientation, so its shape is the buffer's with the
+   * sides swapped when the sensor sits at 90 or 270 degrees. Undo the stretch, turn it back by the
+   * screen's rotation (as Google's Camera2 sample and CameraX do), then scale it to cover the view
+   * with its shape kept.
+   */
+  fun plan(viewW:Float,viewH:Float,bufW:Int,bufH:Int,sensor:Int,display:Int):Plan {
+    val swap=((sensor%360+360)%360)%180==90
+    val cw=(if(swap)bufH else bufW).toFloat();val ch=(if(swap)bufW else bufH).toFloat()
+    val degrees=(360-((display%360+360)%360))%360
+    val turned=degrees%180==90
+    val rw=if(turned)ch else cw;val rh=if(turned)cw else ch
+    return Plan(cw/viewW,ch/viewH,degrees.toFloat(),max(viewW/rw,viewH/rh))
+  }
+  /**
+   * Largest first. The screen's size limits each one too: every camera must run a preview and an
+   * analysis stream together at the screen's size (up to 1920 x 1080); larger can be refused.
+   */
+  val CAPS=listOf(1920 to 1080,1280 to 720,640 to 480)
+  /** The (analysis, preview) sizes to try in turn, largest first, without repeats. */
+  fun attempts(yuv:List<Pair<Int,Int>>,views:List<Pair<Int,Int>>,screenLong:Int,screenShort:Int):List<Pair<Pair<Int,Int>,Pair<Int,Int>>> =
+    CAPS.map{(w,h)->min(w,screenLong) to min(h,screenShort)}
+      .map{cap->val scan=scanSize(yuv,cap);scan to previewSize(views,scan.first,scan.second,cap)}
+      .distinct()
+  /** The largest landscape size within [cap]: a dense code needs more than 640 x 480 from across a desk. */
+  fun scanSize(sizes:List<Pair<Int,Int>>,cap:Pair<Int,Int> =1920 to 1080):Pair<Int,Int> =
+    sizes.filter{(w,h)->w>=h&&w<=cap.first&&h<=cap.second}.maxByOrNull{(w,h)->w*h}
+      ?:sizes.minByOrNull{(w,h)->w*h}?:(640 to 480)
+  /** A preview size of the scan size's shape within [cap]. */
+  fun previewSize(sizes:List<Pair<Int,Int>>,scanW:Int,scanH:Int,cap:Pair<Int,Int> =1920 to 1080):Pair<Int,Int> {
+    val aspect=scanW.toFloat()/scanH
+    return sizes.filter{(w,h)->w<=cap.first&&h<=cap.second&&abs(w.toFloat()/h-aspect)<.02f}.maxByOrNull{(w,h)->w*h}?:(scanW to scanH)
+  }
+  /** A camera image's brightness plane as one tight array (its rows can be padded, its pixels spaced). */
+  fun luminance(buffer:java.nio.ByteBuffer,width:Int,height:Int,rowStride:Int,pixelStride:Int):ByteArray {
+    val bytes=ByteArray(width*height)
+    if(pixelStride==1)for(y in 0 until height){buffer.position(y*rowStride);buffer.get(bytes,y*width,width)}
+    else for(y in 0 until height){val row=y*rowStride;for(x in 0 until width)bytes[y*width+x]=buffer.get(row+x*pixelStride)}
+    return bytes
+  }
+  /** Where to look: the middle three quarters first (quicker), then the whole frame. */
+  fun regions(width:Int,height:Int):List<IntArray> {
+    val w=width*3/4;val h=height*3/4
+    return listOf(intArrayOf((width-w)/2,(height-h)/2,w,h),intArrayOf(0,0,width,height))
+  }
+  private val hints=mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),DecodeHintType.TRY_HARDER to true)
+  /** The QR text in one frame of luminance bytes, or null. */
+  fun decode(bytes:ByteArray,width:Int,height:Int):String? {
+    val reader=MultiFormatReader().apply{setHints(hints)}
+    for(r in regions(width,height)) {
+      try{return reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(bytes,width,height,r[0],r[1],r[2],r[3],false)))).text}
+      catch(_:ReaderException){}finally{reader.reset()}
+    }
+    return null
+  }
+}

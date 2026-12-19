@@ -1,0 +1,12 @@
+{
+  "convention": "heading from the flatter of device +Y and device -Z; ties use +Y",
+  "tolerance": 0.00001,
+  "cases": [
+    {"id":"upright_forward","orientation":[0.707107,0,0,0.707107],"centered":[0.707107,0,0,0.707107]},
+    {"id":"upright_turned_90","orientation":[0.5,0.5,0.5,0.5],"centered":[0.707107,0,0,0.707107]},
+    {"id":"flat_turned_90","orientation":[0,0,0.707107,0.707107],"centered":[0,0,0,1]},
+    {"id":"upright_leaning_toward_player_10","orientation":[0.766044,0,0,0.642788],"centered":[0.766044,0,0,0.642788]},
+    {"id":"upright_leaning_toward_player_turned_90","orientation":[0.541675,0.541675,0.454519,0.454519],"centered":[0.766044,0,0,0.642788]},
+    {"id":"tilted_30_turned_minus_40","orientation":[0.24321,-0.088521,-0.330366,0.907673],"centered":[0.258819,0,0,0.965926]}
+  ]
+}

@@ -1,0 +1,3693 @@
+{
+  "algorithm": 1,
+  "tolerance": 1e-06,
+  "cases": [
+    {
+      "id": "idle",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 100,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": [
+        {
+          "index": 4,
+          "pointer": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pointer-yaw-filter-and-clamp",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0,
+            0,
+            -0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            -0.42261826174069944,
+            0.9063077870366499
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 75,
+          "orientation": [
+            0,
+            0,
+            0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": [
+        {
+          "index": 1,
+          "pointer": [
+            0.6321205588285577,
+            0
+          ]
+        },
+        {
+          "index": 2,
+          "pointer": [
+            0.8646647167633873,
+            0
+          ]
+        },
+        {
+          "index": 3,
+          "pointer": [
+            -0.3140281860249793,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pointer-pitch",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0.15643446504023087,
+            0,
+            0,
+            0.9876883405951378
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            -0.15643446504023087,
+            0,
+            0,
+            0.9876883405951378
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": [
+        {
+          "index": 1,
+          "pointer": [
+            0,
+            -0.6321205588285577
+          ]
+        },
+        {
+          "index": 2,
+          "pointer": [
+            0,
+            0.39957640089372803
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yaw-wrap-and-quaternion-sign",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            -0.9999619230641713,
+            0.008726535498373897
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0,
+            0,
+            -0.9999619230641713,
+            -0.008726535498373897
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": [
+        {
+          "index": 1,
+          "pointer": [
+            0.05056964470628461,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "center-yaw-and-pitch",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0.15643446504023087,
+            0,
+            0,
+            0.9876883405951378
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "center": 30
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0.15643446504023087,
+            0,
+            0,
+            0.9876883405951378
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "remote-center",
+          "payload": {
+            "t": 30
+          }
+        }
+      ],
+      "pointerChecks": [
+        {
+          "index": 3,
+          "pointer": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "right-forehand",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "forehand",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "right-backhand",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "backhand",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "right-overhead",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "overhead",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "right-underhand",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "underhand",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "left-forehand",
+      "hand": "left",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            -6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "forehand",
+            "hand": "left",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "left-backhand",
+      "hand": "left",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "backhand",
+            "hand": "left",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "left-overhead",
+      "hand": "left",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            -6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "overhead",
+            "hand": "left",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "left-underhand",
+      "hand": "left",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            6,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "underhand",
+            "hand": "left",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "flick-forward",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            1.9,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            1.9,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            1.9,
+            0
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "flick",
+          "payload": {
+            "power": 0.5,
+            "dir": "forward",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "flick-up",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            1.9
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            1.9
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            1.9
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "flick",
+          "payload": {
+            "power": 0.5,
+            "dir": "up",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "flick-down",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            -1.9
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            -1.9
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            -1.9
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "flick",
+          "payload": {
+            "power": 0.5,
+            "dir": "down",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "slow-movement",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 80,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 100,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 120,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 130,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 140,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 150,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 160,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 170,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 180,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 190,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "t": 200,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            2.8
+          ],
+          "accel": [
+            0,
+            0.6,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": []
+    },
+    {
+      "id": "single-spike",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            10
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": []
+    },
+    {
+      "id": "roll-is-not-swing",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 40,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 60,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 80,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 100,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 120,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 130,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 140,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 150,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 160,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 170,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 180,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 190,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 200,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            8,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": []
+    },
+    {
+      "id": "debounce",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 130,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            8
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 150,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            8
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 170,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            8
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 190,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 210,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 230,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 250,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 270,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "forehand",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "swing-wins-over-flick",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 30,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            6
+          ],
+          "accel": [
+            0,
+            0,
+            2
+          ]
+        },
+        {
+          "t": 70,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 90,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 110,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [
+        {
+          "event": "swing",
+          "payload": {
+            "power": 0.3333333333333333,
+            "speed": 6,
+            "dir": "forehand",
+            "hand": "right",
+            "t": 10
+          }
+        }
+      ],
+      "pointerChecks": []
+    },
+    {
+      "id": "gap-cancels-gesture",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 10,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            8
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 400,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 450,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 500,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": []
+    },
+    {
+      "id": "duplicate-and-backward-time",
+      "hand": "right",
+      "samples": [
+        {
+          "t": 0,
+          "orientation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0,
+            0,
+            -0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 25,
+          "orientation": [
+            0,
+            0,
+            0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 20,
+          "orientation": [
+            0,
+            0,
+            0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 50,
+          "orientation": [
+            0,
+            0,
+            -0.21643961393810288,
+            0.9762960071199334
+          ],
+          "gyro": [
+            0,
+            0,
+            0
+          ],
+          "accel": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "expectedEvents": [],
+      "pointerChecks": [
+        {
+          "index": 4,
+          "pointer": [
+            0.8646647167633873,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

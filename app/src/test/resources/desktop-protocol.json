@@ -1,0 +1,67 @@
+{
+  "state": {
+    "v": 1,
+    "type": "state",
+    "room": {
+      "id": "C700C0",
+      "name": "Your computer",
+      "players": [
+        {
+          "id": "p1",
+          "name": "QA",
+          "connected": true,
+          "approved": false,
+          "systemAllowed": false,
+          "presetMouseAllowed": false,
+          "systemRequested": false,
+          "gameKeysAllowed": false,
+          "secure": true,
+          "remote": false,
+          "route": "local",
+          "gamepadCreated": false,
+          "profile": {
+            "mode": "gamepad",
+            "presetId": "gamepad",
+            "deadzone": 0,
+            "invertY": false,
+            "buttons": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "controller": {
+            "kind": "gamepad"
+          },
+          "drawsScreens": true,
+          "inApp": true,
+          "presetName": "Gamepad",
+          "pingMs": null
+        }
+      ]
+    },
+    "game": null,
+    "tier": "local"
+  },
+  "view": {
+    "kind": "gamepad",
+    "title": "Local protocol review",
+    "completeControls": true,
+    "labels": "standard",
+    "hint": "Waiting for Local protocol review to let you in.",
+    "desktop": true
+  }
+}

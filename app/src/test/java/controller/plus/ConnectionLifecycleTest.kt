@@ -1,0 +1,213 @@
+package controller.plus
+
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import controller.plus.ControllerSession.ConnectionState.*
+
+class ConnectionLifecycleTest {
+  private fun get(s: Any, name: String): Any? = s.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(s)
+  private fun set(s: Any, name: String, value: Any?) = s.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(s, value)
+  private fun call(s: Any, name: String, vararg args: Any?): Any? = s.javaClass.declaredMethods.first {
+    it.name == name && it.parameterCount == args.size
+  }.apply { isAccessible = true }.invoke(s, *args)
+  private class Clock : PacerTimers {
+    var now = 0.0
+    val queued = mutableListOf<Pair<Double, Runnable>>()
+    override fun post(delayMs: Long, work: Runnable) { queued.add(now + delayMs to work) }
+    override fun cancel(work: Runnable) { queued.removeAll { it.second === work } }
+    fun advance(ms: Double) {
+      val end = now + ms
+      while (true) {
+        val next = queued.minByOrNull { it.first } ?: break
+        if (next.first > end) break
+        queued.remove(next); now = next.first; next.second.run()
+      }
+      now = end
+    }
+  }
+  private class Socket : WebSocket {
+    var cancelled = false
+    val frames = mutableListOf<Any>()
+    override fun request() = Request.Builder().url("http://127.0.0.1:49809").build()
+    override fun queueSize() = 0L
+    override fun send(text: String): Boolean { if (cancelled) return false; frames.add(text); return true }
+    override fun send(bytes: ByteString): Boolean { if (cancelled) return false; frames.add(bytes); return true }
+    override fun close(code: Int, reason: String?) = true.also { cancelled = true }
+    override fun cancel() { cancelled = true }
+    fun events() = frames.filterIsInstance<String>().map(::JSONObject).filter { it.optString("type") == "event" }
+  }
+  private class Peer : SessionPeer {
+    override val id = "lifecycle-peer"
+    override val route = "lan"
+    override val isOpen get() = !closed
+    var closed = false
+    val frames = mutableListOf<ByteArray>()
+    override fun receive(data: JSONObject) {}
+    override fun sendInput(bytes: ByteArray): Boolean { if (closed) return false; frames.add(bytes); return true }
+    override fun sendReliable(bytes: ByteArray) = sendInput(bytes)
+    override fun close(notify: Boolean) { closed = true }
+  }
+  private class Fixture {
+    val context = SessionTestContext()
+    val seats = object : SeatStore(context) {
+      private val values = mutableMapOf<String, String>()
+      override fun read(id: String) = values[id]
+      override fun write(id: String, value: String?) { if (value == null) values.remove(id) else values[id] = value }
+    }
+    val computer = RememberedComputer("lifecycle", "Review", "macOS", "127.0.0.1", 49809, "/ws", PinFixtures.leafPin,
+      "http://127.0.0.1:49801", 0, "https://controller.plus", "r".repeat(22))
+    val session = ControllerSession(context, context.computers().apply { save(computer, "s".repeat(43)) })
+    val sockets = mutableListOf<Socket>()
+    val candidates = mutableListOf<Pair<Socket, WebSocketListener>>()
+    val peer = Peer()
+    val clock = Clock()
+    lateinit var journal: PeerInputDrain
+  }
+  private fun fixture(): Fixture {
+    val f = Fixture(); val s = f.session
+    set(s, "store", f.seats)
+    s.socketFactory = { _, _, _ -> Socket().also { f.sockets.add(it) } }
+    s.candidateFactory = { _, _, listener -> Socket().also { f.sockets.add(it); f.candidates.add(it to listener) } }
+    s.candidateDispatch = { it() }
+    set(s, "pairing", Pairing("ws://127.0.0.1:49801/relay/ws", "", "", "http://127.0.0.1:49801",
+      computerJoin = ComputerJoin("r".repeat(22), f.computer.id, "s".repeat(43))))
+    set(s, "computerId", f.computer.id); set(s, "fellBack", true)
+    val pacer = get(s, "pacer") as InputPacer
+    set(pacer, "timers", f.clock); set(pacer, "clock", { f.clock.now })
+    f.journal = get(s, "peerDrain") as PeerInputDrain
+    return f
+  }
+  private fun welcome(s: ControllerSession) {
+    call(s, "receive", """{"v":1,"type":"welcome","role":"player","playerId":"p1","wire":1,"resume":"kept-seat"}""")
+    call(s, "receive", """{"v":1,"type":"view","view":{"playerId":"p1"}}""")
+  }
+  private fun ready(f: Fixture) {
+    set(f.session, "closed", false); call(f.session, "open"); welcome(f.session)
+    set(f.session, "peer", f.peer); set(f.session, "inputOnPeer", true)
+    f.journal.negotiated = true; f.journal.acknowledge(0)
+    f.session.controls.buttons[0] = 1.0; f.session.sendInput(force = true)
+    f.session.controls.buttons[0] = 0.0; f.session.sendInput(force = true)
+  }
+  private fun probe(f: Fixture): Pair<Socket, WebSocketListener> {
+    val plan = get(f.session, "directUpgrade") as DirectUpgrade
+    plan.start(DirectAddress("127.0.0.1", 49809), "p1", -1000.0)
+    call(f.session, "pollDirectUpgrade")
+    return f.candidates.last()
+  }
+  private fun promote(candidate: Pair<Socket, WebSocketListener>) {
+    candidate.second.onMessage(candidate.first,
+      """{"v":1,"type":"welcome","role":"player","playerId":"p1","wire":1,"handoff":true,"handoffDrain":"lifecycle-token","peerDrain":true,"resume":"direct-seat"}""")
+  }
+
+  @Test fun walkWelcomeProbeFailurePromotionReceiptHandoffRetrySuspendResumeAndStop() {
+    val f = fixture(); val s = f.session
+    val states = mutableListOf(s.connectionState)
+    try {
+      set(s, "closed", false); call(s, "open"); states.add(s.connectionState)
+      welcome(s); states.add(s.connectionState)
+      set(s, "peer", f.peer); set(s, "inputOnPeer", true); f.journal.negotiated = true; f.journal.acknowledge(0)
+      s.controls.buttons[0] = 1.0; s.sendInput(force = true)
+      s.controls.buttons[0] = 0.0; s.sendInput(force = true)
+      val epoch = f.journal.epoch
+      val first = probe(f); states.add(s.connectionState)
+      call(s, "pollDirectUpgrade"); assertEquals(1, f.candidates.size)
+      val plan = get(s, "directUpgrade") as DirectUpgrade
+      val failed = plan.attempt!!
+      call(s, "failedDirectUpgrade", failed); states.add(s.connectionState)
+      assertTrue(first.first.cancelled); assertFalse(f.peer.closed); assertEquals(2, f.journal.inputs.size)
+      promote(first); assertEquals(READY, s.connectionState)
+      plan.networkChanged(-1000.0)
+      val second = probe(f); states.add(s.connectionState)
+      promote(second); states.add(s.connectionState)
+      assertEquals(DRAINING, s.connectionState)
+      assertFalse(f.peer.closed); assertEquals(epoch, f.journal.epoch)
+      call(s, "receive", JSONObject().put("v", 1).put("type", "view").put("view", JSONObject().put("peerInputAck",
+        JSONObject().put("epoch", epoch).put("revision", 1))).toString())
+      assertEquals(listOf(2L), f.journal.inputs.map { it.revision })
+      val old = f.sockets.first(); old.frames.clear()
+      assertSame(old, get(s, "retiringSocket")); assertFalse(old.cancelled)
+      call(s, "retryRetiringFence", Double.POSITIVE_INFINITY, false)
+      assertEquals(listOf("peer-buttons", "handoff-end"), old.events().map { it.getString("event") })
+      assertEquals(2L, old.events().first().getJSONObject("payload").getJSONArray("buttons").getJSONObject(0).getLong("revision"))
+      call(s, "receive", """{"v":1,"type":"handoff"}"""); states.add(s.connectionState)
+      assertTrue(old.cancelled); assertTrue(f.peer.closed); assertTrue(f.journal.inputs.isEmpty())
+      val afterAck = f.journal.epoch
+      call(s, "receive", """{"v":1,"type":"handoff"}"""); assertEquals(afterAck, f.journal.epoch)
+      val departedGeneration = get(s, "generation")
+      s.controls.buttons[0] = 1.0; s.sendInput(force = true)
+      call(s, "lost", departedGeneration); states.add(s.connectionState)
+      assertTrue(second.first.cancelled); assertTrue(s.controls.buttons.all { it == 0.0 })
+      call(s, "socketClosed", departedGeneration, 4003); assertEquals(RETRYING, s.connectionState)
+      s.suspend(); states.add(s.connectionState); assertNull(get(s, "retryTask"))
+      f.clock.advance(2000.0); assertTrue(f.clock.queued.isEmpty())
+      s.resumeConnection(); states.add(s.connectionState)
+      welcome(s); states.add(s.connectionState)
+      call(s, "receive", JSONObject().put("v", 1).put("type", "view").put("view", JSONObject().put("peerInputAck",
+        JSONObject().put("epoch", epoch).put("revision", 2))).toString())
+      assertFalse(f.journal.activated); assertEquals(0L, f.journal.revision)
+      s.close(); states.add(s.connectionState)
+      assertTrue(f.sockets.all { it.cancelled }); assertTrue(f.clock.queued.isEmpty())
+      assertEquals(listOf(STOPPED, CONNECTING, READY, PROBING, READY, PROBING, DRAINING, READY, RETRYING, SUSPENDED, CONNECTING, READY, STOPPED), states)
+    } finally { s.close() }
+  }
+
+  @Test fun everyTerminalEventDisposesReadyProbingAndDrainingConnections() {
+    val errors = listOf("invalid_resume", "unauthorized", "room_expired", "kicked", "room_full", "pairing_revoked",
+      "secure_phone_required", "computer_offline", "invalid_hello", "app_update_required")
+    for (state in listOf(READY, PROBING, DRAINING)) for (event in listOf("4001", "4003", "1009", "TLS", "identity") + errors) {
+      if (event == "identity" && state == DRAINING) continue // Direct sockets do not use relay identity challenges.
+      val f = fixture(); val s = f.session
+      try {
+        ready(f)
+        if (state != READY) { val candidate = probe(f); if (state == DRAINING) promote(candidate) }
+        assertEquals(state, s.connectionState)
+        s.controls.buttons[0] = 1.0; s.sendInput(force = true)
+        val pairing = get(s, "pairing") as Pairing
+        val cacheKey = pairing.endpoint + "/" + pairing.room + "#" + (pairing.fingerprint ?: "system-trust")
+        val cached = f.seats.read(cacheKey)
+        assertNotNull(cached)
+        val departed = get(s, "generation")
+        when (event) {
+          "4001", "4003", "1009" -> {
+            // Terminal owner removal cancels an attempted takeover before its close.
+            (get(s, "directUpgrade") as DirectUpgrade).stop()
+            call(s, "socketClosed", departed, event.toInt())
+          }
+          "TLS" -> {
+            call(s, "socketFailed", departed, javax.net.ssl.SSLException("test"))
+            (get(s, "directUpgrade") as DirectUpgrade).attempt?.let { call(s, "failedDirectUpgrade", it) }
+          }
+          "identity" -> call(s, "receive", JSONObject().put("v", 1).put("type", "challenge").put("nonce", "n".repeat(22)).put("proof", "wrong").toString())
+          else -> call(s, "receive", JSONObject().put("v", 1).put("type", "error").put("code", event).toString())
+        }
+        val retriesRememberedComputer = event == "computer_offline"
+        // The controller diagnostics branch keeps remembered computers retryable.
+        // A pending candidate owns the deferred loss until it resolves.
+        if (retriesRememberedComputer) (get(s, "directUpgrade") as DirectUpgrade).attempt?.let {
+          call(s, "failedDirectUpgrade", it)
+        }
+        assertEquals("$state / $event", if (retriesRememberedComputer) RETRYING else STOPPED, s.connectionState)
+        assertTrue(f.peer.closed); assertTrue(f.sockets.all { it.cancelled })
+        assertTrue(f.journal.inputs.isEmpty()); assertNull(f.journal.last)
+        assertTrue(s.controls.buttons.all { it == 0.0 }); assertFalse(get(s, "wire") as Boolean)
+        assertNull(get(s, "retiringFence"))
+        if (retriesRememberedComputer) {
+          assertNotNull(get(s, "retryTask")); assertEquals("N5", s.currentStatus?.code)
+        } else assertNull(get(s, "retryTask"))
+        if (event == "TLS" || event == "identity" || retriesRememberedComputer) assertEquals(cached, f.seats.read(cacheKey))
+        else assertNull(f.seats.read(cacheKey))
+        val frames = f.peer.frames.size + f.sockets.sumOf { it.frames.size }
+        f.clock.advance(2000.0)
+        call(s, "sendBytes", byteArrayOf(1, 1, 0, 0, 1, 0), false, true)
+        s.sendInput(force = true)
+        assertEquals(frames, f.peer.frames.size + f.sockets.sumOf { it.frames.size })
+        assertTrue(f.clock.queued.isEmpty())
+      } finally { s.close() }
+    }
+  }
+}

@@ -1,0 +1,362 @@
+[
+  {
+    "name": "ready",
+    "pose": {
+      "orientation": [
+        0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 0,
+      "headingOff": 0,
+      "still": true
+    }
+  },
+  {
+    "name": "tilt enter",
+    "pose": {
+      "orientation": [
+        0.6293203910498375,
+        0,
+        0,
+        0.777145961456971
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 11.999999999999925,
+      "headingOff": 0,
+      "still": true
+    }
+  },
+  {
+    "name": "heading enter",
+    "pose": {
+      "orientation": [
+        0.7032331762534041,
+        -0.0739127852035667,
+        -0.07391278520356671,
+        0.7032331762534042
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 8.537736462515939e-7,
+      "headingOff": 12.000000000000002,
+      "still": true
+    }
+  },
+  {
+    "name": "heading outside",
+    "pose": {
+      "orientation": [
+        0.7025613967450166,
+        -0.08004676010739717,
+        -0.08004676010739718,
+        0.7025613967450167
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 8.537736462515939e-7,
+      "headingOff": 13.000000000000002,
+      "still": true
+    }
+  },
+  {
+    "name": "heading hold",
+    "pose": {
+      "orientation": [
+        0.6993398236842793,
+        -0.10451703693293801,
+        -0.10451703693293803,
+        0.6993398236842794
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": true
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 0,
+      "headingOff": 17,
+      "still": true
+    }
+  },
+  {
+    "name": "heading leave",
+    "pose": {
+      "orientation": [
+        0.6974092370336294,
+        -0.1167062813226897,
+        -0.11670628132268972,
+        0.6974092370336296
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": true
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 0,
+      "headingOff": 18.999999999999996,
+      "still": true
+    }
+  },
+  {
+    "name": "left prompt",
+    "pose": {
+      "orientation": [
+        0.6903455270798547,
+        0.15304591873303092,
+        0.15304591873303094,
+        0.6903455270798549
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 0,
+      "headingOff": -24.999999999999993,
+      "still": true
+    }
+  },
+  {
+    "name": "right prompt",
+    "pose": {
+      "orientation": [
+        0.6903455270798547,
+        -0.15304591873303092,
+        -0.15304591873303094,
+        0.6903455270798549
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 0,
+      "headingOff": 24.999999999999993,
+      "still": true
+    }
+  },
+  {
+    "name": "flat",
+    "pose": {
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 90,
+      "headingOff": 0,
+      "still": true
+    }
+  },
+  {
+    "name": "inverted",
+    "pose": {
+      "orientation": [
+        -0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "gyro": [
+        0,
+        0,
+        0
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": false,
+      "tiltOff": 180,
+      "headingOff": 180,
+      "still": true
+    }
+  },
+  {
+    "name": "moving",
+    "pose": {
+      "orientation": [
+        0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "gyro": [
+        0,
+        0,
+        0.2792526803190927
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 0,
+      "headingOff": 0,
+      "still": false
+    }
+  },
+  {
+    "name": "slow still",
+    "pose": {
+      "orientation": [
+        0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "gyro": [
+        0,
+        0,
+        0.05235987755982988
+      ],
+      "accel": [
+        0,
+        0,
+        0
+      ]
+    },
+    "options": {
+      "centred": false
+    },
+    "expected": {
+      "centred": true,
+      "tiltOff": 0,
+      "headingOff": 0,
+      "still": true
+    }
+  }
+]

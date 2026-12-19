@@ -1,0 +1,44 @@
+Controller+ third-party code
+
+The libraries below retain their own licences. The app's PolyForm licence
+does not replace or restrict the rights granted by these licences.
+
+libdatachannel v0.24.6 (MPL-2.0)
+Copyright notices are retained in the source files.
+Source: https://github.com/paullouisageneau/libdatachannel/tree/v0.24.6
+Archive: https://codeload.github.com/paullouisageneau/libdatachannel/tar.gz/refs/tags/v0.24.6
+Licence: libdatachannel-LICENSE.txt
+The packaged rtc/rtc.h sets RTC_ENABLE_MEDIA and RTC_ENABLE_WEBSOCKET
+defaults to 0. The build script reproduces these two header changes;
+upstream implementation files are unmodified. This header remains MPL-2.0.
+
+libjuice v1.7.4, commit b89c792e3612faf2f12cf35bcc56857313a06be3 (MPL-2.0)
+Copyright notices are retained in the source files.
+Source: https://github.com/paullouisageneau/libjuice/tree/b89c792e3612faf2f12cf35bcc56857313a06be3
+Archive: https://codeload.github.com/paullouisageneau/libjuice/tar.gz/b89c792e3612faf2f12cf35bcc56857313a06be3
+Licence: libjuice-LICENSE.txt
+
+usrsctp, commit fec583d54493f879d2ae44a743423bf8a04371ab (BSD-3-Clause)
+Copyright (c) 2015, Randall Stewart and Michael Tuexen
+Source: https://github.com/paullouisageneau/usrsctp/tree/fec583d54493f879d2ae44a743423bf8a04371ab
+Licence: usrsctp-LICENSE.txt
+
+Mbed TLS 3.6.7 LTS (Apache-2.0 selected)
+Source: https://github.com/Mbed-TLS/mbedtls/tree/mbedtls-3.6.7
+Complete release archive, including generated files and framework:
+https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
+Licence: mbedtls-LICENSE.txt
+The upstream licence file includes both offered licences; this build uses
+the Apache-2.0 option, not the GPL option. No Mbed TLS source is modified.
+
+plog 1.1.10, commit 94899e0b926ac1b0f4750bfbd495167b4a6ae9ef (MIT)
+Copyright (c) 2022 Sergey Podobry
+Source: https://github.com/SergiusTheBest/plog/tree/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef
+Licence: plog-LICENSE.txt
+
+The pinned archives and their SHA256 digests are recorded in
+scripts/build_datachannel.sh. Running it obtains the corresponding source
+under build/datachannel/src and creates the configured C headers. When
+redistributing binaries, make the corresponding MPL-covered source and
+any covered-file changes available under MPL-2.0, preserve notices, and
+inform recipients how to obtain that source.

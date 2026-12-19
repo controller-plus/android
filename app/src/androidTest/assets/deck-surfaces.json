@@ -1,0 +1,766 @@
+{
+ "home": {
+  "kind": "surface",
+  "surface": {
+   "v": 1,
+   "id": "deck/home/home",
+   "root": {
+    "type": "column",
+    "children": [
+     {
+      "type": "lcd",
+      "size": 70,
+      "title": "Everyday",
+      "text": "Home",
+      "sub": "Google Chrome in front",
+      "meter": {
+       "label": "Vol",
+       "value": 0.62,
+       "max": 1
+      },
+      "pages": {
+       "index": 0,
+       "count": 4
+      }
+     },
+     {
+      "type": "row",
+      "children": [
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-prev",
+          "icon": "left",
+          "event": "deck-page",
+          "payload": {
+           "delta": -1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "play-pause",
+          "label": "Play / pause",
+          "icon": "play",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "play-pause"
+          }
+         },
+         {
+          "id": "previous",
+          "label": "Previous",
+          "icon": "skip-prev",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "previous"
+          }
+         },
+         {
+          "id": "next",
+          "label": "Next",
+          "icon": "skip-next",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "next"
+          }
+         },
+         {
+          "id": "volume-down",
+          "label": "Volume down",
+          "icon": "volume-down",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "volume-down"
+          }
+         },
+         {
+          "id": "volume-up",
+          "label": "Volume up",
+          "icon": "volume-up",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "volume-up"
+          }
+         },
+         {
+          "id": "mute",
+          "label": "Mute",
+          "icon": "speaker-off",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "mute"
+          }
+         },
+         {
+          "id": "mic",
+          "label": "Mute mic",
+          "icon": "mic",
+          "color": "#a855f7",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "mic"
+          }
+         },
+         {
+          "id": "screenshot",
+          "label": "Screenshot",
+          "icon": "screenshot",
+          "color": "#14b8a6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "screenshot"
+          }
+         },
+         {
+          "id": "all-windows",
+          "label": "All windows",
+          "icon": "windows",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "all-windows"
+          }
+         },
+         {
+          "id": "search",
+          "label": "Search",
+          "icon": "search",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "search"
+          }
+         },
+         {
+          "id": "browser",
+          "label": "Chrome",
+          "icon": "globe",
+          "color": "#4285f4",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "browser"
+          }
+         },
+         {
+          "id": "music",
+          "label": "Spotify",
+          "icon": "music",
+          "color": "#1db954",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "music"
+          }
+         },
+         {
+          "id": "finder",
+          "label": "Finder",
+          "icon": "folder",
+          "color": "#1e88e5",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "finder"
+          }
+         },
+         {
+          "id": "desktop",
+          "label": "Desktop",
+          "icon": "desktop",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "desktop"
+          }
+         },
+         {
+          "id": "lock",
+          "label": "Lock",
+          "icon": "lock",
+          "color": "#ef4444",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "lock"
+          }
+         }
+        ],
+        "shape": "screen",
+        "columns": 5
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-next",
+          "icon": "right",
+          "event": "deck-page",
+          "payload": {
+           "delta": 1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       }
+      ]
+     }
+    ]
+   },
+   "accent": "#5ee08a"
+  },
+  "legacy": {
+   "kind": "waiting",
+   "title": "Update Controller+",
+   "text": "Update Controller+ on this phone to use decks."
+  },
+  "desktop": true
+ },
+ "shortcuts": {
+  "kind": "surface",
+  "surface": {
+   "v": 1,
+   "id": "deck/home/shortcuts",
+   "root": {
+    "type": "column",
+    "children": [
+     {
+      "type": "lcd",
+      "size": 70,
+      "title": "Everyday",
+      "text": "Shortcuts",
+      "sub": "Code in front",
+      "meter": {
+       "label": "Vol",
+       "value": 0.62,
+       "max": 1
+      },
+      "pages": {
+       "index": 1,
+       "count": 4
+      }
+     },
+     {
+      "type": "row",
+      "children": [
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-prev",
+          "icon": "left",
+          "event": "deck-page",
+          "payload": {
+           "delta": -1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "copy",
+          "label": "Copy",
+          "icon": "copy",
+          "color": "#6366f1",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "copy"
+          }
+         },
+         {
+          "id": "paste",
+          "label": "Paste",
+          "icon": "paste",
+          "color": "#6366f1",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "paste"
+          }
+         },
+         {
+          "id": "cut",
+          "label": "Cut",
+          "icon": "cut",
+          "color": "#6366f1",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "cut"
+          }
+         },
+         {
+          "id": "save",
+          "label": "Save",
+          "icon": "save",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "save"
+          }
+         },
+         {
+          "id": "code-terminal",
+          "label": "Terminal",
+          "icon": "code",
+          "color": "#334155",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "code-terminal"
+          }
+         },
+         {
+          "id": "slides",
+          "label": "Keynote",
+          "icon": "slides",
+          "color": "#f59e0b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "slides"
+          }
+         },
+         {
+          "id": "zoom-hand",
+          "label": "Raise hand",
+          "icon": "hand",
+          "color": "#eab308",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "zoom-hand"
+          }
+         },
+         {
+          "id": "zoom-share",
+          "label": "Share screen",
+          "icon": "share",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "zoom-share"
+          }
+         },
+         {
+          "id": "zoom-leave",
+          "label": "Leave",
+          "icon": "call-end",
+          "color": "#ef4444",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "zoom-leave"
+          }
+         },
+         {
+          "id": "app-settings",
+          "label": "Settings",
+          "icon": "settings",
+          "color": "#334155",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "app-settings"
+          }
+         },
+         {
+          "id": "trash",
+          "label": "To Trash",
+          "icon": "trash",
+          "color": "#ef4444",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "trash"
+          }
+         },
+         {
+          "id": "undo",
+          "label": "Undo",
+          "icon": "undo",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "undo"
+          }
+         },
+         {
+          "id": "find",
+          "label": "Find",
+          "icon": "search",
+          "color": "#0ea5e9",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "find"
+          }
+         },
+         {
+          "id": "new",
+          "label": "New",
+          "icon": "plus",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "new"
+          }
+         },
+         {
+          "id": "close-window",
+          "label": "Close",
+          "icon": "cross",
+          "color": "#ef4444",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "shortcuts",
+           "key": "close-window"
+          }
+         }
+        ],
+        "shape": "screen",
+        "columns": 5
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-next",
+          "icon": "right",
+          "event": "deck-page",
+          "payload": {
+           "delta": 1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       }
+      ]
+     }
+    ]
+   },
+   "accent": "#5ee08a"
+  },
+  "legacy": {
+   "kind": "waiting",
+   "title": "Update Controller+",
+   "text": "Update Controller+ on this phone to use decks."
+  },
+  "desktop": true
+ },
+ "home-old": {
+  "kind": "surface",
+  "surface": {
+   "v": 1,
+   "id": "deck/home/home",
+   "root": {
+    "type": "column",
+    "children": [
+     {
+      "type": "lcd",
+      "size": 70,
+      "title": "Everyday",
+      "text": "Home",
+      "sub": "Google Chrome in front",
+      "meter": {
+       "label": "Vol",
+       "value": 0.62,
+       "max": 1
+      },
+      "pages": {
+       "index": 0,
+       "count": 4
+      }
+     },
+     {
+      "type": "row",
+      "children": [
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-prev",
+          "icon": "left",
+          "event": "deck-page",
+          "payload": {
+           "delta": -1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "play-pause",
+          "label": "Play / pause",
+          "icon": "play",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "play-pause"
+          }
+         },
+         {
+          "id": "previous",
+          "label": "Previous",
+          "icon": "skip-prev",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "previous"
+          }
+         },
+         {
+          "id": "next",
+          "label": "Next",
+          "icon": "skip-next",
+          "color": "#22b46b",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "next"
+          }
+         },
+         {
+          "id": "volume-down",
+          "label": "Volume down",
+          "icon": "volume-down",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "volume-down"
+          }
+         },
+         {
+          "id": "volume-up",
+          "label": "Volume up",
+          "icon": "volume-up",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "volume-up"
+          }
+         },
+         {
+          "id": "mute",
+          "label": "Mute",
+          "icon": "speaker-off",
+          "color": "#f97316",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "mute"
+          }
+         },
+         {
+          "id": "mic",
+          "label": "Mute mic",
+          "icon": "mic",
+          "color": "#a855f7",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "mic"
+          }
+         },
+         {
+          "id": "screenshot",
+          "label": "Screenshot",
+          "color": "#14b8a6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "screenshot"
+          }
+         },
+         {
+          "id": "all-windows",
+          "label": "All windows",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "all-windows"
+          }
+         },
+         {
+          "id": "search",
+          "label": "Search",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "search"
+          }
+         },
+         {
+          "id": "browser",
+          "label": "Chrome",
+          "color": "#4285f4",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "browser"
+          }
+         },
+         {
+          "id": "music",
+          "label": "Spotify",
+          "color": "#1db954",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "music"
+          }
+         },
+         {
+          "id": "finder",
+          "label": "Finder",
+          "color": "#1e88e5",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "finder"
+          }
+         },
+         {
+          "id": "desktop",
+          "label": "Desktop",
+          "color": "#3b82f6",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "desktop"
+          }
+         },
+         {
+          "id": "lock",
+          "label": "Lock",
+          "icon": "lock",
+          "color": "#ef4444",
+          "fill": true,
+          "event": "deck-key",
+          "payload": {
+           "page": "home",
+           "key": "lock"
+          }
+         }
+        ],
+        "shape": "screen",
+        "columns": 5
+       },
+       {
+        "type": "keys",
+        "keys": [
+         {
+          "id": "page-next",
+          "icon": "right",
+          "event": "deck-page",
+          "payload": {
+           "delta": 1
+          }
+         }
+        ],
+        "size": 52,
+        "shape": "paddle"
+       }
+      ]
+     }
+    ]
+   },
+   "accent": "#5ee08a"
+  },
+  "legacy": {
+   "kind": "waiting",
+   "title": "Update Controller+",
+   "text": "Update Controller+ on this phone to use decks."
+  },
+  "desktop": true
+ }
+}

@@ -1,0 +1,316 @@
+{
+  "schema": 1,
+  "kind": "desktop",
+  "version": "1.10.1",
+  "frames": [
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "hello",
+        "role": "player",
+        "room": "MATURE",
+        "token": "compatibility-placeholder",
+        "name": "Compatibility",
+        "capabilities": [
+          "input.touch"
+        ],
+        "motionRevision": 1,
+        "app": {
+          "platform": "ios",
+          "version": "1.11.0"
+        },
+        "wire": 1,
+        "features": [
+          "input-time",
+          "surface-patch",
+          "motion-state",
+          "view-result",
+          "connection-info",
+          "seat-lifecycle",
+          "surface-quick",
+          "surface-keyboard-live"
+        ]
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "welcome",
+        "role": "player",
+        "room": "MATURE",
+        "playerId": "p1",
+        "status": 1,
+        "settings": 1,
+        "wire": 1,
+        "resume": "compatibility-placeholder",
+        "pairingCode": "5447",
+        "computer": {
+          "name": "Compatibility host",
+          "os": "macOS",
+          "version": "1.10.1"
+        },
+        "manifest": {
+          "v": 1,
+          "session": "E3C213",
+          "game": {
+            "id": "Controller+.desktop",
+            "name": "Your computer"
+          },
+          "routes": [
+            {
+              "id": "developer-or-local",
+              "transport": "websocket",
+              "scope": "developer",
+              "priority": 0,
+              "endpoint": "ws://172.20.10.3:49581/ws",
+              "codec": "json-v1"
+            }
+          ],
+          "policy": {
+            "allowOurRelay": false,
+            "desktopControl": true
+          },
+          "requiredCapabilities": [
+            "input.touch"
+          ],
+          "optionalCapabilities": [
+            "input.gamepad",
+            "sensor.gyroscope",
+            "sensor.accelerometer"
+          ],
+          "controls": {
+            "axes": 4,
+            "buttons": 16
+          },
+          "privateView": "gamepad"
+        },
+        "tier": "local",
+        "connection": {
+          "route": "local"
+        }
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "state",
+        "room": {
+          "id": "E3C213",
+          "name": "Your computer",
+          "players": [
+            {
+              "id": "p1",
+              "name": "Compatibility",
+              "connected": true,
+              "approved": true,
+              "systemAllowed": false,
+              "presetMouseAllowed": false,
+              "layoutApproved": false,
+              "inputProblem": null,
+              "effectivePresetId": "gamepad",
+              "systemRequested": false,
+              "gameKeysAllowed": false,
+              "secure": false,
+              "remote": false,
+              "route": "local",
+              "gamepadCreated": false,
+              "profile": {
+                "mode": "gamepad",
+                "presetId": "gamepad",
+                "deadzone": 0,
+                "invertY": false,
+                "buttons": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  15
+                ]
+              },
+              "controller": {
+                "kind": "gamepad"
+              },
+              "drawsScreens": true,
+              "inApp": true,
+              "presetName": "Gamepad",
+              "pingMs": null
+            }
+          ]
+        },
+        "game": null,
+        "tier": "local"
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "view",
+        "view": {
+          "kind": "gamepad",
+          "title": "Your computer",
+          "completeControls": true,
+          "labels": "standard",
+          "hint": "Gamepad: paired. Check controller setup on your computer.",
+          "desktop": true
+        }
+      }
+    },
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "ping",
+        "at": 1
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "pong",
+        "at": 1
+      }
+    },
+    {
+      "direction": "client",
+      "hex": "0101001c010047018e02d503000000004701000000000000ff7f"
+    },
+    {
+      "direction": "client",
+      "hex": "0102001c010047018e02d503000000004701000000000000ff7f"
+    },
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "event",
+        "event": "controller-mode",
+        "payload": {
+          "mode": "remote",
+          "hand": "right"
+        }
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "error",
+        "code": "system_not_authorized",
+        "message": "Enable this phone’s system controls on your computer first."
+      }
+    },
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "ping",
+        "at": 123
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "pong",
+        "at": 123
+      }
+    },
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "compatibility-future"
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "error",
+        "code": "forbidden",
+        "message": "This message is not permitted."
+      }
+    },
+    {
+      "direction": "client",
+      "json": {
+        "v": 1,
+        "type": "ping",
+        "at": 456
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "pong",
+        "at": 456
+      }
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "future-extension",
+        "value": true
+      },
+      "injected": true
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "update-required",
+        "minimum": "99.0.0",
+        "game": "Compatibility fixture"
+      },
+      "injected": true
+    },
+    {
+      "direction": "host",
+      "json": {
+        "v": 1,
+        "type": "error",
+        "code": "app_update_required",
+        "message": "Update Controller+ to play this game."
+      },
+      "injected": true
+    },
+    {
+      "direction": "host",
+      "close": {
+        "code": 4003,
+        "reason": "app_update_required"
+      }
+    }
+  ],
+  "observations": {
+    "unknownFrameErrors": [
+      "forbidden"
+    ],
+    "inputAccepted": true,
+    "readyAfterRefusal": false,
+    "updateReceived": true
+  },
+  "source": {
+    "commit": "8352d5e21d48d89369356d4751c9d401dd652fd0",
+    "component": "runtime/bridge.mjs"
+  },
+  "recordedAt": "2026-11-10T14:40:01.186Z"
+}

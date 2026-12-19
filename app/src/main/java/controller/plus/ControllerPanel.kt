@@ -1,0 +1,295 @@
+package controller.plus
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.InputType
+import android.view.*
+import android.widget.*
+import kotlin.math.*
+
+/** A real key, including its pressed state and accessible text. No platform button skin. */
+class ControllerKey(context: Context, label: String, private val accent: Int = Colors.hex("#514c59")) : Button(context) {
+  private val d = resources.displayMetrics.density
+  internal var remoteFace=false
+  /** The Remote's way out of a room whose game is gone: red while it reads DISCONNECT. */
+  internal var leaves=false
+    set(value) {if(field!=value){field=value;invalidate()}}
+  /** The Remote's SCAN QR before a game: lime, as SELECT is on the other controllers. */
+  internal var scans=false
+    set(value) {if(field!=value){field=value;invalidate()}}
+  var moldedPill=false
+    set(value) {
+      field=value
+      if(value) {typeface=Fonts.pixel(true);letterSpacing=0f;maxLines=1;setPadding((2*d).toInt(),0,(2*d).toInt(),0)}
+      updateInk();invalidate()
+    }
+  private fun updateInk() {if(moldedPill)setTextColor(Colors.hex(if(isSelected)"#203323" else "#f4edde"))}
+  override fun drawableStateChanged() {super.drawableStateChanged();updateInk();invalidate()}
+  init {
+    text=label; isAllCaps=false; typeface=Fonts.pixel(false); textSize=10f
+    gravity=Gravity.CENTER; setTextColor(Colors.hex("#f4edde"))
+    background=null; stateListAnimator=null; minWidth=0; minimumWidth=0; minHeight=0; minimumHeight=0
+    setPadding((5*d).toInt(),0,(5*d).toInt(),0); maxLines=2
+    setLayerType(LAYER_TYPE_SOFTWARE,null)
+  }
+  override fun onDraw(c:Canvas) {
+    if(remoteFace) {
+      c.save();c.scale(d,d);c.translate(3f,3f);RemoteFacePaint.pill(c,width/d-6,height/d-9,text.toString(),isSelected,isPressed,leaves,scans);c.restore();return
+    }
+    val pen=Pen(Matrix().apply {setScale(d,d)},d)
+    val w=width/d; val h=height/d
+    Kit.recess(c,pen,Kit.rect(RectF(1f,1f,w-1,h-1),if(moldedPill)h/2 else min(15f,h/2)),Colors.hex(if(moldedPill)"#34313a" else "#a19b99"),.5f)
+    val dy=if(isPressed)2f else 0f
+    val faceRect=if(moldedPill)RectF(4f,3f+dy,w-4,h-6+dy)else RectF(5f,4f+dy,w-5,h-7+dy)
+    val face=Kit.rect(faceRect,if(moldedPill)h/2 else min(11f,h/2))
+    val color=if(isSelected)Colors.mix(accent,Colors.hex("#e9c269"),.75f)else accent
+    Kit.rubber(c,pen,face,if(isEnabled)color else Colors.mix(color,Colors.hex("#a19b99"),.5f),isPressed)
+    pen.stroke(c,face,Colors.alpha(Color.BLACK,.25f),.8f)
+    c.save();c.translate(0f,dy*d-1*d);super.onDraw(c);c.restore()
+  }
+  override fun performClick():Boolean { if(isEnabled)PressFeedback.press(context,Haptics.Kind.SMALL);return super.performClick() }
+  /** A translated word can be longer than the English the key was sized for: outside English the
+   *  size set is the largest, and the key's two lines shrink the type until the word fits. English
+   *  keeps its exact size. */
+  override fun setTextSize(unit:Int,size:Float) {
+    if(L10n.tag=="en")return super.setTextSize(unit,size)
+    val px=android.util.TypedValue.applyDimension(unit,size,resources.displayMetrics)
+    setAutoSizeTextTypeUniformWithConfiguration(max(1,(px*.5f).roundToInt()),max(2,px.roundToInt()),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+  }
+}
+
+/** Olive glass, a dark bezel, pixel type and an actual scrollable text viewport. */
+class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(context) {
+  private val d=resources.displayMetrics.density
+  private var ink=Colors.hex("#263721")
+  private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+  private val column=LinearLayout(context).apply {orientation=LinearLayout.VERTICAL}
+  private val heading=TextView(context).apply {
+    typeface=Fonts.pixel(true);textSize=10f;setTextColor(Colors.hex("#b6c69a"))
+    gravity=Gravity.CENTER_VERTICAL;setPadding(dp(9),0,dp(9),0);setBackgroundColor(ink);maxLines=1
+  }
+  val words:TextView=if(editable)EditText(context).apply {
+    inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    showSoftInputOnFocus=false;setSelectAllOnFocus(false)
+    background=null;setHorizontallyScrolling(false)
+  } else TextView(context)
+  val scroll=ScrollView(context).apply {isFillViewport=true;isVerticalScrollBarEnabled=false;overScrollMode=OVER_SCROLL_NEVER;clipToPadding=true}
+  var title=""
+    set(value){field=value;heading.text=value;heading.contentDescription=value}
+  var text:String
+    get()=words.text.toString()
+    set(value){if(text!=value){words.text=value;if(!keepReadingPosition)scroll.scrollTo(0,0)}}
+  var keepReadingPosition=false
+  internal val noticeReader=NoticeReader()
+  private val pageNotice=Runnable {invalidate()}
+  var onDetails:()->Unit={}
+  fun activateReadout(){if(!noticeReader.advance())onDetails();invalidate()}
+  var paged=false
+    set(value){field=value;column.visibility=if(value)INVISIBLE else VISIBLE;isClickable=value;invalidate()}
+  var style=LCDScreen.Style(Colors.hex("#a9b88d"),ink,false)
+    set(value) {
+      if(field==value)return
+      field=value;ink=value.ink
+      heading.setBackgroundColor(ink);heading.setTextColor(value.back);words.setTextColor(ink)
+      column.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Colors.shade(value.back,.08f),Colors.shade(value.back,-.04f))).apply {cornerRadius=dp(6).toFloat()}
+      words.setShadowLayer(if(value.glow)3*d else 0f,0f,0f,ink)
+      invalidate()
+    }
+  init {
+    setWillNotDraw(false);setPadding(dp(7),dp(7),dp(7),dp(7));clipToOutline=true
+    background=GradientDrawable().apply {setColor(Colors.hex("#45434b"));cornerRadius=dp(13).toFloat()}
+    column.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Colors.hex("#bac7a1"),Colors.hex("#a4b587"))).apply {cornerRadius=dp(6).toFloat()}
+    words.apply {
+      typeface=Fonts.pixel(false);textSize=11f;setTextColor(ink);gravity=Gravity.TOP
+      includeFontPadding=false
+      minWidth=dp(480);maxWidth=dp(480)
+      setPadding(dp(10),dp(9),dp(10),dp(10));setLineSpacing(dp(3).toFloat(),1f)
+    }
+    scroll.addView(words,FrameLayout.LayoutParams(-2,-2).apply {gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL})
+    column.addView(heading,LinearLayout.LayoutParams(-1,dp(25)))
+    column.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+    addView(column,LayoutParams(-1,-1))
+    setOnClickListener {if(paged)activateReadout()}
+  }
+  private fun dp(n:Int)=(n*d).roundToInt()
+  fun compact(value:Boolean=true,bodySize:Float=if(value)9f else 11f){
+    heading.textSize=if(value)8f else 10f;heading.layoutParams.height=dp(if(value)18 else 25)
+    words.textSize=bodySize
+    words.setPadding(dp(if(value)8 else 10),dp(if(value)5 else 9),dp(if(value)8 else 10),dp(if(value)6 else 10))
+    words.setLineSpacing(dp(if(value)2 else 3).toFloat(),1f)
+  }
+  override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+    super.onLayout(changed,l,t,r,b)
+    if(paged)return
+    // A resting screen shows whole lines; the spare pixels stay as a small glass margin.
+    val layout=words.layout?:return
+    if(layout.height+words.paddingTop+words.paddingBottom<=scroll.height)return
+    val last=(0 until layout.lineCount).lastOrNull {words.paddingTop+layout.getLineBottom(it)<=scroll.height}?:0
+    // Bottom padding belongs to the end of the document, not every visible page. Adding it
+    // here exposed the top of the next line in a long notice.
+    val h=min(scroll.height,words.paddingTop+layout.getLineBottom(last))
+    scroll.measure(MeasureSpec.makeMeasureSpec(scroll.width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(max(1,h),MeasureSpec.EXACTLY))
+    scroll.layout(scroll.left,scroll.top,scroll.right,scroll.top+h)
+  }
+  fun move(direction:Int) {
+    if(paged){noticeReader.advance(direction);invalidate();return}
+    val line=max(1,words.lineHeight)
+    val rows=max(1,(scroll.height-words.paddingTop-words.paddingBottom)/line-1)
+    scroll.smoothScrollTo(0,max(0,(scroll.scrollY.toFloat()/line).roundToInt()+rows*direction)*line)
+  }
+  override fun dispatchDraw(c:Canvas) {
+    super.dispatchDraw(c)
+    // All text and all scan lines remain inside the glass, including when it scrolls.
+    val r=RectF(paddingLeft.toFloat(),paddingTop.toFloat(),(width-paddingRight).toFloat(),(height-paddingBottom).toFloat())
+    if(paged) {
+      val badge=title.substringBefore(" · ").takeIf {it.matches(Regex("[A-Z][0-9]{1,3}"))}
+      noticeReader.show(L10n.upper(text),badge)
+      paint.color=style.back;c.drawRoundRect(r,6*d,6*d,paint)
+      NoticeGlass.draw(c,r,noticeReader,style,d)
+      contentDescription="$title. $text. ${noticeReader.actionLabel}"
+      removeCallbacks(pageNotice)
+      if(isShown&&hasWindowFocus())noticeReader.nextDelay(android.os.SystemClock.uptimeMillis())?.let {postDelayed(pageNotice,it)}
+    }
+    c.save();c.clipPath(Kit.rect(r,6*d))
+    paint.color=Colors.alpha(ink,.055f)
+    var y=r.top;while(y<r.bottom){c.drawRect(r.left,y,r.right,y+.5f*d,paint);y+=3*d}
+    paint.shader=LinearGradient(r.left,r.top,r.right,r.bottom,intArrayOf(Colors.alpha(Color.WHITE,.08f),Color.TRANSPARENT,Colors.alpha(Color.WHITE,.035f)),null,Shader.TileMode.CLAMP)
+    c.drawRect(r,paint);paint.shader=null
+    paint.color=Colors.alpha(Color.BLACK,.12f);c.drawRect(r.left,r.top,r.right,r.top+2*d,paint)
+    c.restore()
+  }
+  override fun onDetachedFromWindow(){removeCallbacks(pageNotice);noticeReader.pause();super.onDetachedFromWindow()}
+  override fun onWindowFocusChanged(hasWindowFocus:Boolean){super.onWindowFocusChanged(hasWindowFocus);if(!hasWindowFocus){removeCallbacks(pageNotice);noticeReader.pause()}else invalidate()}
+}
+
+/** The Remote's second screen. It owns its touch gestures, independently of the aim glass. */
+class RemoteReadout(context:Context) : FrameLayout(context) {
+  var leftHand=false
+    set(value){if(field!=value){field=value;requestLayout()}}
+  val lcd=ControllerLCD(context).apply {compact();paged=true}
+  val up=ControllerKey(context,"▲").apply {contentDescription=tr("Scroll notice up");setOnClickListener {lcd.move(-1)}}
+  val down=ControllerKey(context,"▼").apply {contentDescription=tr("Scroll notice down");setOnClickListener {lcd.move(1)}}
+  init {addView(lcd);addView(up);addView(down)}
+  override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+    val d=resources.displayMetrics.density;val key=(44*d).toInt();val gap=(6*d).toInt()
+    fun place(v:View,x:Int,y:Int,w:Int,h:Int){v.measure(MeasureSpec.makeMeasureSpec(max(1,w),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(max(1,h),MeasureSpec.EXACTLY));v.layout(x,y,x+w,y+h)}
+    val keys=if(leftHand)0 else width-key
+    place(lcd,if(leftHand)key+gap else 0,0,width-key-gap,height)
+    place(up,keys,0,key,height/2);place(down,keys,height/2,key,height-height/2)
+  }
+}
+
+/** A controller console for help, diagnostics and a report. The Dialog supplies focus and Back;
+ * every visible part, including the editor's keyboard, is drawn in the controller's materials. */
+class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolean=false) {
+  data class Action(val title:String,val color:Int=Colors.hex("#514c59"),val enabled:Boolean=true,val run:()->Unit) {
+    /** The key that goes ahead (Play, Save, OK): the controller's green, so it stands out from the rest. */
+    companion object { val GO=Colors.hex("#1f883d") }
+  }
+  val dialog=Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+  val lcd=ControllerLCD(activity,editable).apply {
+    this.title=title;text=body
+    if(activity.resources.configuration.smallestScreenWidthDp>=600)words.textSize=13f
+  }
+  val note=ControllerLCD(activity).apply {compact();visibility=View.GONE}
+  private val up=ControllerKey(activity,"▲").apply {contentDescription=tr("Scroll up");setOnClickListener {lcd.move(-1)}}
+  private val down=ControllerKey(activity,"▼").apply {contentDescription=tr("Scroll down");setOnClickListener {lcd.move(1)}}
+  private var actions=listOf<ControllerKey>()
+  private var keyboard:ControllerKeyboard?=null
+  private var noteBody=""
+  val view=object:FrameLayout(activity) {
+    private val d=resources.displayMetrics.density
+    private var shell=RectF()
+    init {setBackgroundColor(Color.BLACK);setWillNotDraw(false);setLayerType(View.LAYER_TYPE_SOFTWARE,null)}
+    override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+      val safe=if(Build.VERSION.SDK_INT>=30)rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) else null
+      val x=max(12f,(safe?.left?:0)/d);val right=width/d-max(12f,(safe?.right?:0)/d)
+      val top=max(12f,(safe?.top?:0)/d);val bottom=height/d-max(12f,(safe?.bottom?:0)/d)
+      val w=min(right-x,if(width>height)960f else 560f);val h=min(bottom-top,1040f)
+      shell=RectF((x+right-w)/2,(top+bottom-h)/2,(x+right+w)/2,(top+bottom+h)/2)
+      val inset=if(w<360)16f else 24f;val left=shell.left+inset;val end=shell.right-inset
+      val gap=if(h<400)8f else 12f
+      val landscape=w>h
+      val columns=if(landscape)min(5,max(1,actions.size)) else min(2,max(1,actions.size))
+      val rows=ceil(actions.size.toFloat()/columns).toInt()
+      val actionTop=shell.bottom-28-rows*52-(rows-1).coerceAtLeast(0)*gap
+      var screenTop=shell.top+inset
+      if(note.visibility==VISIBLE) {
+        note.text=if(h<360)noteBody.replace('\n',' ') else noteBody
+        val nh=if(h<360)64f else if(h<420)76f else 108f
+        put(note,left,screenTop,end-left,nh);screenTop+=nh+gap
+      }
+      val contentBottom=actionTop-gap
+      if(keyboard!=null&&landscape) {
+        val split=left+(end-left)*.42f
+        display(left,screenTop,split-gap,contentBottom)
+        val kh=min(320f,contentBottom-screenTop)
+        put(keyboard!!,split+gap,screenTop+(contentBottom-screenTop-kh)/2,end-split-gap,kh)
+      } else {
+        val kh=if(keyboard==null)0f else min(250f,max(130f,h*.35f))
+        val screenBottom=contentBottom-kh-(if(kh>0)gap else 0f)
+        display(left,screenTop,end,screenBottom)
+        keyboard?.let {put(it,left,screenBottom+gap,end-left,kh)}
+      }
+      val kw=(end-left-(columns-1)*gap)/columns
+      actions.forEachIndexed { i,key ->put(key,left+(i%columns)*(kw+gap),actionTop+(i/columns)*(52+gap),kw,52f)}
+    }
+    private fun display(left:Float,top:Float,right:Float,bottom:Float) {
+      val h=bottom-top
+      if(h>=104) {
+        put(lcd,left,top,right-left-56,h)
+        val y=(top+bottom)/2-52
+        put(up,right-44,y,44f,48f);put(down,right-44,y+56,44f,48f)
+      } else {
+        put(lcd,left,top,right-left-108,h)
+        val y=(top+bottom)/2-24
+        put(up,right-96,y,44f,48f);put(down,right-44,y,44f,48f)
+      }
+    }
+    private fun put(v:View,x:Float,y:Float,w:Float,h:Float){val a=(x*d).roundToInt();val b=(y*d).roundToInt();val ww=max(1,(w*d).roundToInt());val hh=max(1,(h*d).roundToInt());v.measure(MeasureSpec.makeMeasureSpec(ww,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(hh,MeasureSpec.EXACTLY));v.layout(a,b,a+ww,b+hh)}
+    override fun onDraw(c:Canvas) {
+      val pen=Pen(Matrix().apply {setScale(d,d)},d)
+      val path=Kit.rect(shell,if(shell.width()>shell.height())46f else 38f)
+      Kit.body(c,pen,path,PadTheme.classic)
+      pen.stroke(c,path,Colors.alpha(Color.WHITE,.48f),1.3f)
+      val brand=Pen.glyphs("CONTROLLER+",Fonts.keycap(false),8f,shell.centerX(),shell.bottom-13)
+      Kit.deboss(c,pen,brand,Colors.hex("#716b70"),true)
+      for(x in listOf(shell.left+10,shell.right-10)) {
+        val line=Path().apply {moveTo(x,shell.top+shell.height()*.35f);lineTo(x,shell.bottom-shell.height()*.24f)}
+        pen.stroke(c,line,Colors.alpha(Color.BLACK,.1f),1f)
+      }
+    }
+  }
+  init {
+    view.addView(lcd);view.addView(note);view.addView(up);view.addView(down)
+    dialog.setContentView(view)
+    // Words read in the app's language direction; the console's shape stays as built.
+    view.layoutDirection=if(L10n.rtl)View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+    dialog.window?.apply {
+      setBackgroundDrawableResource(android.R.color.black)
+      setWindowAnimations(0)
+      setLayout(-1,-1);setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+      decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+  }
+  fun actions(vararg values:Action) {
+    actions.forEach {view.removeView(it)}
+    actions=values.map {action->ControllerKey(view.context,action.title,action.color).apply {if(action.color==Action.GO){typeface=Fonts.pixel(true);setTextColor(Color.WHITE)};isEnabled=action.enabled;setOnClickListener {action.run()};view.addView(this)}}
+    view.requestLayout()
+  }
+  fun note(title:String,text:String){noteBody=text;note.title=title;note.text=text;note.visibility=View.VISIBLE;view.requestLayout()}
+  fun edit(digits:Boolean=false) {
+    val editor=lcd.words as? EditText ?: return
+    if(keyboard!=null){view.removeView(keyboard);keyboard=null} else {
+      keyboard=ControllerKeyboard(view.context,editor,digits).also {view.addView(it)}
+      editor.requestFocus();editor.setSelection(0)
+    }
+    view.requestLayout()
+  }
+  fun show():ControllerPanel {dialog.show();return this}
+  fun close(){dialog.dismiss()}
+}

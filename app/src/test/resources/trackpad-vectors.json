@@ -1,0 +1,3581 @@
+{
+  "description": "Recorded deterministic touch input in logical points and milliseconds. Shared by browser, iOS and Android. Strict tap <260 ms, two-contact tap <320 ms from first landing, second landing <300 ms after tap-up, hold >=450 ms, sticky travel >=6 points. Cancellation discards unsent movement.",
+  "cases": [
+    {
+      "id": "tap-259",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          259,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          259,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          259,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          259,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-260",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          260,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          260,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-261",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          261,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          261,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "hold-449",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          449,
+          "tick"
+        ],
+        [
+          500,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          500,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "hold-450",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          500,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          500,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          500,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "hold-451",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          451,
+          "tick"
+        ],
+        [
+          500,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          451,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          500,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          500,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "travel-5.999",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          50,
+          "move",
+          1,
+          5.999,
+          0
+        ],
+        [
+          60,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          60,
+          "pointer",
+          {
+            "dx": 10.1983,
+            "dy": 0
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          60,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          60,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "travel-6",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          50,
+          "move",
+          1,
+          6,
+          0
+        ],
+        [
+          60,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          60,
+          "pointer",
+          {
+            "dx": 10.2,
+            "dy": 0
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "travel-6.001",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          50,
+          "move",
+          1,
+          6.001,
+          0
+        ],
+        [
+          60,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          60,
+          "pointer",
+          {
+            "dx": 10.2017,
+            "dy": 0
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-drag-window-299",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          399,
+          "down",
+          2,
+          0,
+          0
+        ],
+        [
+          409,
+          "move",
+          2,
+          6,
+          0
+        ],
+        [
+          410,
+          "flush"
+        ],
+        [
+          419,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          399,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          409,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          410,
+          "pointer",
+          {
+            "dx": 10.2,
+            "dy": 0
+          }
+        ],
+        [
+          419,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          419,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-drag-window-300",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          400,
+          "down",
+          2,
+          0,
+          0
+        ],
+        [
+          410,
+          "move",
+          2,
+          6,
+          0
+        ],
+        [
+          411,
+          "flush"
+        ],
+        [
+          420,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          400,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          411,
+          "pointer",
+          {
+            "dx": 10.2,
+            "dy": 0
+          }
+        ],
+        [
+          420,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-drag-window-301",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          401,
+          "down",
+          2,
+          0,
+          0
+        ],
+        [
+          411,
+          "move",
+          2,
+          6,
+          0
+        ],
+        [
+          412,
+          "flush"
+        ],
+        [
+          421,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          100,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          401,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          412,
+          "pointer",
+          {
+            "dx": 10.2,
+            "dy": 0
+          }
+        ],
+        [
+          421,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "double-tap",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          80,
+          "up",
+          1
+        ],
+        [
+          160,
+          "down",
+          2,
+          0,
+          0
+        ],
+        [
+          240,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          80,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          80,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          80,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          160,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          240,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          240,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          240,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "tap-drag-buffer",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          80,
+          "up",
+          1
+        ],
+        [
+          160,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          170,
+          "move",
+          1,
+          2,
+          0
+        ],
+        [
+          180,
+          "flush"
+        ],
+        [
+          190,
+          "move",
+          1,
+          8,
+          0
+        ],
+        [
+          200,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          80,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          80,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          80,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          160,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          190,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          200,
+          "pointer",
+          {
+            "dx": 13.6,
+            "dy": 0
+          }
+        ],
+        [
+          200,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          200,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-319",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          319,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          319,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          319,
+          "click",
+          {
+            "button": 2,
+            "down": true
+          }
+        ],
+        [
+          319,
+          "click",
+          {
+            "button": 2,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-320",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          320,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          320,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-321",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          321,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          321,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-final-motion",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          50,
+          "up",
+          1
+        ],
+        [
+          70,
+          "move",
+          2,
+          40,
+          0
+        ],
+        [
+          80,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          80,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          80,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-cancel",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          50,
+          "up",
+          1
+        ],
+        [
+          60,
+          "cancel"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "right-tap-started-long-ago",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          400,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          420,
+          "up",
+          1
+        ],
+        [
+          430,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          400,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          420,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          430,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "two-scroll-no-left",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          50,
+          "move",
+          1,
+          12,
+          0
+        ],
+        [
+          60,
+          "up",
+          1
+        ],
+        [
+          70,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          60,
+          "scroll",
+          {
+            "dx": 3.4,
+            "dy": 0
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          70,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "two-finger-return-to-origin",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          30,
+          "move",
+          1,
+          0,
+          0
+        ],
+        [
+          40,
+          "up",
+          1
+        ],
+        [
+          50,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "third-finger",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "down",
+          3,
+          60,
+          0
+        ],
+        [
+          30,
+          "up",
+          3
+        ],
+        [
+          40,
+          "up",
+          2
+        ],
+        [
+          50,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          20,
+          "touch",
+          {
+            "fingers": 3
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "fractional-frames",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "move",
+          1,
+          0.1,
+          0
+        ],
+        [
+          11,
+          "flush"
+        ],
+        [
+          20,
+          "move",
+          1,
+          0.2,
+          0
+        ],
+        [
+          21,
+          "flush"
+        ],
+        [
+          30,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 0.17,
+            "dy": 0
+          }
+        ],
+        [
+          21,
+          "pointer",
+          {
+            "dx": 0.17,
+            "dy": 0
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          30,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          30,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "large-batch",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "move",
+          1,
+          1000,
+          -900
+        ],
+        [
+          11,
+          "flush"
+        ],
+        [
+          30,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -200
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 200,
+            "dy": -130
+          }
+        ],
+        [
+          11,
+          "pointer",
+          {
+            "dx": 100,
+            "dy": 0
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "transitions",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          20,
+          "down",
+          2,
+          300,
+          0
+        ],
+        [
+          30,
+          "move",
+          1,
+          22,
+          0
+        ],
+        [
+          40,
+          "move",
+          2,
+          312,
+          0
+        ],
+        [
+          50,
+          "up",
+          2
+        ],
+        [
+          60,
+          "move",
+          1,
+          23,
+          0
+        ],
+        [
+          70,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          20,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          20,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          50,
+          "scroll",
+          {
+            "dx": 6.8,
+            "dy": 0
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          70,
+          "pointer",
+          {
+            "dx": 1.7,
+            "dy": 0
+          }
+        ],
+        [
+          70,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "final-move-before-release",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "cancel",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "cancel"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "cancel"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "surface-loss",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "surface-loss"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "surface-loss"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "disconnect",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "disconnect"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "disconnect"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "cancel-resets-tap-window",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          50,
+          "up",
+          1
+        ],
+        [
+          60,
+          "cancel"
+        ],
+        [
+          70,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          80,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          90,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          50,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          50,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          70,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          90,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          90,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "drag-second-finger-releases",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          480,
+          "up",
+          1
+        ],
+        [
+          490,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          480,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          490,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "legacy-host",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          20,
+          "up",
+          1
+        ]
+      ],
+      "events": [
+        [
+          20,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          20,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": true
+    },
+    {
+      "id": "stationary-pause-is-contact",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          12,
+          0
+        ],
+        [
+          30,
+          "move",
+          2,
+          42,
+          0
+        ],
+        [
+          40,
+          "flush"
+        ],
+        [
+          1000,
+          "tick"
+        ],
+        [
+          1010,
+          "up",
+          1
+        ],
+        [
+          1020,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 6.8,
+            "dy": 0
+          }
+        ],
+        [
+          1010,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          1020,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "large-scroll-batch",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          600,
+          0
+        ],
+        [
+          30,
+          "move",
+          2,
+          630,
+          0
+        ],
+        [
+          40,
+          "flush"
+        ],
+        [
+          50,
+          "up",
+          1
+        ],
+        [
+          60,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 50,
+            "dy": 0
+          }
+        ],
+        [
+          40,
+          "scroll",
+          {
+            "dx": 40,
+            "dy": 0
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          60,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "same-surface-loss",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "same-surface-loss"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "same-surface-loss"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "disable",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "disable"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "disable"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "reroute",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "reroute"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "reroute"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "destroy",
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          450,
+          "tick"
+        ],
+        [
+          460,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          470,
+          "destroy"
+        ],
+        [
+          480,
+          "flush"
+        ],
+        [
+          490,
+          "destroy"
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          450,
+          "click",
+          {
+            "button": 0,
+            "down": true
+          }
+        ],
+        [
+          470,
+          "touch",
+          {
+            "fingers": 0,
+            "cancelled": true
+          }
+        ],
+        [
+          470,
+          "click",
+          {
+            "button": 0,
+            "down": false
+          }
+        ]
+      ],
+      "legacy": false
+    },
+    {
+      "id": "flick-staggered-lift",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          16,
+          "move",
+          1,
+          0,
+          12
+        ],
+        [
+          16,
+          "move",
+          2,
+          30,
+          12
+        ],
+        [
+          16,
+          "flush"
+        ],
+        [
+          32,
+          "move",
+          1,
+          0,
+          24
+        ],
+        [
+          32,
+          "move",
+          2,
+          30,
+          24
+        ],
+        [
+          32,
+          "flush"
+        ],
+        [
+          48,
+          "move",
+          1,
+          0,
+          36
+        ],
+        [
+          48,
+          "move",
+          2,
+          30,
+          36
+        ],
+        [
+          48,
+          "flush"
+        ],
+        [
+          64,
+          "move",
+          1,
+          0,
+          48
+        ],
+        [
+          64,
+          "move",
+          2,
+          30,
+          48
+        ],
+        [
+          64,
+          "flush"
+        ],
+        [
+          80,
+          "move",
+          1,
+          0,
+          60
+        ],
+        [
+          80,
+          "move",
+          2,
+          30,
+          60
+        ],
+        [
+          80,
+          "flush"
+        ],
+        [
+          96,
+          "move",
+          1,
+          0,
+          72
+        ],
+        [
+          96,
+          "move",
+          2,
+          30,
+          72
+        ],
+        [
+          96,
+          "flush"
+        ],
+        [
+          100,
+          "up",
+          1
+        ],
+        [
+          104,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          0,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          16,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          32,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          48,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          64,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          80,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          96,
+          "scroll",
+          {
+            "dx": 0,
+            "dy": 6.8
+          }
+        ],
+        [
+          100,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          104,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "right-travel-5.999",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          5.999,
+          0
+        ],
+        [
+          30,
+          "up",
+          1
+        ],
+        [
+          40,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          30,
+          "scroll",
+          {
+            "dx": 1.6997166666666665,
+            "dy": 0
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ],
+        [
+          40,
+          "click",
+          {
+            "button": 2,
+            "down": true
+          }
+        ],
+        [
+          40,
+          "click",
+          {
+            "button": 2,
+            "down": false
+          }
+        ]
+      ]
+    },
+    {
+      "id": "right-travel-6",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          6,
+          0
+        ],
+        [
+          30,
+          "up",
+          1
+        ],
+        [
+          40,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          30,
+          "scroll",
+          {
+            "dx": 1.7,
+            "dy": 0
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "right-travel-6.001",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "move",
+          1,
+          6.001,
+          0
+        ],
+        [
+          30,
+          "up",
+          1
+        ],
+        [
+          40,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          30,
+          "scroll",
+          {
+            "dx": 1.7002833333333334,
+            "dy": 0
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "replacement-third-contact",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          20,
+          "up",
+          1
+        ],
+        [
+          30,
+          "down",
+          3,
+          60,
+          0
+        ],
+        [
+          40,
+          "up",
+          2
+        ],
+        [
+          50,
+          "up",
+          3
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          10,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          20,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          50,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "motion-before-second-contact",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          10,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          20,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          30,
+          "up",
+          1
+        ],
+        [
+          40,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          20,
+          "pointer",
+          {
+            "dx": 17,
+            "dy": 0
+          }
+        ],
+        [
+          20,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          40,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "rejected-two-finger-tap-no-left-fallback",
+      "legacy": false,
+      "steps": [
+        [
+          0,
+          "down",
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          "down",
+          2,
+          30,
+          0
+        ],
+        [
+          10,
+          "move",
+          1,
+          10,
+          0
+        ],
+        [
+          20,
+          "up",
+          1
+        ],
+        [
+          30,
+          "up",
+          2
+        ]
+      ],
+      "events": [
+        [
+          0,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          0,
+          "touch",
+          {
+            "fingers": 2
+          }
+        ],
+        [
+          20,
+          "scroll",
+          {
+            "dx": 2.8333333333333335,
+            "dy": 0
+          }
+        ],
+        [
+          20,
+          "touch",
+          {
+            "fingers": 1
+          }
+        ],
+        [
+          30,
+          "touch",
+          {
+            "fingers": 0
+          }
+        ]
+      ]
+    }
+  ]
+}

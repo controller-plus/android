@@ -1,0 +1,45 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <instrumentation android:name="controller.plus.ControllerSmokeTest" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.PlaytestInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.IntegrationFixesInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ReviewerIntegrationInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ReviewerRealTransportInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.AppIntegrationInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ControllerLookRound3Instrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ControllerLookPolishInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RemoteV2Instrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RemoteV3Instrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RemoteV4Instrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.SurfaceSwitchTypingInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.IntegratedConnectionSurfaceInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RacketCentreInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.LooksInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.MixMatchInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.LooksPolishInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.LooksPolishUIInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ShapesInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RemoteFixesInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.PartsInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.BuiltInCaptureInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.FollowupsInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.DesktopLinkInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.BodyShapeCaptures" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.RelayDirectoryInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.JoinCodeInstrumentation" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.KeysCaptures" android:targetPackage="debug.controller.plus" />
+  <application>
+    <activity android:name="controller.plus.ReportMailSetupActivity" android:exported="true" />
+    <activity android:name="controller.plus.ReportMailActivity" android:exported="true" android:label="Controller+ QA mail">
+      <intent-filter>
+        <action android:name="android.intent.action.SENDTO" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="mailto" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/png" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
