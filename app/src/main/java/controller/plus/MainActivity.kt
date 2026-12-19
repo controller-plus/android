@@ -148,6 +148,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** Where the next Pro page was opened from, for the paywall's own report: a mix or the finish list. */
   private var proSource: String? = null
   private val endLookPreview = Runnable { finishLookPreview() }
+  /** A Pro look chosen in this menu without Pro: held, unsaved, until Back or Close asks once on the Get Pro page. */
+  private val menuLooks = MenuLookHold<ControllerLook>()
   private var previewPixels = false
   private var previewSound: PressFeedback.Sound? = null
   private var tilt = false
@@ -183,7 +185,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     super.onCreate(state)
     // The language first: everything built below reads it. A language change in Android's
     // settings recreates this activity, which picks it up here again.
-    L10n.configure(resources.configuration, applicationContext.assets)
+    L10n.configure(resources.configuration, applicationContext.assets, prefs.getString(LanguageOptions.KEY, null))
     applyOrientation()
     Fonts.init(assets)
     sharing.let { s -> Analytics.attributionAllowed = { s.age == Sharing.Age.OLDER } }
@@ -202,6 +204,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     purchases.onStatus = { message -> runOnUiThread { status = message; proView?.status(message); if (::bay.isInitialized && bay.active) bay.say(message) else if (::pad.isInitialized) lcd.say(message) } }
     session = ControllerSession(this)
     purchases.onChanged = {
+      // Pro gained (bought or restored) while a held menu look waits: that exact look is kept, once.
+      if (::pad.isInitialized && proAvailable) menuLooks.unlocked()?.let(::keepUnlockedLook)
       if (::pad.isInitialized) applySavedSkin()
       session.submitEntitlement(purchases.proof)
       session.settingsChanged()
@@ -246,6 +250,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.onMenu = { menuKey() }
     pad.onPro = { showPro() }
     pad.onWebsite = { DesktopLink.open(this, "settings") }
+    pad.onLanguage = { showLanguage() }
     pad.onShare = { DesktopLink.share(this, "settings") }
     pad.onContact = { emailUs() }
     pad.proActive = proAvailable
@@ -644,7 +649,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       return
     }
     val cursor = settingsMenu?.cursor ?: 0
-    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettings() }
+    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettingsByPlayer() }
     menu.cursor = minOf(cursor, menu.rows.size - 1)
     openMenu(menu)
   }
@@ -862,7 +867,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun closeSettings() {
     if (settingsMenu == null) return
     // A list that previews its highlight (the finishes) leaves nothing behind when it closes.
-    if (settingsMenu?.onHighlight != null) showLook(keptLook)
+    if (settingsMenu?.onHighlight != null) showLook(shownLook)
     endMenu()
     lcd.menu = null
     if (kind == "surface") {
@@ -893,6 +898,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun endMenu() {
     val menu = settingsMenu ?: return
     settingsMenu = null
+    // Left without Back or Close (a scan, a disconnect, a game taking over): a held Pro look goes, quietly.
+    if (menuLooks.drop()) { previewingLook = false; showLook(keptLook) }
     if(previewPixels && !proAvailable) { pad.pixelFX=PixelFX.OFF;lcd.say(tr("Button sparks is part of Pro")) }
     previewPixels=false
     previewSound=null
@@ -1172,6 +1179,28 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     controllerPanel = panel.show()
   }
 
+  private var languagePicker: LanguagePicker? = null
+  private fun showLanguage() {
+    if (isFinishing || isDestroyed || languagePicker != null) return
+    val selected = prefs.getString(LanguageOptions.KEY, null)
+    languagePicker = LanguagePicker(this, selected) { choice ->
+      L10n.configure(resources.configuration, assets, choice)
+      prefs.edit().putString(LanguageOptions.KEY, choice).apply()
+      Analytics.language = L10n.tag
+      root.layoutDirection = if (L10n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+      pad.contentDescription = tr("Controller+ gamepad")
+      pad.refreshLayout()
+      settingsMenu?.let { menu ->
+        val here = if (menu.key == "Menu") menu.rows.getOrNull(menu.cursor)?.key else null
+        returnToLookRow(here ?: "Language")
+      }
+      lcd.invalidate()
+    }.apply {
+      setOnDismissListener { languagePicker = null }
+      show()
+    }
+  }
+
   private fun options() {
     if (bluetoothMode) {
       pad.reset()
@@ -1179,10 +1208,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       showBluetooth()
       return
     }
-    if (settingsMenu != null) return closeSettings()
+    if (settingsMenu != null) return closeSettingsByPlayer()
     gameSurface?.cancelTouches()
     if (kind == "surface" || !padScreen) showController(null)
-    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettings() }
+    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettingsByPlayer() }
     // Before a game the cursor starts on Scan QR code, the top row. In a game or practice it starts
     // on Shape, never on End practice or Disconnect: pressing A out of habit must not end anything.
     menu.cursor = if (joining) 0 else menu.rows.indexOfFirst { it.key == "Shape" }.coerceAtLeast(0)
@@ -1219,6 +1248,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (Build.VERSION.SDK_INT >= 28 && bluetooth?.hasAdapter == true) top.add(LCDMenu.Row(tr("Bluetooth mode"), key = "Bluetooth mode", help = tr("This phone as a Bluetooth gamepad for a computer, tablet or TV.")) { closeSettings(); openBluetooth() })
       top.add(LCDMenu.Row(tr("Play computer games"), key = "Play computer games", help = tr("Controller+ for Mac, Windows and Linux · controller.plus/downloads")) { showContact() })
     }
+    rows.add(LCDMenu.Row(tr("Language"), key = "Language", value = { LanguageOptions.nativeName(L10n.tag) }, adjustable = false) { showLanguage() })
     rows.add(LCDMenu.Row(if(proAvailable)tr("Pro is active") else tr("Get Pro"),key=if(proAvailable)"Pro is active" else "Get Pro",help=tr("Every finish and effect, the Pro network, and support for Controller+."),tone=LCDMenu.Tone.PRO,adjustable=false) {showPro()})
     rows.add(choice("mode", "Shape", "Gamepad, steering wheel, flight stick or one-handed Remote.",
       gameModes.choices.map { it.id to it.title }, { currentMode.id }) { next ->
@@ -1264,18 +1294,18 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       finishes,{pad.look.finish},offered=allowedFinishes,
       reportedValue={if(pad.look.finish=="mix" || !pad.look.needsPro || proAvailable)pad.look.finish else lookStore.committed.finish.takeIf {it in ControllerLook.free} ?: "classic"},
       display={(if(pad.look.finish=="mix")tr("Mix") else pad.theme.name)+if(previewingLook)" *" else ""},looks={lookStore.saved.map {it.metadata()}}) {next->
-      if(next!="mix")pad.look.applying(JSONObject().put("finish",next),lookStore.saved)?.let {chooseLook(it)}
+      if(next!="mix")pad.look.applying(JSONObject().put("finish",next),lookStore.saved)?.let {chooseLook(it,inMenu=true)}
     })
     for((id,title,help) in lookRows) {
       val opts=pad.look.options(id)+if(id in listOf("look-body","look-buttons"))listOf("own" to if(id=="look-body")"Own colour…" else "Own colours…")else emptyList()
       rows.add(choice(id,title,help,opts,{pad.look[id]},
         custom=if(id=="look-body")"color" else if(id=="look-buttons")"colors4" else null,
         display={ControllerLook.shown(id,pad.look[id],pad.look.options(id).firstOrNull {it.first==pad.look[id]}?.second)}) {value->
-        if(value=="own")showOwnColours(id) else if(ControllerLook.valid(id,value))chooseLook(pad.look.changed(id,value))
+        if(value=="own")showOwnColours(id) else if(ControllerLook.valid(id,value))chooseLook(pad.look.changed(id,value),inMenu=true)
       })
     }
     rows.add(choice("look-surprise","Surprise me","Try a random body, buttons, screen and effect. Keeping a mix needs Pro.",
-      listOf("random" to "Surprise me"),{"random"}) {Analytics.track("look_surprise");chooseLook(ControllerLook.surprise())})
+      listOf("random" to "Surprise me"),{"random"}) {Analytics.track("look_surprise");chooseLook(ControllerLook.surprise(),inMenu=true)})
     rows.add(choice("look-save","Save this look","Name this look and keep it on this phone. You can save up to six.",
       listOf("save" to "Save this look"),{"save"}) {saveCurrentLook()})
     rows.add(choice("effects", "Effects", "Moving light on the controller body. Needs Pro on this phone.",
@@ -1385,7 +1415,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     rows.add(LCDMenu.Row(tr("Privacy"), key = "Privacy", help = tr("What Controller+ keeps and why: controller.plus/privacy.")) { openPrivacy() })
     // The version games compare against, with the install ID to quote in a data request on its own line.
     rows.add(LCDMenu.Row(tr("Version"), key = "Version", help = tr("This app's version. A game can ask for a newer one."), value = { AppVersion.name }, adjustable = false) { showVersion() })
-    rows.add(LCDMenu.Row(tr("Close"), key = "Close", help = tr("Back to the controller.")) { closeSettings() })
+    rows.add(LCDMenu.Row(tr("Close"), key = "Close", help = tr("Back to the controller.")) { closeSettingsByPlayer() })
     // Sections go by each row's English name, whatever language the glass shows.
     for (row in rows) {
       val name=row.key.lowercase()
@@ -1458,16 +1488,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    */
   private fun showFinishes(setting: ControllerSetting) {
     // A four-second preview begun on a part row ends here, without its notice.
-    root.removeCallbacks(endLookPreview); previewingLook = false
-    showLook(keptLook)
-    val kept = keptLook
+    root.removeCallbacks(endLookPreview); previewingLook = menuLooks.pending != null
+    // A mix held in this menu is the look the list starts from and comes back to.
+    showLook(shownLook)
+    val kept = shownLook
     val slots = lookStore.saved
     fun look(id: String) = if (id == "mix") kept else kept.applying(JSONObject().put("finish", id), slots)
-    openMenu(FinishCatalog.menu({ keptLook.finish }, { id ->
+    openMenu(FinishCatalog.menu({ shownLook.finish }, { id ->
       look(id)?.let { next ->
         if (next.needsPro && !proAvailable) {
           proSource = if (next.finish == "mix") "mix" else "finish"
-          showPro()
+          showPro(askHeld = false)
         } else {
           setting.preview(id)
           // A saved look is a mix: list it again with its own Mix row marked.
@@ -1476,7 +1507,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
       }
     }, saved = slots, highlight = { id -> look(id)?.let(::showLook) }) {
-      showLook(keptLook)
+      showLook(shownLook)
       returnToLookRow("Finish")
     })
   }
@@ -1678,23 +1709,61 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val rest=JSONObject(set.toString());lookKeys.forEach {rest.remove(it)}
     ControllerSetting.apply(rest) {controllerSettings()}
   }
-  internal fun chooseLook(next:ControllerLook) {
+  /**
+   * A look chosen in the menu ([inMenu], while it is open) or sent by a remote. A free look (or
+   * any look with Pro) is saved. A Pro look without Pro shows unsaved: in the menu it stays for
+   * as long as the menu is open and Back or Close asks about it once; from a remote it is a
+   * four-second preview.
+   */
+  internal fun chooseLook(next:ControllerLook,inMenu:Boolean=false) {
     if(!next.valid)return
     root.removeCallbacks(endLookPreview)
     previewingLook=next.needsPro && !proAvailable
     pad.look=next;gameSurface?.theme=pad.theme
-    if(previewingLook) {
+    if(previewingLook && inMenu && settingsMenu!=null) {
+      menuLooks.edit(next)
+      Analytics.track("look_mix_preview",next.fields)
+    } else if(previewingLook) {
+      menuLooks.replaced()
       proSource=if(next.finish=="mix")"mix" else null
       Analytics.track("look_mix_preview",next.fields)
       root.postDelayed(endLookPreview,4000)
     } else {
+      menuLooks.replaced()
       lookStore.commit(next);proSource=null
       Analytics.track("look_mix_set",next.fields)
     }
     refreshLookMenu();lcd.invalidate();session.settingsChanged()
   }
+  /** The look on the controller: one held in the menu (or asked about), else the kept one. */
+  private val shownLook:ControllerLook get()=menuLooks.pending ?: keptLook
+  /** Back or Close on the menu: with a held Pro look the menu closes and the Get Pro page asks about it, once. */
+  private fun closeSettingsByPlayer() {
+    if(settingsMenu==null)return
+    // Asked before closing, so the close keeps it on the controller instead of dropping it.
+    val asked=if(proAvailable)null else menuLooks.ask()
+    closeSettings()
+    if(asked!=null)showPro()
+  }
+  /** Pro arrived while a held look waited: save exactly that look, once. */
+  private fun keepUnlockedLook(look:ControllerLook) {
+    root.removeCallbacks(endLookPreview);previewingLook=false
+    lookStore.commit(look);proSource=null
+    pad.look=look;gameSurface?.theme=pad.theme
+    Analytics.track("look_mix_set",look.fields)
+    refreshLookMenu();lcd.invalidate();session.settingsChanged()
+  }
+  /** The Get Pro page closed: a look it asked about is kept with Pro, otherwise the kept look comes back. */
+  private fun settleAskedLook() {
+    if(proAvailable) { menuLooks.unlocked()?.let(::keepUnlockedLook);return }
+    if(!menuLooks.dismissed())return
+    root.removeCallbacks(endLookPreview);previewingLook=false
+    pad.look=keptLook;gameSurface?.theme=pad.theme
+    refreshLookMenu();lcd.invalidate();session.settingsChanged()
+  }
   internal fun finishLookPreview() {
-    if(!previewingLook)return
+    // Only a remote's timed preview ends here; a look held in the menu waits for Back or Close.
+    if(!previewingLook || menuLooks.pending!=null)return
     val name=if(pad.look.finish=="mix")tr("Mix and match")else pad.theme.name
     previewingLook=false;root.removeCallbacks(endLookPreview)
     pad.look=keptLook
@@ -1717,14 +1786,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
   /** The settings again, on the row named [key] (its English name). */
   private fun returnToLookRow(key:String) {
-    val menu=LCDMenu(tr("Menu"),settingRows(),footer="< > change · B close",key="Menu") {closeSettings()}
+    val menu=LCDMenu(tr("Menu"),settingRows(),footer="< > change · B close",key="Menu") {closeSettingsByPlayer()}
     menu.cursor=menu.rows.indexOfFirst {it.key==key}.coerceAtLeast(0);openMenu(menu)
   }
   private fun showOwnColours(id:String) {
     if(id=="look-body") {
       fun current()=ControllerLook.swatches.indexOfFirst {it.first==pad.look.body}
       val row=LCDMenu.Row(tr("Colour"),value={ControllerLook.swatches.getOrNull(current())?.second?.let(::tr) ?: tr("Choose")},help=tr("Left and right choose a body colour. Keeping a mix needs Pro.")) {delta->
-        val at=Math.floorMod(current()+if(delta<0)-1 else 1,16);chooseLook(pad.look.copy(body=ControllerLook.swatches[at].first))
+        val at=Math.floorMod(current()+if(delta<0)-1 else 1,16);chooseLook(pad.look.copy(body=ControllerLook.swatches[at].first),inMenu=true)
       }
       row.swatches={ControllerLook.swatches.map {Colors.hex(it.first)}};row.selectedSwatch=::current
       openMenu(LCDMenu(tr("Own colour"),listOf(row),footer="< > colour · B back") {returnToLookRow("Body")})
@@ -1738,7 +1807,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           val colours=(pad.look.buttons.split(',').takeIf {it.size==4} ?: initial).toMutableList()
           val at=ControllerLook.swatches.indexOfFirst {it.first==colours[index]}.coerceAtLeast(0)
           colours[index]=ControllerLook.swatches[Math.floorMod(at+if(delta<0)-1 else 1,16)].first
-          chooseLook(pad.look.copy(buttons=colours.joinToString(",")))
+          chooseLook(pad.look.copy(buttons=colours.joinToString(",")),inMenu=true)
         }.also {it.swatches={ControllerLook.swatches.map {swatch->Colors.hex(swatch.first)}};it.selectedSwatch={ControllerLook.swatches.indexOfFirst {swatch->swatch.first==current()}}}
       }
       openMenu(LCDMenu(tr("Own colours"),rows,footer="< > colour · B back") {returnToLookRow("Buttons")})
@@ -1790,12 +1859,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** What the Remote's two keys are called in hints and help: A and B, or Cross and Circle. */
   private fun remoteKeyNames() = FaceButtonLabels.menuKeys(pad.labelSet)
 
-  private fun showPro() {
+  /**
+   * The Get Pro page. Opened while a Pro look is held in the menu ([askHeld]), it asks about that
+   * look: it shows it, and its closing keeps it with Pro or puts the kept look back.
+   */
+  private fun showPro(askHeld:Boolean=true) {
     if(proView!=null)return
+    val asked=if(askHeld && !proAvailable)menuLooks.ask() ?: menuLooks.deciding else null
+    asked?.let {look->proSource=if(look.finish=="mix")"mix" else "finish";showLook(look)}
     Analytics.track("paywall_view",proSource?.let {mapOf("source" to it)} ?: emptyMap());proSource=null
     val page=ProView(this,purchases,capturePrice)
+    page.previewLook=asked
     proView=page
-    page.onClose={root.removeView(page);proView=null;updateFocus();updateBack()}
+    page.onClose={root.removeView(page);proView=null;settleAskedLook();updateFocus();updateBack()}
     root.addView(page,FrameLayout.LayoutParams(-1,-1))
     updateFocus();updateBack()
   }
@@ -2724,6 +2800,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   override fun onDestroy() {
+    languagePicker?.dismiss()
     root.removeCallbacks(endLookPreview)
     root.removeCallbacks(healthTick)
     frameWatch?.reset()

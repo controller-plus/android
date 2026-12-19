@@ -52,10 +52,14 @@ object L10n {
    * at creation; a language change recreates the activity, which calls it again. Keeps no
    * reference to a Context.
    */
-  fun configure(configuration: Configuration, assets: AssetManager) {
+  fun preferred(configuration: Configuration, present: Set<String>, choice: String?): String {
     val tags = configuration.locales.toLanguageTags().split(',').filter { it.isNotBlank() }
+    return choice?.takeIf { it in LocaleMatch.TAGS && (it == "en" || file(it) in present) }
+      ?: LocaleMatch.resolve(tags) { file(it) in present }
+  }
+  fun configure(configuration: Configuration, assets: AssetManager, choice: String? = null) {
     val present = try { assets.list(FOLDER)?.toSet().orEmpty() } catch (_: Exception) { emptySet() }
-    val chosen = LocaleMatch.resolve(tags) { file(it) in present }
+    val chosen = preferred(configuration, present, choice)
     if (chosen == catalog.tag) return
     if (chosen == "en") { use(ENGLISH); return }
     val text = try { assets.open("$FOLDER/${file(chosen)}").bufferedReader(Charsets.UTF_8).use { it.readText() } } catch (_: Exception) { null }

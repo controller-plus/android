@@ -33,6 +33,12 @@ data class PlanPrice(val formattedPrice:String,val billingPeriod:String?,val mic
 object ProPlanText {
   const val TERMS_URL="https://controller.plus/terms"
   const val PRIVACY_URL="https://controller.plus/privacy"
+  /** The line under the controller: thanks when Pro is active, the held look's choice, or the free offer. */
+  fun summary(entitled:Boolean,preview:ControllerLook?) = when {
+    entitled -> tr("You have Pro. Thank you!")
+    preview?.needsPro==true -> tr("Get Pro to keep this look. Closing brings back your previous look.")
+    else -> tr("Play for free. Pro adds custom looks, sounds and effects.")
+  }
   fun button(price:PlanPrice?) = tr("★ GET PRO")+(price?.let {" · "+L10n.upper(it.text())} ?: "")
   fun terms(plan:ProPlan,price:PlanPrice?) = when {
     price==null -> tr("Connecting to Google Play…")

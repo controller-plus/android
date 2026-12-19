@@ -1,211 +1,349 @@
 package controller.plus
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.view.*
-import java.util.Locale
+import android.widget.*
 import kotlin.math.*
 
-/** A Pro controller console. The live finish preview, LCDs and physical keys share one shell. */
-class ProView(context: Context, private val purchases: Purchases, capturePrice: String? = null) : AuroraView(context) {
+/**
+ * The Get Pro page: a warm ivory handheld shell. A live controller in a graphite well shows a real
+ * Pro finish (or the player's own mix, [previewLook]) with a one-line summary right under it. The
+ * three whole-row plans, the chosen plan's terms and the gold Get Pro key form one group; Get Pro is
+ * only held in view when the terms are too. Restore, Manage, Terms and Privacy follow the benefits.
+ */
+class ProView(context: Context, private val purchases: Purchases, capturePrice: String? = null) : FrameLayout(context) {
+  private val density = resources.displayMetrics.density
+  private fun dp(value: Float) = value * density
+  private val moving get() = ValueAnimator.areAnimatorsEnabled()
+  private var closed = false
+  /** Runs once: the Close key, system back and any later call share one close. */
   var onClose: () -> Unit = {}
+    set(value) { field = { if (!closed) { closed = true; value() } } }
+  /** The player's own mix to preview. While set, the controller shows exactly this look. */
+  var previewLook: ControllerLook? = null
+    set(value) { field = value; showFinish(); refresh() }
   private val capturePrices = CaptureProPrices.forCapture(BuildConfig.DEBUG && capturePrice != null)
-  private var selectedPlan = ProPlan.MONTHLY
+  internal var selectedPlan = ProPlan.MONTHLY; private set
   private var loading = false
-  internal var page = 0; private set
-  private var statusMessage: String? = null
-  private var shell = RectF()
-  private var shellBitmap: Bitmap? = null
-  private val phone = PhoneFrame(context)
-  private val showcase = ControllerPad(context).apply {
-    ignoreSafeInsets = true; player = "PRO"; connectionText = tr("EVERY FINISH")
+  private var loaded = false
+  internal var statusMessage: String? = null; private set
+  private var celebration = 0L
+  private val finishes = PadTheme.all.filter { it.pro }
+  private var index = finishes.indexOfFirst { it.id == "gold" }.coerceAtLeast(0)
+
+  private fun text(size: Float, weight: Int, color: Int) = TextView(context).apply {
+    textSize = size; typeface = Fonts.rounded(weight); setTextColor(color); includeFontPadding = false
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START; setLineSpacing(0f, 1.18f)
+  }
+  private fun key(label: String, action: () -> Unit) = ProKey(context, label).apply { setOnClickListener { action() } }
+
+  // Header: wordmark, PRO badge and Close.
+  internal val wordmark = text(22f, 900, ProPalette.ink).apply { text = "Controller+"; maxLines = 1; setLineSpacing(0f, 1f) }
+  private val badge = text(13f, 900, ProPalette.goldInk).apply {
+    text = "★ PRO"; maxLines = 1; contentDescription = "Pro"; setLineSpacing(0f, 1f)
+    background = GradientDrawable().apply { setColor(ProPalette.gold); cornerRadius = dp(8f); setStroke(max(1, density.roundToInt()), ProPalette.goldRim) }
+    setPadding(dp(9f).toInt(), dp(4f).toInt(), dp(9f).toInt(), dp(4f).toInt())
+  }
+  internal val closeKey = key("") { onClose() }.apply { glyph = "close"; contentDescription = tr("Close") }
+
+  // Hero: the live controller and the finish it wears.
+  internal val showcase = ControllerPad(context).apply {
+    ignoreSafeInsets = true; player = "PRO"; connectionText = tr(ProLayout.screenLabel(false))
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     setOnTouchListener { _, _ -> true }
   }
-  private fun display(title: String, compact: Boolean = false) = ControllerLCD(context).apply {
-    this.title = title
-    if (compact) compact()
+  private val well = HeroWell(context, showcase)
+  internal val finishCaption = text(12f, 900, ProPalette.quiet).apply { letterSpacing = .08f; maxLines = 1; gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER }
+  internal val finishName = text(18f, 900, ProPalette.ink).apply { maxLines = 2; gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER }
+  internal val previousFinish = key("") { index = (index - 1).mod(finishes.size); showFinish() }.apply { glyph = "previous"; contentDescription = tr("Previous finish") }
+  internal val nextFinish = key("") { index = (index + 1).mod(finishes.size); showFinish() }.apply { glyph = "next"; contentDescription = tr("Next finish") }
+  internal val finishRow = LinearLayout(context).apply {
+    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+    addView(previousFinish, LinearLayout.LayoutParams(dp(48f).toInt(), dp(48f).toInt()))
+    addView(LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+      addView(finishCaption, LinearLayout.LayoutParams(-1, -2))
+      addView(finishName, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f).toInt() })
+      accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8f).toInt(); marginEnd = dp(8f).toInt() })
+    addView(nextFinish, LinearLayout.LayoutParams(dp(48f).toInt(), dp(48f).toInt()))
+    minimumHeight = dp(48f).toInt()
   }
-  private fun key(label: String, action: () -> Unit) = ControllerKey(context, label).apply { setOnClickListener { action() } }
-  private val finishLCD = display(tr("PRO FINISH"), true)
-  private val info = display("Controller+ Pro")
-  private val up = key("▲") { info.move(-1) }.apply { contentDescription = tr("Scroll Pro text up") }
-  private val down = key("▼") { info.move(1) }.apply { contentDescription = tr("Scroll Pro text down") }
-  private val previousFinish = key("◀") { index = (index - 1).mod(finishes.size); showFinish() }.apply { contentDescription = tr("Previous finish") }
-  private val nextFinish = key("▶") { index++; showFinish() }.apply { contentDescription = tr("Next finish") }
-  private val prices = ProPlan.entries.associateWith { display(L10n.upper(ProPlanText.title(it)), true) }
-  private val planKeys = ProPlan.entries.associateWith { plan -> key(L10n.upper(ProPlanText.title(plan))) { selectedPlan = plan; statusMessage = null; refresh() }.apply { textSize = 8f } }
-  private val cta = ControllerKey(context, tr("GET PRO"), Colors.hex("#b28323")).apply {
-    setOnClickListener {
-      if (page != 1) { open(1); return@setOnClickListener }
-      if (loading) return@setOnClickListener
-      // Screenshot fixtures never supply a price to a real billing flow.
-      if (capturePrices.isNotEmpty()) { status(tr("Preview prices. Purchases are off in this preview.")); return@setOnClickListener }
-      Analytics.track("paywall_cta")
-      if (purchases.price(selectedPlan) == null) load() else purchases.buy(selectedPlan)
-    }
+  private val hero = LinearLayout(context).apply {
+    orientation = LinearLayout.VERTICAL
+    addView(well, LinearLayout.LayoutParams(-1, -2))
+    addView(finishRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f).toInt() })
   }
-  private val restore = key(tr("RESTORE")) {
+
+  // The summary under the controller, then the benefits: existing words only.
+  internal val summary = text(16f, 600, ProPalette.body).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+  private fun benefit(heading: String, body: String) = LinearLayout(context).apply {
+    orientation = LinearLayout.HORIZONTAL
+    addView(text(17f, 900, ProPalette.star).apply { text = "★"; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+      LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10f).toInt(); topMargin = dp(1f).toInt() })
+    addView(LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      addView(text(13f, 900, ProPalette.ink).apply { text = heading; letterSpacing = .06f })
+      addView(text(15f, 500, ProPalette.body).apply { text = body }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4f).toInt() })
+    }, LinearLayout.LayoutParams(0, -2, 1f))
+    isFocusable = true; contentDescription = "$heading. $body"
+  }
+  internal val benefits = LinearLayout(context).apply {
+    orientation = LinearLayout.VERTICAL
+    listOf(
+      tr("EVERY FINISH") to tr("Animated finishes, Button sparks, sound packs and custom controller and LCD colours."),
+      tr("THE PRO NETWORK") to tr("Direct play comes first. When it cannot connect, Pro can use the Pro relay network."),
+      tr("SUPPORT CONTROLLER+") to tr("Pro helps keep the base controller free. All controller modes and SDK games stay free."),
+    ).forEachIndexed { i, (h, b) -> addView(benefit(h, b), LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(14f).toInt() }) }
+  }
+
+  // Plans, the chosen plan's terms and the gold key.
+  internal val rows = ProPlan.entries.map { plan -> PlanRow(context, plan).apply { name.text = ProPlanText.title(plan); setOnClickListener { choose(plan) } } }
+  private val plans = PlanGroup(context, rows)
+  internal val terms = text(15f, 600, ProPalette.body)
+  internal val statusText = text(15f, 800, ProPalette.status).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+  internal val cta = ProKey(context, tr("★ GET PRO"), gold = true).apply {
+    maxLines = 1
+    setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    setOnClickListener { buy() }
+  }
+  private val footer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+  // Ownership and the account keys.
+  internal val ownedTitle = text(21f, 900, ProPalette.ink).apply { text = tr("Pro is active") }
+  internal val ownedBody = text(16f, 500, ProPalette.body)
+  private val owned = LinearLayout(context).apply {
+    orientation = LinearLayout.VERTICAL
+    background = GradientDrawable().apply { setColor(ProPalette.card); cornerRadius = dp(16f); setStroke(max(1, density.roundToInt()), ProPalette.hairline) }
+    setPadding(dp(18f).toInt(), dp(16f).toInt(), dp(18f).toInt(), dp(18f).toInt())
+    addView(ownedTitle); addView(ownedBody, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f).toInt() })
+  }
+  private fun accountKey(label: String, action: () -> Unit) = key(label, action).apply { val d = dp(12f).toInt(); setPadding(d, paddingTop, d, paddingBottom) }
+  internal val restore = accountKey(tr("Restore")) {
     status(tr("Checking your purchases…"))
-    purchases.restore { owned ->
+    purchases.restore { found ->
       refresh()
-      status(when (owned) { true -> tr("Purchase restored. Pro is active."); false -> tr("No purchase found on this Google account."); null -> tr("Could not check purchases. Try Restore again.") })
-      if (owned == true) celebrate()
+      status(when (found) { true -> tr("Purchase restored. Pro is active."); false -> tr("No purchase found on this Google account."); null -> tr("Could not check purchases. Try Restore again.") })
+      if (found == true) celebrate()
     }
   }
-  private val manage = key(tr("MANAGE")) { ProPlanText.manageUrl(purchases.entitledProduct)?.let(::openLink) }
-  private val terms = key(tr("TERMS")) { openLink(ProPlanText.TERMS_URL) }
-  private val privacy = key(tr("PRIVACY")) { openLink(ProPlanText.PRIVACY_URL) }
-  private val accountKeys get() = listOf(restore) + (if (purchases.isSubscription) listOf(manage) else emptyList()) + listOf(terms, privacy)
-  private val tabs = listOf(key(tr("LOOKS")) { open(0) }, key(tr("PLANS")) { open(1) }, key(tr("ACCOUNT")) { open(2) }, key(tr("CLOSE")) { onClose() }).onEach { it.textSize = 8f }
-  private var index = 0
-  private var celebration = 0L
-  private val finishes = PadTheme.all.filter { it.pro }
-  private val cycle = object : Runnable { override fun run() {
-    if (!isShown || !hasWindowFocus()) return
-    if (moving) { index++; showFinish() }
-    postDelayed(this, 2200)
-  } }
+  internal val manage = accountKey(tr("Manage")) { ProPlanText.manageUrl(purchases.entitledProduct)?.let(::openLink) }
+  internal val termsKey = accountKey(tr("Terms")) { openLink(ProPlanText.TERMS_URL) }
+  internal val privacy = accountKey(tr("Privacy")) { openLink(ProPlanText.PRIVACY_URL) }
+  private val account = KeyFlow(context).apply { listOf(restore, manage, termsKey, privacy).forEach(::addView) }
+  /** Holds the account keys under the controller column on wide screens when they fit on one line. */
+  private val dock = FrameLayout(context)
+
+  // Two scrolling columns; portrait uses only the first. No fades: a hairline marks more below.
+  private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+  private val leadColumn = column()
+  private val sideColumn = column()
+  private fun scroller(content: View) = ProScroll(context).apply { addView(content, LayoutParams(-1, -2)) }
+  internal val leadScroll = scroller(leadColumn)
+  internal val sideScroll = scroller(sideColumn)
+  private var frame = ProLayout.frame(0f, 0f)
+  private var arranged: ProLayout.Arrangement? = null
+
   init {
-    phone.content = showcase
-    listOf(phone, finishLCD, info, up, down, previousFinish, nextFinish, cta, restore, manage, terms, privacy).forEach(::addView)
-    prices.values.forEach(::addView); planKeys.values.forEach(::addView); tabs.forEach(::addView)
+    setWillNotDraw(false); setBackgroundColor(ProPalette.ivory); isClickable = true
+    clipChildren = true
+    listOf(leadScroll, sideScroll, dock, footer, wordmark, badge, closeKey).forEach { addView(it) }
+    setOnApplyWindowInsetsListener { _, insets -> requestLayout(); insets }
     showFinish(); refresh()
     if (capturePrices.isEmpty()) load()
   }
-  internal fun open(value: Int) { page = value.coerceIn(0, 2); info.scroll.scrollTo(0, 0); refresh() }
+
+  private fun choose(plan: ProPlan) {
+    if (selectedPlan == plan && statusMessage == null) return
+    selectedPlan = plan; statusMessage = null; refresh()
+  }
+  private fun buy() {
+    if (purchases.entitled || loading) return
+    // Screenshot fixtures never supply a price to a real billing flow.
+    if (capturePrices.isNotEmpty()) { status(tr("Preview prices. Purchases are off in this preview.")); return }
+    Analytics.track("paywall_cta")
+    if (purchases.price(selectedPlan) == null) load() else purchases.buy(selectedPlan)
+  }
   private fun openLink(url: String) {
     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     catch (_: android.content.ActivityNotFoundException) { status(tr("No app is available to open this link.")) }
   }
   private fun showFinish() {
-    val theme = finishes[index.mod(finishes.size)]
-    showcase.skinName = theme.id
-    finishLCD.title = if (theme.fx != PadTheme.FX.NONE) "PRO · " + tr("ANIMATED") else tr("PRO FINISH")
-    finishLCD.text = theme.name.uppercase(Locale.ROOT)
+    val mix = previewLook
+    if (mix != null) {
+      showcase.look = mix; showcase.connectionText = tr(ProLayout.screenLabel(true))
+      finishCaption.visibility = GONE; finishName.text = tr("Mix and match")
+      previousFinish.visibility = GONE; nextFinish.visibility = GONE; finishRow.minimumHeight = 0
+    } else {
+      val theme = finishes[index.mod(finishes.size)]
+      showcase.skinName = theme.id; showcase.connectionText = tr(ProLayout.screenLabel(false))
+      finishCaption.visibility = VISIBLE
+      finishCaption.text = if (theme.fx != PadTheme.FX.NONE) tr("PRO · ANIMATED") else tr("PRO FINISH")
+      finishName.text = theme.name
+      previousFinish.visibility = VISIBLE; nextFinish.visibility = VISIBLE; finishRow.minimumHeight = dp(48f).toInt()
+    }
   }
   private fun load() {
     if (loading) return
     loading = true; status(tr("Connecting to Google Play…"))
     purchases.load {
-      loading = false; statusMessage = null; refresh()
-      if (purchases.price(selectedPlan) == null && capturePrices.isEmpty()) status(tr("Google Play is unavailable. Press GET PRO to try again."))
+      loading = false; loaded = true; statusMessage = null; refresh()
+      if (purchases.price(selectedPlan) == null && capturePrices.isEmpty() && !purchases.entitled) status(tr("Google Play is unavailable. Press GET PRO to try again."))
     }
   }
+  private fun available() = ProPlan.entries.mapNotNull { plan -> (purchases.price(plan) ?: capturePrices[plan])?.let { plan to it } }.toMap()
   fun refresh() {
-    val available = ProPlan.entries.mapNotNull { plan -> (purchases.price(plan) ?: capturePrices[plan])?.let { plan to it } }.toMap()
+    val prices = available()
     val active = purchases.entitled
-    val plansVisible = page == 1 && !active
-    for ((plan, lcd) in prices) {
-      lcd.visibility = if (plansVisible) VISIBLE else GONE
-      lcd.text = available[plan]?.formattedPrice ?: "…"
-      lcd.contentDescription = listOfNotNull(ProPlanText.title(plan), available[plan]?.text(), ProPlanText.note(plan, available)).joinToString(", ")
-      val selected = selectedPlan == plan
-      lcd.style = if (selected) LCDScreen.Style(Colors.hex("#e5d48b"), Colors.hex("#3e321b"), false) else LCDScreen.Style(Colors.hex("#a9b88d"), Colors.hex("#1f3020"), false)
-      planKeys.getValue(plan).apply { visibility = lcd.visibility; isSelected = selected; setTextColor(if (selected) Colors.hex("#2f2518") else Colors.hex("#f4edde")); invalidate() }
+    for (row in rows) {
+      val price = prices[row.plan]
+      row.chosen = row.plan == selectedPlan
+      row.price.text = price?.text() ?: if (loaded || capturePrices.isNotEmpty()) "—" else "…"
+      val note = when (row.plan) { ProPlan.LIFETIME -> tr("One payment"); else -> ProPlanText.note(row.plan, prices) }
+      row.note.text = note.orEmpty(); row.note.visibility = if (note == null) GONE else VISIBLE
+      row.contentDescription = listOfNotNull(ProPlanText.title(row.plan), price?.text(), note).joinToString(", ")
     }
-    listOf(restore, manage, terms, privacy).forEach { it.visibility = if (page == 2 && it in accountKeys) VISIBLE else GONE }
+    plans.visibility = if (active) GONE else VISIBLE
     cta.visibility = if (active) GONE else VISIBLE
-    tabs.forEachIndexed { i, tab -> tab.isSelected = i == page; tab.setTextColor(if (i == page) Colors.hex("#2f2518") else Colors.hex("#f4edde")); tab.invalidate() }
-    info.title = when (page) { 0 -> "Controller+ Pro"; 1 -> if (active) tr("Pro is active") else ProPlanText.planTitle(selectedPlan); else -> tr("Your Pro account") }
-    val owned = if (active) {
-      if (purchases.isSubscription) tr("Pro is active. Thank you for supporting Controller+!\n\nEvery finish, effect and the Pro network are yours. Manage or cancel your plan in Google Play.")
+    terms.visibility = if (active) GONE else VISIBLE
+    owned.visibility = if (active) VISIBLE else GONE
+    manage.visibility = if (purchases.isSubscription) VISIBLE else GONE
+    summary.text = ProPlanText.summary(active, previewLook)
+    cta.text = ProPlanText.button(prices[selectedPlan])
+    cta.isEnabled = !loading
+    terms.text = ProPlanText.terms(selectedPlan, prices[selectedPlan])
+    ownedBody.text = if (purchases.isSubscription) tr("Pro is active. Thank you for supporting Controller+!\n\nEvery finish, effect and the Pro network are yours. Manage or cancel your plan in Google Play.")
       else tr("Pro is active for life. Thank you for supporting Controller+!\n\nEvery finish, effect and the Pro network are yours.")
-    } else tr("Restore a purchase made on this Google account, or read the terms and privacy policy.")
-    val body = when (page) {
-      0 -> tr("Every finish & effect\nAnimated finishes, Button sparks and sound packs. Use the arrow keys to try each look.\n\nThe Pro network\nA worldwide relay network when a direct connection is unavailable.\n\nSupport Controller+\nYour purchase supports Controller+ and keeps the core controller free.")
-      1 -> if (active) owned else listOfNotNull(available[selectedPlan]?.text(), ProPlanText.note(selectedPlan, available), ProPlanText.terms(selectedPlan, available[selectedPlan])).joinToString("\n\n")
-      else -> owned
-    }
-    info.text = statusMessage?.let { "$it\n\n$body" } ?: body
-    requestLayout()
+    statusText.text = statusMessage.orEmpty(); statusText.visibility = if (statusMessage == null) GONE else VISIBLE
+    requestLayout(); invalidate()
   }
-  fun status(message: String) { statusMessage = message; info.scroll.scrollTo(0, 0); refresh() }
+  fun status(message: String) { statusMessage = message; refresh() }
   fun celebrate() { Haptics.get(context).play(Haptics.Kind.SUCCESS); if (moving) { celebration = SystemClock.uptimeMillis(); invalidate() } }
-  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    val safe = if (Build.VERSION.SDK_INT >= 30) rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) else null
-    val left = max(dp(12f), (safe?.left ?: 0).toFloat()); val right = width - max(dp(12f), (safe?.right ?: 0).toFloat())
-    val top = max(dp(12f), (safe?.top ?: 0).toFloat()); val bottom = height - max(dp(12f), (safe?.bottom ?: 0).toFloat())
-    val nextShell = RectF(left, top, right, bottom)
-    if(shell != nextShell || shellBitmap?.let {it.width!=width||it.height!=height}==true){shellBitmap?.recycle();shellBitmap=null}
-    shell = nextShell
-    val inset = dp(if (shell.width() < dp(360f) || shell.height() < dp(360f)) 12f else 20f)
-    val x = left + inset; val end = right - inset; val y = top + inset; val gap = dp(8f)
-    val keyHeight = dp(44f); val navY = bottom - dp(14f) - keyHeight
-    val navWidth = (end - x - gap * 3) / 4
-    tabs.forEachIndexed { i, tab -> val kw=min(dp(160f),navWidth);tab.place(x + i * (navWidth + gap)+(navWidth-kw)/2, navY, kw, keyHeight) }
-    val contentBottom = navY - gap
-    val wide = shell.width() > shell.height() * 1.2f
-    var displayX = x; var displayY = y
-    val previewWidth = if (wide) (end - x) * .38f - gap else end - x
-    val previewHeight = min(previewWidth / 2.05f, if (wide) (contentBottom - y) - dp(120f) else shell.height() * .22f)
-    val pw = previewHeight * 2.05f
-    phone.place(x + (previewWidth - pw) / 2, y, pw, previewHeight)
-    val finishY = y + previewHeight + gap
-    if (wide) {
-      finishLCD.place(x, finishY, previewWidth, dp(56f))
-      val finishKeyWidth = min(dp(88f), (previewWidth - gap) / 2)
-      previousFinish.place(x + previewWidth / 2 - finishKeyWidth - gap / 2, finishY + dp(64f), finishKeyWidth, keyHeight)
-      nextFinish.place(x + previewWidth / 2 + gap / 2, finishY + dp(64f), finishKeyWidth, keyHeight)
-      displayX = x + previewWidth + gap * 2
+
+  /**
+   * Puts each part in its place. Wide: controller, summary, benefits and account keys on the leading
+   * side; plans on the other side with the terms and Get Pro right under them, or held at the bottom
+   * while the plans scroll. Tall: controller and summary scroll with the benefits; plans, terms and
+   * Get Pro stay together at the bottom when they fit, else follow one another in the scroll.
+   */
+  private fun arrange(a: ProLayout.Arrangement) {
+    if (arranged == a) return
+    arranged = a
+    listOf(hero, summary, plans, owned, benefits, account, terms, statusText, cta).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+    fun LinearLayout.put(v: View, gap: Float) = addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (childCount == 0) 0 else dp(gap).toInt() })
+    leadColumn.removeAllViews(); sideColumn.removeAllViews(); footer.removeAllViews(); dock.removeAllViews()
+    leadColumn.put(hero, 0f); leadColumn.put(summary, 12f)
+    // The terms, any status line and Get Pro always travel together, in this order.
+    fun money(into: LinearLayout, gap: Float) {
+      into.put(terms, gap); into.put(statusText, 8f)
+      into.addView(cta, LinearLayout.LayoutParams(-1, dp(frame.ctaHeight).toInt()).apply { topMargin = if (into.childCount == 0) 0 else dp(8f).toInt() })
+    }
+    if (a.wide) {
+      leadColumn.put(benefits, 18f)
+      if (a.accountDocked) dock.addView(account, LayoutParams(-1, -2)) else leadColumn.put(account, 18f)
+      sideColumn.put(plans, 0f); sideColumn.put(owned, 0f)
+      if (a.footer) money(footer, 0f) else money(sideColumn, frame.termsGap)
     } else {
-      previousFinish.place(x, finishY + dp(6f), keyHeight, keyHeight)
-      nextFinish.place(end - keyHeight, finishY + dp(6f), keyHeight, keyHeight)
-      finishLCD.place(x + keyHeight + gap, finishY, end - x - (keyHeight + gap) * 2, dp(56f))
-      displayY = finishY + dp(56f) + gap
+      if (a.plansPinned) footer.put(plans, 0f) else leadColumn.put(plans, 16f)
+      leadColumn.put(owned, 16f)
+      if (a.footer) money(footer, 10f) else money(leadColumn, frame.termsGap)
+      leadColumn.put(benefits, 24f); leadColumn.put(account, 20f)
     }
-    val dw = end - displayX
-    val actionY = if (cta.visibility == VISIBLE) contentBottom - keyHeight else contentBottom
-    if (cta.visibility == VISIBLE) {val kw=min(dp(220f),dw);cta.place(displayX+(dw-kw)/2, actionY, kw, keyHeight)}
-    var infoBottom = actionY - if (cta.visibility == VISIBLE) gap else 0f
-    if (page == 1 && !purchases.entitled) {
-      val priceHeight = min(dp(84f), max(dp(56f), (infoBottom - displayY) * .28f))
-      val cell = (dw - gap * 2) / 3
-      ProPlan.entries.forEachIndexed { i, plan ->
-        prices.getValue(plan).place(displayX + i * (cell + gap), displayY, cell, priceHeight)
-        val kw=min(dp(160f),cell)
-        planKeys.getValue(plan).place(displayX + i * (cell + gap)+(cell-kw)/2, displayY + priceHeight + dp(4f), kw, keyHeight)
-      }
-      displayY += priceHeight + keyHeight + gap + dp(4f)
-    }
-    if (page == 2) {
-      val columns = if (dw > dp(420f)) accountKeys.size else 2
-      val rows = ceil(accountKeys.size.toFloat() / columns).toInt()
-      val ky = infoBottom - rows * keyHeight - (rows - 1) * gap
-      val kw = (dw - (columns - 1) * gap) / columns
-      accountKeys.forEachIndexed { i, key ->val keyWidth=min(dp(160f),kw); key.place(displayX + (i % columns) * (kw + gap)+(kw-keyWidth)/2, ky + (i / columns) * (keyHeight + gap), keyWidth, keyHeight) }
-      infoBottom = ky - gap
-    }
-    val short = infoBottom - displayY < dp(92f)
-    info.compact(short,if(short)10f else if(resources.configuration.smallestScreenWidthDp>=600)13f else 11f)
-    info.place(displayX, displayY, dw - dp(52f), max(dp(1f), infoBottom - displayY))
-    val keyY = displayY + (infoBottom - displayY - keyHeight * 2 - gap) / 2
-    if (infoBottom - displayY >= keyHeight * 2 + gap) {
-      up.place(end - keyHeight, keyY, keyHeight, keyHeight); down.place(end - keyHeight, keyY + keyHeight + gap, keyHeight, keyHeight)
-    } else {
-      // The short landscape readout keeps its two scroll keys beside one another.
-      val sw = dp(44f)
-      info.place(displayX, displayY, dw - sw * 2 - gap * 2, max(dp(1f), infoBottom - displayY))
-      up.place(end - sw * 2 - gap, displayY + (infoBottom - displayY - keyHeight) / 2, sw, keyHeight)
-      down.place(end - sw, displayY + (infoBottom - displayY - keyHeight) / 2, sw, keyHeight)
-    }
+    sideScroll.visibility = if (a.wide) VISIBLE else GONE
+    dock.visibility = if (a.accountDocked) VISIBLE else GONE
   }
-  override fun onDraw(c: Canvas) {
-    val pen = Pen(Matrix().apply { setScale(density, density) }, density)
-    val box = RectF(shell.left / density, shell.top / density, shell.right / density, shell.bottom / density)
-    val body = Kit.rect(box, 30f)
-    // Plastic, grain and large shadows stay still while the colour wash moves.
-    val bitmap=shellBitmap?:Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also {
-      Kit.body(Canvas(it),pen,body,PadTheme.named("indigo"));shellBitmap=it
+
+  /** System bars and cutout, in pixels (none before Android 11, where the window is not edge to edge). */
+  private fun safe(): Rect? = if (Build.VERSION.SDK_INT >= 30) rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())?.let { Rect(it.left, it.top, it.right, it.bottom) } else null
+
+  override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+    val w = MeasureSpec.getSize(widthSpec); val h = MeasureSpec.getSize(heightSpec)
+    setMeasuredDimension(w, h)
+    val s = safe()
+    frame = ProLayout.frame(w / density, h / density, (s?.left ?: 0) / density, (s?.top ?: 0) / density, (s?.right ?: 0) / density, (s?.bottom ?: 0) / density)
+    val pane = frame.side ?: frame.lead
+    rows.forEach { it.compact(frame.compact); it.height(frame.rowHeight) }
+    (cta.layoutParams as? LinearLayout.LayoutParams)?.let { if (it.height != dp(frame.ctaHeight).toInt()) it.height = dp(frame.ctaHeight).toInt() }
+    terms.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (frame.compact) 14f else 15f)
+    terms.setLineSpacing(0f, if (frame.compact) 1f else 1.18f)
+    summary.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (frame.compact) 15f else 16f)
+    val exactly = { v: Float -> MeasureSpec.makeMeasureSpec(max(0, dp(v).toInt()), MeasureSpec.EXACTLY) }
+    val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    fun shown(v: View) = if (v.visibility == GONE) 0f else v.measuredHeight / density
+    // Each deciding part is measured on its own at the width it will have, so the parts move
+    // between places once for a size, text scale and language, never back and forth.
+    terms.measure(exactly(pane.w), any); statusText.measure(exactly(pane.w), any); plans.measure(exactly(pane.w), any)
+    summary.measure(exactly(frame.lead.w), any); finishRow.measure(exactly(frame.lead.w), any)
+    // Terms, status and Get Pro as they stack: each gap only between parts that show.
+    val money = listOf(shown(terms), shown(statusText), if (cta.visibility == GONE) 0f else frame.ctaHeight)
+      .filter { it > 0 }.let { parts -> parts.sum() + 8f * max(0, parts.size - 1) }
+    val gap = if (frame.compact) 8f else ProLayout.GAP
+    // Everything in the controller column except the pad itself: the summary stays right under it.
+    val aroundPad = 24f + 8f + shown(finishRow) + 12f + shown(summary)
+    if (frame.wide) { account.measure(exactly(frame.lead.w), any); benefits.measure(exactly(frame.lead.w), any) }
+    val arrangement = ProLayout.arrange(frame, ProLayout.Parts(shown(plans), money, aroundPad,
+      if (frame.wide) shown(benefits) else 0f, if (frame.wide) shown(account) else 0f))
+    arrange(arrangement)
+    footer.measure(exactly(pane.w), any)
+    val footerHeight = if (footer.measuredHeight > 0) footer.measuredHeight / density + gap else 0f
+    val dockHeight = if (arrangement.accountDocked) account.measuredHeight / density else 0f
+    val leadHeight = when {
+      frame.wide -> frame.lead.h - if (dockHeight > 0) dockHeight + gap else 0f
+      else -> frame.lead.h - footerHeight
     }
-    c.drawBitmap(bitmap,0f,0f,null)
-    c.save(); c.clipPath(pen.dev(body)); super.onDraw(c); c.restore()
-    pen.stroke(c, body, Colors.alpha(Colors.hex("#d9c8ff"), .65f), 1.3f)
-    Kit.deboss(c, pen, Pen.glyphs("CONTROLLER+", Fonts.keycap(false), 6f, box.centerX(), box.bottom - 6), Colors.hex("#b8a3ca"), true)
+    well.maxPadHeight = dp(ProLayout.padHeight(frame, frame.lead.w, leadHeight - aroundPad))
+    leadScroll.measure(exactly(frame.lead.w), exactly(leadHeight))
+    frame.side?.let { sideScroll.measure(exactly(it.w), exactly(it.h - footerHeight)) }
+    if (dockHeight > 0) dock.measure(exactly(frame.lead.w), exactly(dockHeight))
+    closeKey.measure(exactly(ProLayout.CLOSE), exactly(ProLayout.CLOSE))
+    badge.measure(any, any)
+    val room = frame.header.w - ProLayout.CLOSE - 12f - badge.measuredWidth / density - 10f
+    wordmark.measure(MeasureSpec.makeMeasureSpec(max(0, dp(room).toInt()), MeasureSpec.AT_MOST), any)
+  }
+
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+    val width = (r - l) / density
+    fun place(v: View, box: ProLayout.Box) {
+      val m = if (rtl) box.mirrored(width) else box
+      v.layout(dp(m.x).roundToInt(), dp(m.y).roundToInt(), dp(m.x).roundToInt() + v.measuredWidth, dp(m.y).roundToInt() + v.measuredHeight)
+    }
+    val header = frame.header
+    val wordH = wordmark.measuredHeight / density; val wordW = wordmark.measuredWidth / density
+    place(wordmark, ProLayout.Box(header.x, header.y + (header.h - wordH) / 2, wordW, wordH))
+    val badgeH = badge.measuredHeight / density
+    place(badge, ProLayout.Box(header.x + wordW + 10f, header.y + (header.h - badgeH) / 2, badge.measuredWidth / density, badgeH))
+    place(closeKey, frame.close)
+    val pane = frame.side ?: frame.lead
+    place(leadScroll, ProLayout.Box(frame.lead.x, frame.lead.y, frame.lead.w, leadScroll.measuredHeight / density))
+    frame.side?.let { place(sideScroll, ProLayout.Box(it.x, it.y, it.w, sideScroll.measuredHeight / density)) }
+    if (dock.visibility != GONE) { val dh = dock.measuredHeight / density; place(dock, ProLayout.Box(frame.lead.x, frame.lead.bottom - dh, frame.lead.w, dh)) }
+    val fh = footer.measuredHeight / density
+    place(footer, ProLayout.Box(pane.x, pane.bottom - fh, pane.w, fh))
+  }
+
+  override fun onDraw(c: Canvas) {
+    super.onDraw(c)
+    // A few small inset screws at the shell's corners, clear of the controls.
+    val s = safe(); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    val inset = dp(11f); val r = dp(4f)
+    val left = (s?.left ?: 0) + inset; val right = width - (s?.right ?: 0) - inset
+    val top = (s?.top ?: 0) + inset; val bottom = height - (s?.bottom ?: 0) - inset
+    for ((x, y) in listOf(left to top, right to top, left to bottom, right to bottom)) {
+      if (y == top && closeKey.left - dp(4f) < x + r && x - r < closeKey.right + dp(4f)) continue
+      p.style = Paint.Style.FILL; p.color = Colors.alpha(Color.WHITE, .9f); c.drawCircle(x, y + dp(.8f), r, p)
+      p.color = Colors.hex("#c9c3b3"); c.drawCircle(x, y, r, p)
+      p.color = Colors.hex("#e4e0d4"); c.drawCircle(x, y, r - dp(1.2f), p)
+      p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.2f); p.color = Colors.hex("#8f887a")
+      c.drawLine(x - r * .55f, y + r * .55f, x + r * .55f, y - r * .55f, p)
+    }
   }
   override fun dispatchDraw(c: Canvas) {
     super.dispatchDraw(c)
@@ -213,12 +351,8 @@ class ProView(context: Context, private val purchases: Purchases, capturePrice: 
     val age = (SystemClock.uptimeMillis() - celebration) / 1000f
     if (age > 6) { celebration = 0; return }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val colors = listOf("#ff4f8b", "#ffe259", "#4dffb8", "#4dc3ff", "#a14dff").map(Colors::hex)
-    c.save(); c.clipPath(Kit.rect(shell, dp(30f)))
+    val colors = listOf("#f0bd45", "#c28a0c", "#2c2d31", "#d4603a", "#7fa36b").map(Colors::hex)
     repeat(100) { i -> val time = age - (i % 12) / 10f; if (time >= 0) { val x = width * ((i * 73 % 101) / 100f) + sin(time * 2 + i) * dp(30f); val y = time * dp(130f + (i % 7) * 12f); paint.color = colors[i % colors.size]; c.drawRect(x, y, x + dp(6f), y + dp(3f), paint) } }
-    c.restore(); postInvalidateDelayed(33)
+    postInvalidateDelayed(33)
   }
-  override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(cycle, 2200) }
-  override fun onDetachedFromWindow() { removeCallbacks(cycle);shellBitmap?.recycle();shellBitmap=null; super.onDetachedFromWindow() }
-  override fun onWindowFocusChanged(hasWindowFocus: Boolean) { super.onWindowFocusChanged(hasWindowFocus); removeCallbacks(cycle); if (hasWindowFocus) postDelayed(cycle, 2200) }
 }

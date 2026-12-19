@@ -145,16 +145,35 @@ class MixMatchInstrumentation:Instrumentation() {
         check((field(a,"pad") as ControllerPad).look.finish=="mix");check(LookStore(prefs).committed==ControllerLook.matched("sand"))
         image(a.window.decorView).also{save(it,"android-free-preview");it.recycle()}
       }
+      // In the phone's menu the mix stays, unsaved, past the old four-second limit, with no notice.
       SystemClock.sleep(4250);waitForIdleSync();main {
-        check((field(a,"pad") as ControllerPad).look==ControllerLook.matched("sand")){"Preview restored ${(field(a,"pad") as ControllerPad).look}; committed ${LookStore(a.getPreferences(0)).committed}"}
-        val lcd=(field(a,"pad") as ControllerPad).screen
-        check(lcd.message?.contains("PART OF PRO")==true)
-        image(a.window.decorView).also{save(it,"android-free-pro-message");it.recycle()}
-        check(field(a,"proSource")=="mix");call(a,"showPro");check(field(a,"proSource")==null)
+        val pad=field(a,"pad") as ControllerPad;val held=ControllerLook.matched("sand").changed("look-buttons","cobalt")
+        check(pad.look==held){"Held mix lost: ${pad.look}"};check(pad.screen.message?.contains("PART OF PRO")!=true)
+        check(LookStore(prefs).committed==ControllerLook.matched("sand"))
+        // Back on the main menu closes it and asks once, on the Get Pro page, showing that exact mix.
+        (field(a,"settingsMenu") as LCDMenu).back!!.invoke()
+        check(field(a,"settingsMenu")==null);check(field(a,"proView") is ProView);check(pad.look==held)
+        check(field(a,"proSource")==null)
       }
       SystemClock.sleep(350);waitForIdleSync();main{
         image(a.window.decorView).also{save(it,"android-mix-pro-page");it.recycle()}
-        (field(a,"proView") as ProView).onClose()
+        val pad=field(a,"pad") as ControllerPad;val page=field(a,"proView") as ProView
+        // Dismissed without Pro: the kept look comes back; a repeated close changes nothing.
+        page.onClose();page.onClose()
+        check(field(a,"proView")==null);check(pad.look==ControllerLook.matched("sand"));check(LookStore(prefs).committed==ControllerLook.matched("sand"))
+        // An ordinary open and close afterwards asks nothing.
+        call(a,"options");(field(a,"settingsMenu") as LCDMenu).back!!.invoke();check(field(a,"proView")==null)
+        // A forced way out (here the plain close a scan or disconnect uses) drops a held mix quietly.
+        call(a,"options");callSettings(a).first{it.id=="look-buttons"}.preview("cobalt");check(pad.look.finish=="mix")
+        call(a,"closeSettings");check(field(a,"proView")==null);check(pad.look==ControllerLook.matched("sand"))
+        // Outside the menu a remote's mix is still the four-second preview.
+        call(a,"applyControllerSettings",JSONObject().put("look-buttons","cobalt"));check(pad.look.finish=="mix")
+      }
+      SystemClock.sleep(4250);waitForIdleSync();main {
+        val pad=field(a,"pad") as ControllerPad
+        check(pad.look==ControllerLook.matched("sand")){"Remote preview not restored ${pad.look}"}
+        check(pad.screen.message?.contains("PART OF PRO")==true)
+        image(a.window.decorView).also{save(it,"android-free-pro-message");it.recycle()}
         a.intent.putExtra("free-preview",false)
         val mix=ControllerLook("sand","cobalt","paper","sheen")
         call(a,"applyControllerSettings",JSONObject().put("look-body",mix.body).put("look-buttons",mix.buttons).put("look-screen",mix.screen).put("look-effect",mix.effect))

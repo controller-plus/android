@@ -69,11 +69,11 @@ class RemoteFixesTest {
   }
   @Test fun consoleProKeyFollowsOrientation() {
     // Both consoles have Get Pro (11 Nov 2026: the upright Remote's settings had none): at the top
-    // left when the phone lies sideways, under the screen beside MENU when it stands upright.
+    // right when the phone lies sideways, under the screen beside Language when it stands upright.
     for((w,h)in listOf(390f to 844f,844f to 390f,390f to 844f)) {
       val l=PadLayout.console(ScreenFit.fitting(w,h,450f));val key=l.proKey!!
-      if(w>h){assertEquals(l.dpad.x,key.x,.001f);assertTrue(key.y<l.dpad.y)}
-      else{assertEquals(l.menu.y,key.y,.001f);assertTrue(key.y>l.lcd.bottom&&key.x<l.menu.x)}
+      if(w>h){assertEquals(l.menu,key);assertEquals(l.dpad.x,l.languageKey!!.x,.001f)}
+      else{assertEquals(l.menu.y,key.y,.001f);assertTrue(key.y>l.lcd.bottom&&key.x>l.menu.x)}
     }
   }
 }

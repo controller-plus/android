@@ -48,13 +48,16 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
   val lever = DesignRect(edge + 88, leverBottom - 232, edge + 122, leverBottom)
   val keyShift = min(min(0f, bounds.bottom - 24 - (438 + dy)), controls.bottom - (438 + dy))
   private val wheelKeyShift = min(0f, controls.bottom - (372 + dy))
-  val fire = P(width - edge - 116, 304 + dy + keyShift)
+  /** Where the FIRE console's B X Y, their dish and the console's left side hang from. */
+  private val console = width - edge - 116
   val keys = if (wheel) listOf(P(rightKeysX, 340 + dy + wheelKeyShift) to 0, P(rightKeysX, 246 + dy + wheelKeyShift) to 1,
     P(leftKeysX, 340 + dy + wheelKeyShift) to 2, P(leftKeysX, 246 + dy + wheelKeyShift) to 3)
-  else listOf(P(fire.x - 112, max(192f, 200 + dy + keyShift)) to 3,
-    P(fire.x - 138, 304 + dy + keyShift) to 2, P(fire.x - 112, 408 + dy + keyShift) to 1)
+  else listOf(P(console - 112, max(192f, 200 + dy + keyShift)) to 3,
+    P(console - 138, 304 + dy + keyShift) to 2, P(console - 112, 408 + dy + keyShift) to 1)
+  /** The flight's dish under B X Y (keys 30 units in radius). */
+  val dish = DesignRect(console - 138 - 48, keys[0].first.y - 44, console - 138 - 48 + 122, keys[2].first.y + 44)
   private val cockpitMin = lever.right + 164
-  private val cockpitMax = fire.x - 138 - 30 - 32
+  private val cockpitMax = console - 138 - 30 - 32
   val instrument = P((cockpitMin + cockpitMax) / 2, 292 + dy)
   val plateSize = min(min(300f, max(200f, cockpitMax - cockpitMin)), 2 * (bounds.bottom - 6 - instrument.y))
   val plate = DesignRect(instrument.x - plateSize / 2, instrument.y - plateSize / 2,
@@ -63,7 +66,10 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
   val pods = if (wheel) listOf(DesignRect(bounds.left, 114f, leftKeysX + 54, bounds.bottom),
     DesignRect(rightKeysX - 54, 114f, bounds.right, bounds.bottom))
   else listOf(DesignRect(bounds.left, 114f, min(lever.right + 150, hood.left - 8), bounds.bottom),
-    DesignRect(fire.x - 196, 142f, bounds.right, bounds.bottom))
+    DesignRect(console - 196, 142f, bounds.right, bounds.bottom))
+  /** FIRE sits in the middle of its console's room right of the dish, so its guard collar stands
+   *  clear of the dish and of the console's edge by the same gap. */
+  val fire = P((dish.right + bounds.right) / 2, 304 + dy + keyShift)
 
   fun dashHits(minimum: Float): List<DesignRect> = touchRects(listOf(menu,select,start,center).mapIndexed { i,c ->
     val w = if(i == 1 || i == 2)60f else 40f; val h = if(i == 1 || i == 2)24f else 40f

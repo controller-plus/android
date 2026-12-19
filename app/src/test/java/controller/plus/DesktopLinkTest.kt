@@ -2,11 +2,23 @@ package controller.plus
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 
 /** Where to get the desktop app: the words, the settings key and the scanner's key (11 Nov 2026). */
 class DesktopLinkTest {
+  @Test fun languageNamesAreSearchableAcrossScripts() {
+    val tr = LanguageOptions.Entry("tr", "en")
+    assertTrue(tr.matches("turkce"))
+    assertTrue(tr.matches("Turkish"))
+    assertFalse(tr.matches("English"))
+    assertTrue(LanguageOptions.Entry("ja", "en").matches("日本語"))
+    assertTrue(LanguageOptions.Entry("pt-PT", "en").matches("pt-PT"))
+    assertNotEquals(LanguageOptions.nativeName("zh-Hant-HK"), LanguageOptions.nativeName("zh-Hans"))
+    assertNull(PadLayout.make(false, false, false).languageKey)
+  }
+
   @Test fun theWordsAreTheSameOnBothApps() {
     assertEquals("Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share", DesktopLink.SHARE_TEXT)
     assertEquals("https://controller.plus/?ref=app-open", DesktopLink.OPEN_URL)
@@ -17,18 +29,22 @@ class DesktopLinkTest {
   private fun well(c: P, size: P, k: Float = 1f) = DesignRect(c.x - size.x / 2 - 7 * k, c.y - size.y / 2 - 6 * k, c.x + size.x / 2 + 7 * k, c.y + size.y / 2 + 6 * k)
   private fun clearOf(w: DesignRect, c: P, r: Float) = hypot(max(0f, max(w.left - c.x, c.x - w.right)), max(0f, max(w.top - c.y, c.y - w.bottom))) - r
 
-  @Test fun theLandscapeConsoleHasWebsiteAndShareUnderGetPro() {
+  @Test fun theLandscapeConsoleHasWebsiteAndShareUnderLanguage() {
     for ((w, h) in listOf(568f to 320f, 844f to 390f, 932f to 430f, 1280f to 800f, 1024f to 768f)) {
       val l = PadLayout.console(ScreenFit.fitting(w, h, 450f))
       val pro = l.proKey!!; val site = l.websiteKey!!; val send = l.shareKey!!
-      // Get Pro stays where it was and stays the gold one; the row is centred under it.
-      assertEquals(l.dpad.x, pro.x, .001f); assertEquals(max(44f, l.brand.y - 44), pro.y, .001f)
+      val language = l.languageKey!!
+      assertEquals(l.websiteSize, l.languageSize)
+      assertEquals(l.menu, pro)
+      assertTrue(well(pro, l.proSize).left > l.lcd.right)
+      assertTrue(well(pro, l.proSize).bottom < l.face.y-l.faceDish)
+      assertEquals(l.dpad.x, language.x, .001f); assertEquals(max(44f, l.brand.y - 44), language.y, .001f)
       assertEquals(112f, l.websiteSize.x); assertEquals(56f, l.shareSize.x); assertEquals(36f, l.websiteSize.y); assertEquals(36f, l.shareSize.y)
-      val proWell = well(pro, l.proSize); val siteWell = well(site, l.websiteSize); val sendWell = well(send, l.shareSize)
+      val languageWell = well(language, l.languageSize); val siteWell = well(site, l.websiteSize); val sendWell = well(send, l.shareSize)
       assertEquals("$w x $h: one row", site.y, send.y, .001f)
       assertEquals("$w x $h: 4 units of plastic between the wells", 4f, sendWell.left - siteWell.right, .01f)
-      assertEquals("$w x $h: centred under Get Pro", pro.x, (siteWell.left + sendWell.right) / 2, .01f)
-      assertTrue("$w x $h: under Get Pro", siteWell.top >= proWell.bottom + 4 - .01f)
+      assertEquals("$w x $h: centred under Language", language.x, (siteWell.left + sendWell.right) / 2, .01f)
+      assertTrue("$w x $h: under Language", siteWell.top >= languageWell.bottom + 4 - .01f)
       for (row in listOf(siteWell, sendWell)) {
         assertTrue("$w x $h: clear of the D-pad's recess", clearOf(row, l.dpad, l.dpadRecess) >= 6)
         assertTrue("$w x $h: on the body", row.left >= l.bounds.left)
@@ -38,9 +54,9 @@ class DesktopLinkTest {
       assertEquals(l.menu.x, mark.x, .001f); assertTrue(mark.y < l.menu.y - l.menuRadius - 10)
       assertTrue("$w x $h: name clear of the screen", mark.x - 60 > l.lcd.right && mark.y - 12 >= l.bounds.top)
     }
-    // A 450-unit-tall canvas: Get Pro's well ends at 75, the row is centred at 103, the recess starts at 135.
+    // A 450-unit-tall canvas: Language's well ends at 71, the row is centred at 103, the recess starts at 135.
     val l = PadLayout.console(ScreenFit.fitting(844f, 390f, 450f))
-    assertEquals(75f, well(l.proKey!!, l.proSize).bottom, .5f); assertEquals(103f, l.websiteKey!!.y, .5f); assertEquals(135f, l.dpad.y - l.dpadRecess, .5f)
+    assertEquals(71f, well(l.languageKey!!, l.languageSize).bottom, .5f); assertEquals(103f, l.websiteKey!!.y, .5f); assertEquals(135f, l.dpad.y - l.dpadRecess, .5f)
     val pad = PadLayout.make(false, false, false, screen = ScreenFit.fitting(844f, 390f, 450f))
     assertNull("Playing pads have no link keys", pad.websiteKey); assertNull(pad.shareKey); assertEquals(pad.brand, pad.brandMark)
   }
@@ -93,7 +109,7 @@ class DesktopLinkTest {
       fun clear(center: P?, r: Float) = center == null || hypot(max(0f, max(box.left - center.x, center.x - box.right)), max(0f, max(box.top - center.y, center.y - box.bottom))) >= r
       assertTrue("$name: clear of the D-pad", clear(l.dpad, l.dpadRecess)); assertTrue("$name: clear of A and B", clear(l.face, l.faceDish))
       assertTrue("$name: clear of MENU", clear(l.menu, l.menuRadius))
-      for ((key, size) in listOf(l.proKey to l.proSize, l.websiteKey to l.websiteSize, l.shareKey to l.shareSize)) {
+      for ((key, size) in listOf(l.languageKey to l.languageSize, l.proKey to l.proSize, l.websiteKey to l.websiteSize, l.shareKey to l.shareSize)) {
         if (key == null) continue
         val k = if (key == l.proKey) l.proScale else l.linkScale
         val w = well(key, size, k)
@@ -112,5 +128,64 @@ class DesktopLinkTest {
     assertEquals(0, fallbacks)
     SupportEmail.start({ opened.add(it); false }) { fallbacks++ }
     assertEquals(listOf(SupportEmail.URI, SupportEmail.URI), opened); assertEquals(1, fallbacks)
+  }
+
+  /** Ink shrunk by [Pen.shrinkToFit] about the room's centre: (left end gap, right end gap, top gap, bottom gap) inside a w x h key. */
+  private fun gaps(inkW: Float, inkH: Float, room: P, w: Float, h: Float): FloatArray {
+    val k = Pen.shrinkToFit(inkW, inkH, room.x, room.y)
+    assertTrue("never enlarged", k <= 1f)
+    val iw = inkW * k; val ih = inkH * k
+    assertTrue("inside the room: $iw x $ih in $room", iw <= room.x + 1e-3f && ih <= room.y + 1e-3f)
+    if (k < 1f) assertTrue("one side meets the room", abs(iw - room.x) < 1e-3f || abs(ih - room.y) < 1e-3f)
+    assertEquals("aspect kept", inkW / inkH, iw / ih, 1e-3f)
+    return floatArrayOf((w - iw) / 2, (w - iw) / 2, (h - ih) / 2, (h - ih) / 2)
+  }
+
+  /** WEBSITE / APP's word stays within 74% of its key (about 14.5 units clear at each round end),
+   *  SHARE's within 63% (about 10.4), both within 42% of the height, in every layout and every
+   *  language: an overlong word shrinks evenly, a short one keeps its size. The painter measures the
+   *  real glyph ink at 12 units; these inks are the extremes it can hand over. */
+  @Test fun theConsoleLinkWordsKeepClearOfTheRoundEnds() {
+    val fits = listOf(ScreenFit.fitting(844f, 390f, 450f), ScreenFit.fitting(568f, 320f, 450f), ScreenFit.fitting(320f, 568f, 450f), ScreenFit.fitting(390f, 844f, 450f), ScreenFit.fitting(430f, 932f, 450f, left = 28f, right = 28f, corner = 56f))
+    for (fit in fits) {
+      val l = PadLayout.console(fit); val k = l.linkScale
+      for ((website, size) in listOf(true to l.websiteSize, false to l.shareSize)) {
+        val name = "${if (website) "WEBSITE / APP" else "SHARE"} at scale $k"
+        val room = l.linkInkRoom(website, size.x, size.y)
+        assertEquals(name, (if (website) 14.56f else 10.36f) * k, (size.x - room.x) / 2, .01f)
+        assertEquals(name, 15.12f * k, room.y, .01f)
+        // English WEBSITE / APP at 12 units is about 92 x 9 ink; long translations run to 200; a two-script word can be tall.
+        for ((inkW, inkH) in listOf(92f * k to 9f * k, 200f * k to 9f * k, 60f * k to 30f * k, 400f * k to 12f * k)) {
+          val g = gaps(inkW, inkH, room, size.x, size.y)
+          assertTrue("$name: $inkW wide clears each end", g[0] >= (size.x - room.x) / 2 - 1e-3f && g[1] >= (size.x - room.x) / 2 - 1e-3f)
+          assertTrue("$name: $inkH high clears top and bottom", g[2] >= (size.y - room.y) / 2 - 1e-3f)
+        }
+        // English SHARE (about 38 x 9) shrinks only on SHARE's narrow key; a short word keeps its 12 units.
+        assertEquals(name, 1f, Pen.shrinkToFit(20f * k, 9f * k, room.x, room.y), 0f)
+        assertTrue("$name: English SHARE fits", Pen.shrinkToFit(38f * k, 9f * k, room.x, room.y) * 38f * k <= room.x + 1e-3f)
+      }
+    }
+    assertEquals("no ink, no change", 1f, Pen.shrinkToFit(0f, 0f, 10f, 10f), 0f)
+  }
+
+  /** The scanner's WEBSITE / APP and SHARE print inside their faces with visible room at the round
+   *  ends, on every screen, however narrow the key. */
+  @Test fun theScannerLinkLabelsKeepClearOfTheRoundEnds() {
+    val sizes = listOf(320f to 568f, 390f to 844f, 430f to 932f, 568f to 320f, 844f to 390f, 1280f to 800f, 800f to 1280f)
+    val keys = sizes.flatMap { (w, h) -> ScannerGeometry.of(w, h, desktop = true).let { listOf(it.desktop!!, it.share!!) } }.map { P(it.width(), it.height()) } +
+      listOf(P(40f, 48f), P(24f, 30f))
+    for (key in keys) {
+      val room = ControllerKey.labelRoom(key.x, key.y)
+      val faceW = key.x - 10; val faceH = key.y - 11; val corner = minOf(11f, key.y / 2)
+      val end = (faceW - room.x) / 2
+      assertTrue("$key: a real room", room.x > 0f && room.y > 0f)
+      assertTrue("$key: clear of the round ends", end >= minOf(corner + 2f, faceW * .25f) - 1e-3f && end >= faceW * .13f - 1e-3f)
+      assertEquals("$key: 42% of the face's height", faceH * .42f, room.y, .01f)
+      for ((inkW, inkH) in listOf(70f to 7f, 180f to 7f, 30f to 20f)) {
+        val g = gaps(inkW, inkH, room, faceW, faceH)
+        assertTrue("$key: $inkW x $inkH inside the face, clear of its ends", g[0] >= end - 1e-3f && g[2] >= (faceH - room.y) / 2 - 1e-3f)
+      }
+      assertEquals("$key: a short label keeps its size", 1f, Pen.shrinkToFit(minOf(10f, room.x), minOf(5f, room.y), room.x, room.y), 0f)
+    }
   }
 }

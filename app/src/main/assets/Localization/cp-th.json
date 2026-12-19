@@ -1798,5 +1798,7 @@
  "▲︎▼︎ MOVE   ◀︎▶︎ SHELF   ": "▲︎▼︎ เลื่อน   ◀︎▶︎ ชั้น   ",
  "★ GET PRO": "★ ซื้อ Pro",
  "★ Get Pro": "★ ซื้อ Pro",
- "✦ Button sparks": "✦ ประกายตอนกดปุ่ม"
+ "✦ Button sparks": "✦ ประกายตอนกดปุ่ม",
+ "Get Pro to keep this look. Closing brings back your previous look.": "ซื้อ Pro เพื่อใช้รูปลักษณ์นี้ต่อ หากปิดจะกลับไปใช้แบบเดิม",
+ "Play for free. Pro adds custom looks, sounds and effects.": "เล่นฟรี Pro เพิ่มการปรับแต่งรูปลักษณ์ เสียง และเอฟเฟกต์"
 }

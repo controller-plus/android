@@ -27,6 +27,34 @@ class ControllerKey(context: Context, label: String, private val accent: Int = C
       if(value) {typeface=Fonts.pixel(true);letterSpacing=0f;maxLines=1;setPadding((2*d).toInt(),0,(2*d).toInt(),0)}
       updateInk();invalidate()
     }
+  /** The text size last asked for, in pixels: the largest a fitted label may print. */
+  private var asked=0f
+  /** On: the label prints on one line at its asked size or smaller, its ink shrunk evenly to sit
+   *  inside the face clear of its round ends ([labelRoom]), in every language. Measured once per key
+   *  size and text, never per frame. Off (the default) keeps the key's usual type. */
+  internal var fitsFace=false
+    set(value) {
+      if(field==value)return
+      field=value
+      if(value){maxLines=1;setAutoSizeTextTypeWithDefaults(AUTO_SIZE_TEXT_TYPE_NONE)}
+      fitted=null;requestLayout();invalidate()
+    }
+  private var fitted:Triple<String,Int,Int>?=null
+  override fun onMeasure(widthSpec:Int,heightSpec:Int) {
+    if(fitsFace&&MeasureSpec.getMode(widthSpec)==MeasureSpec.EXACTLY&&MeasureSpec.getMode(heightSpec)==MeasureSpec.EXACTLY)
+      fitLabel(MeasureSpec.getSize(widthSpec),MeasureSpec.getSize(heightSpec))
+    super.onMeasure(widthSpec,heightSpec)
+  }
+  private fun fitLabel(w:Int,h:Int) {
+    val words=text.toString();val key=Triple(words+"|"+asked,w,h)
+    if(key==fitted||asked<=0f||w<=0||h<=0)return
+    fitted=key
+    val probe=android.text.TextPaint(paint).apply{textSize=asked}
+    val ink=RectF().also{b->Path().also{probe.getTextPath(words,0,words.length,0f,0f,it)}.computeBounds(b,true)}
+    val room=labelRoom(w/d,h/d,moldedPill)
+    val size=asked*Pen.shrinkToFit(ink.width(),ink.height(),room.x*d,room.y*d)
+    if(abs(textSize-size)>.01f)super.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)
+  }
   private fun updateInk() {if(moldedPill)setTextColor(Colors.hex(if(isSelected)"#203323" else "#f4edde"))}
   override fun drawableStateChanged() {super.drawableStateChanged();updateInk();invalidate()}
   init {
@@ -56,9 +84,27 @@ class ControllerKey(context: Context, label: String, private val accent: Int = C
    *  size set is the largest, and the key's two lines shrink the type until the word fits. English
    *  keeps its exact size. */
   override fun setTextSize(unit:Int,size:Float) {
-    if(L10n.tag=="en")return super.setTextSize(unit,size)
     val px=android.util.TypedValue.applyDimension(unit,size,resources.displayMetrics)
+    asked=px
+    if(fitsFace){fitted=null;requestLayout();return}
+    if(L10n.tag=="en")return super.setTextSize(unit,size)
     setAutoSizeTextTypeUniformWithConfiguration(max(1,(px*.5f).roundToInt()),max(2,px.roundToInt()),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+  }
+  override fun onTextChanged(text:CharSequence?,start:Int,before:Int,after:Int) {
+    super.onTextChanged(text,start,before,after)
+    if(fitsFace){fitted=null;requestLayout()}
+  }
+  companion object {
+    /** The room, in dp, a fitted label's ink may fill on a key [w] by [h] dp: the face onDraw paints
+     *  (5 dp in at the sides, 4 above and 7 below; a molded pill 4, 3 and 6), less an end margin of
+     *  13% of the face's width but at least its corner radius and 2 dp, never more than a quarter
+     *  of the face; and 42% of the face's height. */
+    fun labelRoom(w:Float,h:Float,molded:Boolean=false):P {
+      val faceW=max(0f,w-if(molded)8f else 10f);val faceH=max(0f,h-if(molded)9f else 11f)
+      val corner=if(molded)h/2 else min(11f,h/2)
+      val end=min(faceW*.25f,max(faceW*.13f,corner+2f))
+      return P(faceW-2*end,faceH*.42f)
+    }
   }
 }
 

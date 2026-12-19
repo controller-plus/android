@@ -140,8 +140,8 @@ internal class ScannerConsole(context:Context,preview:View,private val lcd:Contr
  /** Typing the code the computer shows under its QR, for a phone whose camera cannot read it (12 Nov 2026: in the paste key's old place). */
  internal val code=onCode?.let{open->ControllerKey(context,tr("ENTER CODE")).apply{contentDescription=tr("Enter code");tag="scanner-enter-code";setOnClickListener{open()}}}
  /** Until a computer is saved: WEBSITE / APP and SHARE, under a line printed on the plastic. */
- internal val desktop=onDesktop?.let { open -> ControllerKey(context,tr("WEBSITE / APP"),Colors.hex(DesktopLink.TEAL)).apply{contentDescription=tr("Website and app");tag="scanner-website-app";setTextColor(Color.WHITE);setOnClickListener{open()}} }
- internal val share=onShare?.let { send -> ControllerKey(context,tr("SHARE")).apply{contentDescription=tr("Share the app link");tag="scanner-share-link";setOnClickListener{send()}} }
+ internal val desktop=onDesktop?.let { open -> ControllerKey(context,tr("WEBSITE / APP"),Colors.hex(DesktopLink.TEAL)).apply{contentDescription=tr("Website and app");tag="scanner-website-app";setTextColor(Color.WHITE);fitsFace=true;setOnClickListener{open()}} }
+ internal val share=onShare?.let { send -> ControllerKey(context,tr("SHARE")).apply{contentDescription=tr("Share the app link");tag="scanner-share-link";fitsFace=true;setOnClickListener{send()}} }
  private var line=RectF()
  private val up=ControllerKey(context,"▲").apply {contentDescription=tr("Scroll instructions up");setOnClickListener{lcd.move(-1)}}
  private val down=ControllerKey(context,"▼").apply {contentDescription=tr("Scroll instructions down");setOnClickListener{lcd.move(1)}}

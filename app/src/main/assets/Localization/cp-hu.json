@@ -1798,5 +1798,7 @@
  "▲︎▼︎ MOVE   ◀︎▶︎ SHELF   ": "▲︎▼︎ MOZGÁS   ◀︎▶︎ POLC   ",
  "★ GET PRO": "★ PRO VÉTEL",
  "★ Get Pro": "★ Pro beszerzése",
- "✦ Button sparks": "✦ Gombszikrák"
+ "✦ Button sparks": "✦ Gombszikrák",
+ "Get Pro to keep this look. Closing brings back your previous look.": "A Pro verzióval megtarthatod ezt a külsőt. Bezáráskor visszaáll a régi.",
+ "Play for free. Pro adds custom looks, sounds and effects.": "Játssz ingyen. A Pro testreszabható külsőt, hangokat és effekteket kínál."
 }

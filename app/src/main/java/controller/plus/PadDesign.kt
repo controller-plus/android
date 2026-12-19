@@ -165,12 +165,17 @@ data class PadLayout(
     }
   }
   private val portraitConsole get()=kind==Kind.CONSOLE && screen.height>screen.width
-  /** The Get Pro key: at the top left of the landscape console; on the upright (Remote) console,
-   *  under the screen in MENU's row on the D-pad's side. Nothing else moves or shrinks for it. */
+  /** Language stays on the left and Pro on the right, in place of the duplicate Back. */
+  val languageKey: P? get() = when {
+    kind != Kind.CONSOLE -> null
+    portraitConsole -> P(uprightPro.first, menu.y)
+    else -> P(dpad.x, max(44f, brand.y - 44))
+  }
+  val languageSize get() = websiteSize
   val proKey: P? get() = when {
     kind != Kind.CONSOLE -> null
-    !portraitConsole -> P(dpad.x, max(44f, brand.y - 44))
-    else -> P(uprightPro.first, menu.y)
+    portraitConsole -> P(width - uprightPro.first, menu.y)
+    else -> menu
   }
   /** The upright console's units are about half as large on screen, so its key is drawn twice as
    *  large (the same size to the eye), and only narrower when a very wide safe edge leaves less room. */
@@ -185,10 +190,14 @@ data class PadLayout(
     val half = 75f * scale
     return min((left + menuLeft) / 2, right - half).coerceAtLeast(left + half) to scale
   }
-  /** WEBSITE / APP (teal) and SHARE (dark rubber), each in its own well, in a row centred under Get
-   *  Pro (4 units of plastic between the wells, the D-pad's recess 8 below). Settings only. */
+  /** WEBSITE / APP (teal) and SHARE (dark rubber), each in its own well, in a row centred under
+   *  Language (4 units of plastic between the wells, the D-pad's recess 8 below). Settings only. */
   val websiteSize get() = P(112f * linkScale, 36f * linkScale)
   val shareSize get() = P(56f * linkScale, 36f * linkScale)
+  /** The room the printed word may fill on WEBSITE / APP ([website]) or SHARE, a key [w] by [h]:
+   *  74% (about 14.5 units clear at each round end at scale 1) or 63% (about 10.4) of its width and
+   *  42% of its height, centred on the key. */
+  fun linkInkRoom(website: Boolean, w: Float, h: Float) = P(w * (if (website) LINK_INK_WIDE else LINK_INK_SHARE), h * LINK_INK_HIGH)
   /** On the upright console the row has its own band directly under the screen (the screen gave up
    *  [UPRIGHT_LINK_BAND] units for it), centred, at Get Pro's scale: (left well edge, scale). MENU's
    *  sides are too narrow for it on phones with large rounded corners. */
@@ -197,12 +206,12 @@ data class PadLayout(
     width / 2 - 100f * k to k
   }
   val linkScale get() = uprightLinks?.second ?: 1f
-  /** The row's left well edge: centred under Get Pro, nudged to stay on the body and off the screen. */
-  private val linkRowLeft: Float? get() = uprightLinks?.first ?: if (portraitConsole) null else proKey?.let { pro ->
+  /** The row's left well edge: centred under Language, nudged to stay on the body and off the screen. */
+  private val linkRowLeft: Float? get() = uprightLinks?.first ?: if (portraitConsole) null else languageKey?.let { language ->
     val row = websiteSize.x + 14 + 4 + shareSize.x + 14
-    (pro.x - row / 2).coerceAtMost(lcd.left - 6 - row).coerceAtLeast(bounds.left + 6)
+    (language.x - row / 2).coerceAtMost(lcd.left - 6 - row).coerceAtLeast(bounds.left + 6)
   }
-  private val linkRowY: Float? get() = if (portraitConsole) proKey?.let { lcd.bottom + UPRIGHT_CONTACT_BAND + UPRIGHT_LINK_BAND / 2 } else proKey?.let { it.y + proSize.y / 2 + 6 + 4 + 6 + websiteSize.y / 2 }
+  private val linkRowY: Float? get() = if (portraitConsole) proKey?.let { lcd.bottom + UPRIGHT_CONTACT_BAND + UPRIGHT_LINK_BAND / 2 } else languageKey?.let { it.y + 56f }
   val websiteKey: P? get() = linkRowLeft?.let { P(it + 7 * linkScale + websiteSize.x / 2, linkRowY!!) }
   val shareKey: P? get() = linkRowLeft?.let { P(it + websiteSize.x + 25 * linkScale + shareSize.x / 2, linkRowY!!) }
   /** The menu console's printed contact address, centred under the screen in a strip of its own
@@ -219,7 +228,7 @@ data class PadLayout(
     val w = min(lcd.width(), CONTACT_WIDTH * nameScale); val h = if (portraitConsole) UPRIGHT_CONTACT_BAND - 4 else height - screen.bottom - lcd.bottom - 4
     DesignRect(c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2)
   }
-  /** Where the console prints its name: above MENU when Get Pro and the link row take the left corner. */
+  /** Where the console prints its name: above Get Pro, across from the Language key. */
   val brandMark: P get() = if (kind == Kind.CONSOLE && websiteKey != null && !portraitConsole) P(menu.x, menu.y - menuRadius - 24) else brand
   val bounds get() = parts?.bounds?.let { DesignRect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
     ?: if (compact != null) DesignRect(max(8f, screen.side), dpad.y - 204, width - max(8f, screen.side), dpad.y + 204) else screen.hardware
@@ -235,6 +244,9 @@ data class PadLayout(
 
   companion object {
     const val PLASTIC_CLEARANCE = 6f
+    const val LINK_INK_WIDE = .74f
+    const val LINK_INK_SHARE = .63f
+    const val LINK_INK_HIGH = .42f
     /** How far the edges between the grips curve inward, as a share of the span between the grips'
      *  peaks (top) and between their bases (bottom), and at most how many units: a third of the old
      *  14-unit dip and a quarter of the old 62-unit waist at most. The SDK's numbers. */
@@ -1012,6 +1024,20 @@ class Pen(val m: Matrix, val s: Float) {
       val room = max(ink(english), if (slot == english) 0f else ink(slot)) * slack
       val ink = RectF().also { path.computeBounds(it, true) }
       if (ink.width() > room && room > 0f) path.transform(android.graphics.Matrix().apply { setScale(room / ink.width(), room / ink.width(), cx, cy) })
+      return path
+    }
+
+    /** The even scale, never above 1, that brings ink [w] by [h] inside [roomW] by [roomH]. */
+    fun shrinkToFit(w: Float, h: Float, roomW: Float, roomH: Float): Float =
+      if (w <= 0f || h <= 0f) 1f else min(1f, min(max(0f, roomW) / w, max(0f, roomH) / h))
+
+    /** [text] at [size] (its largest), centred by its ink on ([cx], [cy]) and shrunk evenly about that
+     *  centre until its ink fits [roomW] by [roomH]. Short words keep [size]. */
+    fun glyphsInside(text: String, typeface: Typeface, size: Float, cx: Float, cy: Float, roomW: Float, roomH: Float): Path {
+      val path = glyphs(text, typeface, size, cx, cy)
+      val ink = RectF().also { path.computeBounds(it, true) }
+      val k = shrinkToFit(ink.width(), ink.height(), roomW, roomH)
+      if (k < 1f) path.transform(android.graphics.Matrix().apply { setScale(k, k, cx, cy) })
       return path
     }
 

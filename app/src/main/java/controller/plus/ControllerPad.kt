@@ -153,6 +153,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   var onMenu: () -> Unit = {}
   var onPro: () -> Unit = {}
   /** The settings' WEBSITE / APP and SHARE keys: where to get the desktop app. */
+  var onLanguage: () -> Unit = {}
   var onWebsite: () -> Unit = {}
   var onShare: () -> Unit = {}
   /** The menu console's printed contact address: a plain email to it. */
@@ -162,6 +163,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   var pixelFX = PixelFX.OFF
     set(value) { if (field != value) { field = value; pixelBursts.clear(); invalidate() }; mirror?.pixelFX = value }
   private val pixelBursts = PixelBursts()
+  private var languageDown = false
   private var proDown = false
   private var websiteDown = false
   private var shareDown = false
@@ -247,6 +249,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     data class Button(val index: Int) : Target()
     object Dpad : Target()
     data class Stick(val index: Int) : Target()
+    object Language : Target()
     object Menu : Target()
     object Pro : Target()
     object Website : Target()
@@ -504,7 +507,14 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (l.hasSelect) part(c, direct, "select:$selectDown:$selectCloses:$selectDisconnects:$scansOnSelect", keyBox(true), 8f) { cv, pen -> paintKey(cv, pen, true, selectDown) }
     if (l.hasStart) part(c, direct, "start:$startDown:$scansOnSelect", keyBox(false), 8f) { cv, pen -> paintKey(cv, pen, false, startDown) }
     val mr = l.menuRadius
-    part(c, direct, "menu:$menuDown", RectF(l.menu.x - mr, l.menu.y - mr, l.menu.x + mr, l.menu.y + mr), 10f) { cv, pen -> paintMenu(cv, pen, menuDown) }
+    if (!console) part(c, direct, "menu:$menuDown", RectF(l.menu.x - mr, l.menu.y - mr, l.menu.x + mr, l.menu.y + mr), 10f) { cv, pen -> paintMenu(cv, pen, menuDown) }
+    l.languageKey?.let { center ->
+      val size = l.languageSize
+      val r = RectF(center.x-size.x/2, center.y-size.y/2, center.x+size.x/2, center.y+size.y/2)
+      part(c, direct, "language:$languageDown", r, 12f*l.linkScale) { canvas, pen ->
+        paintLinkKey(canvas, pen, r, false, languageDown, l.linkScale, language = true)
+      }
+    }
     l.proKey?.let { center ->
       val r=RectF(center.x-l.proSize.x/2,center.y-l.proSize.y/2,center.x+l.proSize.x/2,center.y+l.proSize.y/2)
       val k=l.proScale
@@ -698,7 +708,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val keyWell = Colors.shade(t.dpadRecess, -0.06f)
     if (l.hasSelect) recess(c, pen, l.pill(l.select, l.pillLength + 6, l.pillThickness + 6, l.pillAngle), keyWell, 0.6f)
     if (l.hasStart) recess(c, pen, l.pill(l.start, l.pillLength + 6, l.pillThickness + 6, l.pillAngle), keyWell, 0.6f)
-    recess(c, pen, l.circle(l.menu, l.menuRadius + 3), keyWell, 0.6f)
+    if (!console) recess(c, pen, l.circle(l.menu, l.menuRadius + 3), keyWell, 0.6f)
     // The screen bezel and its glass.
     val bezel = Path().apply { addRoundRect(l.lcd.rect(), 18f, 18f, Path.Direction.CW) }
     pen.linear(c, bezel, intArrayOf(Colors.shade(t.bezel, 0.25f), t.bezel, Colors.shade(t.bezel, -0.25f)), 0f, l.lcd.top, 0f, l.lcd.bottom, floatArrayOf(0f, 0.4f, 1f))
@@ -719,13 +729,11 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     plus.offset(left + bw + gap + pw / 2, mark.y - l.brandSize * 0.05f)
     deboss(c, pen, brand, t.print)
     deboss(c, pen, plus, if (none) Colors.hex("#c8323a") else (t.accent.firstOrNull() ?: t.print))
-    // In the menu the same key is BACK (Kaan, 18 Dec 2026). Pad-printed, like SELECT's and START's
-    // names and as large to the eye: the upright console prints it larger in its smaller units.
-    // Printed in the phone's language, as on iPhone; the English word stays the slot it fits.
-    val name = l.menuNameCenter
-    val menuWord = if (l.kind == PadLayout.Kind.CONSOLE) "BACK" else "MENU"
-    printName(c, pen, Pen.glyphsFit(L10n.upper(tr(menuWord)), menuWord, Fonts.rounded(700), l.menuNameSize,
-      name.x, name.y, tracking = 0.5f * l.nameScale), t.print)
+    if (!console) {
+      val name = l.menuNameCenter
+      printName(c, pen, Pen.glyphsFit(L10n.upper(tr("MENU")), "MENU", Fonts.rounded(700), l.menuNameSize,
+        name.x, name.y, tracking = 0.5f * l.nameScale), t.print)
+    }
     // The contact address, printed in full under the console's screen, never translated or cased;
     // it shrinks evenly only if its strip is narrower than the words.
     l.contact?.let { at ->
@@ -1102,15 +1110,6 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val r = layout.menuRadius
     val cen = layout.menu
     paintRubber(c, pen, layout.circle(cen, r), down)
-    if (layout.kind == PadLayout.Kind.CONSOLE) {
-      // In the menu the key is BACK (Kaan, 18 Dec 2026): a hooked arrow, as on a TV remote, the
-      // same arrow the red back key carries.
-      val ink = Colors.shade(theme.print, 0.25f)
-      val (hook, head) = MenuKeyIcon.backArrow(cen.x, cen.y + if (down) 1f else 0f, r * 0.5f)
-      pen.stroke(c, hook, ink, r * 0.17f)
-      pen.fillPath(c, head, ink)
-      return
-    }
     // A gear, engraved.
     val gear = Path()
     val teeth = 8
@@ -1170,33 +1169,49 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     pen.inner(c,path,0f,-3f*k,4f*k,Colors.alpha(Colors.hex("#8a4b00"),.45f))
     // The star is drawn, not translated, and Pro is a name: ★ PRO is as before. GET PRO is the Pro
     // page's own translation, shrunk evenly to stay inside the pill clear of its round ends (English as before).
-    val word=if(proActive)Pen.glyphs("★ PRO",Fonts.rounded(900),20f*k,r.centerX(),r.centerY()+k)
-      else pillWord("★ "+L10n.upper(tr("GET PRO")),"★ GET PRO",17f*k,r,max(12f*k,r.height()*.32f),k)
+    // Star and lettering ink sit dead centre on the moved face.
+    val word=if(proActive)Pen.glyphs("★ PRO",Fonts.rounded(900),20f*k,r.centerX(),r.centerY())
+      else pillWord("★ "+L10n.upper(tr("GET PRO")),"★ GET PRO",17f*k,r,max(12f*k,r.height()*.32f))
     pen.fillPath(c,word,Colors.hex("#4a2a00"))
   }
 
-  /** [text] centred on pill [r] ([k] lower, as the keys always drew it), shrunk evenly (only outside
-   *  English) to the pill's width less [end] at each round end. */
-  private fun pillWord(text: String, english: String, size: Float, r: RectF, end: Float, k: Float): Path {
+  /** [text]'s ink centred on pill [r], shrunk evenly (only outside English) to the pill's width less [end] at each round end. */
+  private fun pillWord(text: String, english: String, size: Float, r: RectF, end: Float): Path {
     val typeface=Fonts.rounded(900)
     val ink=RectF().also { Pen.glyphs(english,typeface,size,0f,0f).computeBounds(it,true) }.width()
     val room=r.width()-2*end
-    return Pen.glyphsFit(text,english,typeface,size,r.centerX(),r.centerY()+k,slack=if(ink>0f&&room>0f)room/ink else 1.15f)
+    return Pen.glyphsFit(text,english,typeface,size,r.centerX(),r.centerY(),slack=if(ink>0f&&room>0f)room/ink else 1.15f)
   }
 
   /** WEBSITE / APP (its own teal, white lettering) or SHARE (dark rubber), each in a moulded well like Get Pro's. [k] scales it. */
-  private fun paintLinkKey(c: Canvas, pen: Pen, box: RectF, website: Boolean, down: Boolean, k: Float = 1f) {
+  private fun paintLinkKey(c: Canvas, pen: Pen, box: RectF, website: Boolean, down: Boolean, k: Float = 1f, language: Boolean = false) {
     val well=RectF(box).apply { inset(-7f*k,-6f*k) }
     recess(c,pen,Path().apply { addRoundRect(well,well.height()/2,well.height()/2,Path.Direction.CW) },theme.dpadRecess,.9f)
     val r=RectF(box).apply { if(down)offset(0f,2f*k) }
     val path=Path().apply { addRoundRect(r,r.height()/2,r.height()/2,Path.Direction.CW) }
-    val base=if(website)Colors.hex(DesktopLink.TEAL) else theme.rubber
+    val base=if(language) Colors.hex("#3456aa") else if(website)Colors.hex(DesktopLink.TEAL) else theme.rubber
     pen.drop(c,path,0f,(if(down)1f else 3f)*k,(if(down)2f else 5f)*k,Colors.alpha(Color.BLACK,.45f))
     pen.linear(c,path,intArrayOf(Colors.shade(base,if(down).05f else .28f),Colors.shade(base,if(down)-.2f else 0f),Colors.shade(base,-.3f)),0f,r.top,0f,r.bottom,floatArrayOf(0f,.5f,1f))
     pen.inner(c,path,0f,2f*k,2f*k,Colors.alpha(Color.WHITE,if(down).1f else .35f))
+    if (language) {
+      val x = r.left + 21*k
+      val y = r.centerY()+k
+      val globe = Path().apply {
+        addCircle(x,y,8*k,Path.Direction.CW)
+        addOval(x-3.5f*k,y-8*k,x+3.5f*k,y+8*k,Path.Direction.CW)
+        moveTo(x-8*k,y); lineTo(x+8*k,y)
+      }
+      pen.stroke(c,globe,Color.WHITE,1.4f*k)
+      val label = Pen.glyphsInside(L10n.upper(tr("Language")),Fonts.rounded(900),13*k,r.centerX()+10*k,y,r.width()-50*k,r.height()*.42f)
+      pen.fillPath(c,label,Color.WHITE)
+      return
+    }
     val light=!website&&(Color.red(base)*299+Color.green(base)*587+Color.blue(base)*114)/1000>150
-    val word=if(website)"WEBSITE / APP" else "SHARE"
-    pen.fillPath(c,pillWord(L10n.upper(if(website)tr("WEBSITE / APP") else tr("SHARE")),word,12f*k,r,max(9f*k,r.height()*.28f),k),if(light)Colors.hex("#2a2410") else Color.WHITE)
+    // Every language, English included: the word's ink shrinks evenly about the key's centre (k
+    // lower, as the keys always drew it) into a smaller room clear of the round ends; 12 is its largest.
+    val room=layout.linkInkRoom(website,r.width(),r.height())
+    val word=Pen.glyphsInside(L10n.upper(if(website)tr("WEBSITE / APP") else tr("SHARE")),Fonts.rounded(900),12f*k,r.centerX(),r.centerY()+k,room.x,room.y)
+    pen.fillPath(c,word,if(light)Colors.hex("#2a2410") else Color.WHITE)
   }
 
   private fun paintLight(c: Canvas, pen: Pen, state: Light) {
@@ -1371,7 +1386,12 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       }
     }
     fun within(c: P?, r: Float) = c != null && hypot(p.x - c.x, p.y - c.y) <= r
-    if (l.menuHit(16,44 * resources.displayMetrics.density).contains(p)) return Target.Menu
+    l.languageKey?.let {
+      val hx = l.languageSize.x/2 + 5*l.linkScale
+      val hy = l.languageSize.y/2 + 8*l.linkScale
+      if (RectF(it.x-hx, it.y-hy, it.x+hx, it.y+hy).contains(p.x,p.y)) return Target.Language
+    }
+    if (!console && l.menuHit(16,44 * resources.displayMetrics.density).contains(p)) return Target.Menu
     l.proKey?.let { val hx=l.proSize.x/2+12*l.proScale;val hy=l.proSize.y/2+12*l.proScale;if(RectF(it.x-hx,it.y-hy,it.x+hx,it.y+hy).contains(p.x,p.y))return Target.Pro }
     // The two link keys share a row: each takes its own half of the plastic between them.
     val ks=l.linkScale
@@ -1449,6 +1469,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
             menuDown = true
             PressFeedback.press(context, Haptics.Kind.SMALL)
           }
+          if (t == Target.Language) { languageDown = true; PressFeedback.press(context,Haptics.Kind.SMALL) }
           if (t == Target.Pro) { proDown = true; PressFeedback.press(context,Haptics.Kind.BUTTON) }
           if (t == Target.Website || t == Target.Share) { if (t == Target.Website) websiteDown = true else shareDown = true; PressFeedback.press(context,Haptics.Kind.BUTTON) }
           if (t == Target.Contact) PressFeedback.press(context, Haptics.Kind.SMALL)
@@ -1516,6 +1537,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private fun cancelTouch(touch: Touch) {
     if (touch.target == Target.Screen) screen.touch(3, 0f, 0f)
     if (touch.target == Target.Menu) menuDown = false
+    if (touch.target == Target.Language) languageDown = false
     if (touch.target == Target.Pro) proDown = false
     if (touch.target == Target.Website) websiteDown = false
     if (touch.target == Target.Share) shareDown = false
@@ -1527,6 +1549,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       menuDown = false
       if (target(x, y) == Target.Menu) post { onMenu() }
     }
+    if (tg == Target.Language) { languageDown = false; if (target(x,y) == Target.Language) post { onLanguage() } }
     if (tg == Target.Pro) { proDown = false; if(target(x,y)==Target.Pro)post { onPro() } }
     if (tg == Target.Website) { websiteDown = false; if(target(x,y)==Target.Website)post { onWebsite() } }
     if (tg == Target.Share) { shareDown = false; if(target(x,y)==Target.Share)post { onShare() } }
@@ -1725,6 +1748,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     stickValues[0] = floatArrayOf(0f, 0f)
     stickValues[1] = floatArrayOf(0f, 0f)
     menuDown = false
+    languageDown = false
     proDown = false
     websiteDown = false; shareDown = false
     pressed = Controls()
@@ -1813,8 +1837,16 @@ class ControllerPad(context: Context) : FrameLayout(context) {
           }
         }
       }
-      val mr = layout.menuRadius
-      out.add(Item(20, if (console) tr("Back") else tr("Menu"), "controller.options", layout.menuHit(16,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { PressFeedback.press(context, Haptics.Kind.SMALL); onMenu() })
+      layout.languageKey?.let { center ->
+        val size = layout.languageSize
+        val box = RectF(center.x-size.x/2,center.y-size.y/2,center.x+size.x/2,center.y+size.y/2)
+        mapping.mapRect(box)
+        out.add(0, Item(25, tr("Language")+" · "+LanguageOptions.nativeName(L10n.tag), "language", box) {
+          PressFeedback.press(context, Haptics.Kind.SMALL)
+          onLanguage()
+        })
+      }
+      if (!console) out.add(Item(20, tr("Menu"), "controller.options", layout.menuHit(16,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { PressFeedback.press(context, Haptics.Kind.SMALL); onMenu() })
       layout.proKey?.let { center ->
         out.add(0,Item(21,if(proActive)tr("Pro is active") else tr("Get Pro"),"get-pro",
           RectF(center.x-layout.proSize.x/2,center.y-layout.proSize.y/2,center.x+layout.proSize.x/2,center.y+layout.proSize.y/2).also { mapping.mapRect(it) }) { PressFeedback.press(context,Haptics.Kind.BUTTON);onPro() })

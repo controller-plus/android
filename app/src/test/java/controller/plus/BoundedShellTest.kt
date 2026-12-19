@@ -91,7 +91,8 @@ class BoundedShellTest {
     l.proKey?.let { c -> recesses.add("PRO well" to GeometryChecks.pill(c, l.proSize.x + 14, l.proSize.y + 12)) }
     recesses.add("LCD" to GeometryChecks.rect(l.lcd, 18f))
     // SELECT, MENU and START sit in wells 3 units larger all round (Kaan, 18 Dec 2026).
-    recesses.add("menu well" to GeometryChecks.circle(l.menu, l.menuRadius + 3))
+    l.languageKey?.let { c -> recesses.add("language well" to GeometryChecks.pill(c, l.languageSize.x + 14, l.languageSize.y + 12)) }
+    if (l.kind != PadLayout.Kind.CONSOLE) recesses.add("menu well" to GeometryChecks.circle(l.menu, l.menuRadius + 3))
     for (c in listOf(l.select, l.start)) recesses.add("small key well" to GeometryChecks.pill(c, l.pillLength + 6, l.pillThickness + 6, l.pillAngle))
     val outline = l.bodyOutline()
     for ((what, points) in recesses) GeometryChecks.onBody("$name $what", outline, points)
@@ -115,8 +116,9 @@ class BoundedShellTest {
   }
 
   @Test fun everyControlStaysInTheInputSafeArea() = layouts { name, l ->
-    val shapes = mutableListOf(GeometryChecks.circle(l.face, l.faceDish), GeometryChecks.rect(l.lcd, 18f),
-      GeometryChecks.circle(l.menu, l.menuRadius))
+    val shapes = mutableListOf(GeometryChecks.circle(l.face, l.faceDish), GeometryChecks.rect(l.lcd, 18f))
+    if (l.kind != PadLayout.Kind.CONSOLE) shapes.add(GeometryChecks.circle(l.menu, l.menuRadius))
+    l.languageKey?.let { shapes.add(GeometryChecks.pill(it, l.languageSize.x, l.languageSize.y)) }
     if (l.hasDpad) shapes.add(GeometryChecks.circle(l.dpad, l.dpadRecess))
     for (c in listOfNotNull(l.leftStick, l.rightStick)) shapes.add(GeometryChecks.circle(c, l.stickWell))
     for (c in listOfNotNull(*l.facePositions.toTypedArray())) shapes.add(GeometryChecks.circle(c, l.faceButtonRadius))

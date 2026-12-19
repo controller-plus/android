@@ -196,54 +196,87 @@ class ControllerLookPolishInstrumentation : Instrumentation() {
   }
   private fun pro() {
     for (portrait in listOf(true, false)) {
-      launch(); rotate(portrait); main { call("showPro") }; capture("pro-${if (portrait) "portrait" else "landscape"}")
+      launch(); rotate(portrait); main { (field("pad") as ControllerPad).onPro() }; capture("pro-${if (portrait) "portrait" else "landscape"}")
       if (!baseline) {
         val pro = main { field("proView") as ProView }
-        for (page in 0..2) {
-        if(page>0)tap(main { tree(pro).filterIsInstance<ControllerKey>().first { it.text == if(page==1)"PLANS" else "ACCOUNT" } })
-        capture("pro-${if (portrait) "portrait" else "landscape"}-page-$page")
+        val name = if (portrait) "portrait" else "landscape"
+        val dp = targetContext.resources.displayMetrics.density
+        fun box(v: View) = Rect().also { v.getGlobalVisibleRect(it) }
+        fun reveal(v: View) {
+          main { v.requestRectangleOnScreen(Rect(0, 0, v.width, v.height), true) }
+          frame()
+          main { check(visible(v) && box(v).height() == v.height) { "Unreachable Pro control: ${v.contentDescription}" } }
+        }
+        // Small displays scroll prices, terms and action together. Check the whole group is
+        // reachable, including when an unusually long translation pushes the key down.
+        for (row in pro.rows) reveal(row)
+        reveal(pro.cta)
         main {
-          tree(pro).filterIsInstance<TextView>().filter { visible(it) && it.text.isNotEmpty() }.forEach { word ->
-            var p: android.view.ViewParent? = word.parent; var inLCD = word is ControllerKey
-            while (p != null) { if (p is ControllerLCD || p is ControllerKey) inLCD = true; p = p.parent }
-            check(inLCD) { "Pro text outside hardware: ${word.text}" }
+          // One page: the controller, three whole-row plans, the chosen plan's terms and Get Pro.
+          check(tree(pro).none { it is ControllerLCD || it is PhoneFrame }) { "Pro still uses LCD readouts or a phone frame" }
+          check(pro.rows.size == 3 && pro.rows.all { it.height >= 48 * dp }) { "Plan rows are hidden or under 48dp" }
+          check(pro.rows.map { it.name.text.toString() } == ProPlan.entries.map { ProPlanText.title(it) })
+          check(visible(pro.cta) && box(pro.cta).height() >= 48 * dp && pro.cta.text.toString().startsWith(tr("★ GET PRO")))
+          check(visible(pro.closeKey) && pro.closeKey.width >= 48 * dp && pro.closeKey.height >= 48 * dp && pro.closeKey.contentDescription == tr("Close"))
+          check(visible(pro.terms) && pro.terms.text.toString() == ProPlanText.terms(ProPlan.MONTHLY, CaptureProPrices.forCapture(true)[ProPlan.MONTHLY]))
+          // Get Pro never shows while the terms it buys under are cut off.
+          if (visible(pro.cta)) check(box(pro.terms).height() == pro.terms.height) { "Get Pro shows over cut-off terms: ${box(pro.terms)}" }
+          check(pro.rows.first().price.text.toString() == CaptureProPrices.forCapture(true).getValue(ProPlan.MONTHLY).text()) { "Monthly price is not the full store price" }
+          // Readable sizes: no micro type for prices, plan names, terms or the finish.
+          val scaled = targetContext.resources.displayMetrics.scaledDensity
+          (pro.rows.flatMap { listOf(it.name, it.price) } + listOf(pro.finishName)).forEach { check(it.textSize / scaled >= 14.9f) { "Small Pro text: ${it.text} ${it.textSize / scaled}sp" } }
+          val screen = Rect(0, 0, pro.width, pro.height).also { val xy = IntArray(2); pro.getLocationOnScreen(xy); it.offset(xy[0], xy[1]) }
+          val short = pro.width > pro.height && pro.height / dp < 500f
+          check(pro.terms.textSize / scaled >= (if (short) 13.9f else 14.9f)) { "Renewal text too small" }
+          // Every visible tap target is whole-screen, comfortable and apart from the others.
+          val targets = (pro.rows + listOf(pro.cta, pro.closeKey, pro.previousFinish, pro.nextFinish)).filter { visible(it) }
+          targets.forEach { check(screen.contains(box(it))) { "Pro control off screen: ${box(it)}" } }
+          val whole = targets.filter { box(it).height() == it.height }
+          for (i in whole.indices) for (j in i + 1 until whole.size) check(!Rect.intersects(box(whole[i]), box(whole[j]))) { "Pro controls overlap: ${box(whole[i])} / ${box(whole[j])}" }
+          check(!Rect.intersects(box(pro.closeKey), box(pro.wordmark)))
+        }
+        // One tap anywhere on a row chooses it; its terms and the Get Pro price follow.
+        for (plan in listOf(ProPlan.YEARLY, ProPlan.LIFETIME, ProPlan.MONTHLY)) {
+          val row = main { pro.rows.first { it.plan == plan } }
+          reveal(row)
+          touch(row, main { floatArrayOf(row.width * .85f, row.height * .5f) })
+          main {
+            check(pro.selectedPlan == plan && pro.rows.single { it.chosen }.plan == plan)
+            val price = CaptureProPrices.forCapture(true)[plan]
+            check(pro.terms.text.toString() == ProPlanText.terms(plan, price) && pro.cta.text.toString() == ProPlanText.button(price))
+            val info = android.view.accessibility.AccessibilityNodeInfo.obtain(); row.onInitializeAccessibilityNodeInfo(info)
+            check(info.isCheckable && info.isChecked && info.className == RadioButton::class.java.name) { "Plan row is not an accessible checked choice" }
           }
-          check(tree(pro).filterIsInstance<ControllerLCD>().count { visible(it) } >= if(page==1)5 else 2)
-          tree(pro).filterIsInstance<ControllerLCD>().filter{visible(it)}.forEach{lcd->
-            val words=lcd.words;val layout=words.layout?:error("Unlaid Pro text")
-            check((0 until layout.lineCount).any{words.paddingTop+layout.getLineTop(it)-lcd.scroll.scrollY>=-1&&words.paddingTop+layout.getLineBottom(it)-lcd.scroll.scrollY<=lcd.scroll.height+1}){"Pro LCD has no whole readable body line: ${lcd.title} / ${lcd.height}"}
-          }
-          check(tree(pro).filterIsInstance<ControllerKey>().any { visible(it) && it.text == "GET PRO" })
-          val hardware=tree(pro).filter {visible(it)&&(it is ControllerLCD||it is ControllerKey||it is PhoneFrame)}
-          val rects=hardware.map {v->Rect().also {v.getDrawingRect(it);pro.offsetDescendantRectToMyCoords(v,it)}}
-          rects.forEach {check(it.left>=0&&it.top>=0&&it.right<=pro.width&&it.bottom<=pro.height){"Pro outside screen: $it"}}
-          for(i in rects.indices)for(j in i+1 until rects.size)check(!Rect.intersects(rects[i],rects[j])){"Pro overlapping hardware: ${rects[i]} / ${rects[j]}"}
+          if (plan == ProPlan.YEARLY) capture("pro-$name-yearly")
         }
-        if(page==1)for(label in listOf("YEARLY","LIFETIME","MONTHLY")){
-          tap(main {tree(pro).filterIsInstance<ControllerKey>().first {visible(it)&&it.text==label}})
-          check(main {tree(pro).filterIsInstance<ControllerKey>().first {visible(it)&&it.text==label}.isSelected})
-        }
-        if(page==1){
-          tap(main{tree(pro).filterIsInstance<ControllerKey>().first{visible(it)&&it.text=="GET PRO"}})
-          check(main{tree(pro).filterIsInstance<ControllerLCD>().any{it.text.contains("Purchases are off in this preview.")}})
-          capture("pro-${if(portrait)"portrait"else"landscape"}-preview-message")
-        }
-        val lcd=main {tree(pro).filterIsInstance<ControllerLCD>().first {visible(it)&&(it.title in listOf("Controller+ Pro","Your Pro account","Pro is active")||it.title.endsWith(" plan"))}}
-        if(page==0){
-          val finish=main{tree(pro).filterIsInstance<ControllerLCD>().first{visible(it)&&it.title.startsWith("PRO")}}
-          val original=main{finish.text}
-          tap(main{tree(pro).filterIsInstance<ControllerKey>().first{it.contentDescription=="Next finish"}})
-          check(main{finish.text!=original})
-          tap(main{tree(pro).filterIsInstance<ControllerKey>().first{it.contentDescription=="Previous finish"}})
-          check(main{finish.text==original})
-        }
-        tap(main {tree(pro).filterIsInstance<ControllerKey>().first {it.contentDescription=="Scroll Pro text down"}})
-        check(main {lcd.scroll.scrollY>0||!lcd.scroll.canScrollVertically(1)})
-        }
-        checks.put("R6: Pro words on LCDs and physical keys.")
+        reveal(pro.cta)
+        tap(main { pro.cta })
+        reveal(pro.statusText)
+        main { check(pro.statusText.text.toString() == tr("Preview prices. Purchases are off in this preview.") && visible(pro.statusText)) }
+        capture("pro-$name-preview-message")
+        val original = main { pro.finishName.text.toString() }
+        reveal(pro.nextFinish)
+        tap(main { pro.nextFinish }); main { check(pro.finishName.text.toString() != original) }
+        tap(main { pro.previousFinish }); main { check(pro.finishName.text.toString() == original) }
+        // The player's own mix is shown exactly, under Mix and match, with no finish arrows.
+        val mix = ControllerLook.matched("cherry").changed("look-buttons", "gold")
+        main { pro.previewLook = mix }; frame()
+        main { check(pro.showcase.look == mix && pro.finishName.text.toString() == tr("Mix and match") && !pro.previousFinish.isShown && !pro.nextFinish.isShown) }
+        capture("pro-$name-mix")
+        main { pro.previewLook = null }
+        // Secondary words scroll with an ordinary finger scroll to the account keys.
+        main { pro.leadScroll.fullScroll(View.FOCUS_DOWN); if (pro.sideScroll.isShown) pro.sideScroll.fullScroll(View.FOCUS_DOWN) }; frame()
+        main { check(visible(pro.restore) && visible(pro.termsKey) && visible(pro.privacy) && visible(pro.benefits)) { "Restore, Terms, Privacy or benefits cannot be reached" } }
+        capture("pro-$name-scrolled")
+        checks.put("R6: one-page Pro with whole-row plans, terms beside Get Pro, readable sizes and reachable account keys.")
       }
-      if(baseline) main { (field("proView") as ProView).onClose() }
-      else tap(main{tree(field("proView") as ProView).filterIsInstance<ControllerKey>().first{visible(it)&&it.text=="CLOSE"}})
+      val pro = main { field("proView") as ProView }
+      if (baseline) main { pro.onClose() }
+      else {
+        tap(main { pro.closeKey })
+        main { check(field("proView") == null); pro.onClose() }
+        check(main { field("proView") == null }) { "A second close reopened or broke the page" }
+      }
     }
   }
   private fun proMotion() {
@@ -251,18 +284,20 @@ class ControllerLookPolishInstrumentation : Instrumentation() {
     try {
       shell("settings put global animator_duration_scale 1")
       await("animations enabled"){main{android.animation.ValueAnimator.areAnimatorsEnabled()}}
-      main{call("showPro")}
+      main{(field("pad") as ControllerPad).onPro()}
       val pro=main{field("proView") as ProView}
       await("animated Pro layout"){main{pro.width>0&&!pro.isLayoutRequested}}
+      check(main{pro.finishCaption.text.toString()==tr("PRO · ANIMATED")}){"The first Pro finish should move"}
+      val pad=main{Rect().also{pro.showcase.getGlobalVisibleRect(it)}}
       SystemClock.sleep(300);capture("pro-animation-first",false)
       SystemClock.sleep(850);capture("pro-animation-later",false)
       val first=BitmapFactory.decodeFile(File(targetContext.filesDir,"polish-$device-pro-animation-first.png").path)
       val later=BitmapFactory.decodeFile(File(targetContext.filesDir,"polish-$device-pro-animation-later.png").path)
-      val y=(22*targetContext.resources.displayMetrics.density).toInt()
-      val changes=(5..15).count{i->first.getPixel(first.width*i/20,y)!=later.getPixel(later.width*i/20,y)}
-      first.recycle();later.recycle();check(changes>0){"The Pro colour wash stopped moving"}
+      var changes=0
+      for(i in 1..19)for(j in 1..9){val x=pad.left+pad.width()*i/20;val y=pad.top+pad.height()*j/10;if(first.getPixel(x,y)!=later.getPixel(x,y))changes++}
+      first.recycle();later.recycle();check(changes>0){"The live Pro finish stopped moving"}
       measurements.put(JSONObject().put("proAnimationChangedSamples",changes))
-      checks.put("R6: live finish arrows work; the animated colour wash changes native pixels.")
+      checks.put("R6: the live controller's Pro finish changes native pixels; no other motion on the page.")
     } finally {shell("settings put global animator_duration_scale 0")}
   }
   override fun onStart() {

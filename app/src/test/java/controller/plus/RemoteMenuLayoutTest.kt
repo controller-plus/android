@@ -19,7 +19,7 @@ class RemoteMenuLayoutTest {
       // Get Pro sits under the glass in MENU's row, clear of the glass, MENU and the D-pad.
       val key=l.proKey!!;val half=l.proSize.y/2+6*l.proScale
       assertTrue(key.y-half>l.lcd.bottom);assertTrue(key.y+half<l.dpad.y-l.dpadRecess)
-      assertTrue(key.x+l.proSize.x/2+7*l.proScale<l.menu.x-l.menuRadius)
+      assertTrue(key.x-l.proSize.x/2-7*l.proScale>l.menu.x+l.menuRadius)
     }
   }
 }

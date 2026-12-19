@@ -101,6 +101,12 @@ class BoundedSurfaceTest {
       val keyDish = DesignRect(l.keys[1].first.x-48, l.keys[0].first.y-44, l.keys[1].first.x+74, l.keys[2].first.y+44)
       GeometryChecks.onBody("$name key recess", pods[1], GeometryChecks.rect(keyDish, 46f))
       GeometryChecks.onBody("$name FIRE collar", pods[1], GeometryChecks.circle(l.fire, 74f))
+      // The collar stands clear of the dish under B X Y, centred in the console's room beside it
+      // (Kaan, 19 Dec 2026: "it's inside the darker section - looks badly placed").
+      assertEquals("$name dish", keyDish, l.dish)
+      val toDish = l.fire.x - 74 - l.dish.right; val toEdge = l.bounds.right - (l.fire.x + 74)
+      assertTrue("$name FIRE collar clear of the dish: $toDish", toDish >= 12f)
+      assertEquals("$name FIRE centred beside the dish", toDish, toEdge, .01f)
       for ((at, _) in l.keys) GeometryChecks.onBody("$name key", pods[1], GeometryChecks.circle(at, 36f), 0f)
       val plate = GeometryChecks.rect(l.plate, 34f)
       for (x in listOf(-1, 1)) for (y in listOf(-1, 1)) GeometryChecks.onBody("$name screw", plate,

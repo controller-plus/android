@@ -100,29 +100,30 @@ class Port3Checks(private val test:Instrumentation, private val part:String="all
     touch(pad(),at[0],at[1]);await("PRO key did not open page"){field("proView")!=null}
     val pro=main {field("proView") as ProView}
     main {
-      check(text(pro,"★ GET PRO · $1.99 / MONTH")!=null);check(text(pro,"SAVE 37%")!=null);check(text(pro,"ONCE")!=null)
-      check(text(pro,"Manage subscription")!!.visibility==View.GONE)
+      check(text(pro,"★ GET PRO · $1.99 / MONTH")!=null);check(text(pro,"SAVE 37%")!=null);check(text(pro,"One payment")!=null)
+      check(text(pro,"$1.99 / month")!=null&&text(pro,"$14.99 / year")!=null&&text(pro,"$39.99")!=null)
+      check(text(pro,"Manage")!!.visibility==View.GONE)
     }
     capture("pro-plans")
-    clickText(pro,"YEARLY");main {check(text(pro,"★ GET PRO · $14.99 / YEAR")!=null);check(text(pro,ProPlanText.terms(ProPlan.YEARLY,CaptureProPrices.forCapture(true)[ProPlan.YEARLY]))!=null)}
+    clickText(pro,"Yearly");main {check(text(pro,"★ GET PRO · $14.99 / YEAR")!=null);check(text(pro,ProPlanText.terms(ProPlan.YEARLY,CaptureProPrices.forCapture(true)[ProPlan.YEARLY]))!=null)}
     capture("pro-yearly")
-    clickText(pro,"LIFETIME");main {check(text(pro,"★ GET PRO · $39.99")!=null);check(text(pro,"One payment. Pro is yours for good on this Google account.")!=null)}
+    clickText(pro,"Lifetime");main {check(text(pro,"★ GET PRO · $39.99")!=null);check(text(pro,"One payment. Pro is yours for good on this Google account.")!=null)}
     capture("pro-lifetime")
-    clickText(pro,"MONTHLY")
+    clickText(pro,"Monthly")
     // Simulate only local owned state to verify visibility. Never invoke a billing flow or external link.
     main {
       val purchases=field("purchases") as Purchases
       Purchases::class.java.getDeclaredField("entitled").apply {isAccessible=true}.setBoolean(purchases,true)
       val product=Purchases::class.java.getDeclaredField("entitledProduct").apply {isAccessible=true}
-      product.set(purchases,ProPlan.MONTHLY.productId);pro.refresh();check(text(pro,"Manage subscription")!!.visibility==View.VISIBLE)
-      product.set(purchases,ProPlan.LIFETIME.productId);pro.refresh();check(text(pro,"Manage subscription")!!.visibility==View.GONE)
+      product.set(purchases,ProPlan.MONTHLY.productId);pro.refresh();check(text(pro,"Manage")!!.visibility==View.VISIBLE&&text(pro,"Pro is active")!!.isShown&&text(pro,"★ GET PRO · $1.99 / MONTH")?.isShown!=true)
+      product.set(purchases,ProPlan.LIFETIME.productId);pro.refresh();check(text(pro,"Manage")!!.visibility==View.GONE)
       Purchases::class.java.getDeclaredField("entitled").apply {isAccessible=true}.setBoolean(purchases,false);product.set(purchases,null);pro.refresh()
       activity!!.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
     await("Portrait Pro did not lay out"){root().height>root().width};SystemClock.sleep(800);capture("pro-portrait")
     main {pro.onClose();activity!!.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE}
     await("Landscape did not return"){root().width>root().height}
-    checks.add("Real console PRO-key touch opens the three-plan page. Monthly starts selected; real Yearly/Lifetime taps update prices and full terms. SAVE 37% uses sample store amounts. Portrait captured. Manage appears only for simulated active subscriptions; no billing flow or browser was opened.")
+    checks.add("Real console PRO-key touch opens the one-page Pro shop. Monthly starts selected; real taps on the Yearly and Lifetime rows update the Get Pro price and full terms. SAVE 37% uses sample store amounts. Portrait captured. Manage appears only for simulated active subscriptions; no billing flow or browser was opened.")
   }
   private fun effectsChecks() {
     launch("gamepad",false)

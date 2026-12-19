@@ -166,9 +166,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
         // A guard collar around FIRE and a dish under B X Y.
         val collar = Kit.circle(fireC.x, fireC.y, fireR + 16)
         recess(c, pen, collar, Colors.shade(theme.dish, -0.1f), 1.4f)
-        val left = keys[1].first.x - keyR - 18
-        val top = keys[0].first.y - keyR - 14
-        recess(c, pen, Kit.rect(RectF(left, top, left + (keyR + 18) * 2 + 26, top + keys[2].first.y - keys[0].first.y + (keyR + 14) * 2), keyR + 16), theme.dish, 0.8f)
+        recess(c, pen, Kit.rect(geometry.dish.rect(), keyR + 16), theme.dish, 0.8f)
         // Hazard stripes on the guard's lip.
         val lip = Path().apply {
           addCircle(fireC.x, fireC.y, fireR + 16, Path.Direction.CW)

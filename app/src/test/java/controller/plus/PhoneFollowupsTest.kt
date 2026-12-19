@@ -232,8 +232,8 @@ class PhoneFollowupsTest {
       assertTrue("$name: the key reads at least as large as the landscape one", l.proScale >= 1.9f)
       assertTrue("$name: inside the body", well.left >= l.bounds.left + 8 && well.right <= l.bounds.right - 8 && well.bottom <= l.bounds.bottom - 8)
       assertTrue("$name: below the screen", well.top >= l.lcd.bottom + 8)
-      assertTrue("$name: left of MENU", well.right <= l.menu.x - l.menuRadius - 20)
-      assertTrue("$name: on the D-pad's side", key.x < l.menu.x)
+      assertTrue("$name: right of centre", well.left >= l.menu.x + l.menuRadius + 20)
+      assertTrue("$name: opposite Language", key.x > l.menu.x && l.languageKey!!.x < l.menu.x)
       // Clear of the D-pad's recess and the A/B dish.
       fun clear(c: P, r: Float) = hypot(max(0f, max(well.left - c.x, c.x - well.right)), max(0f, max(well.top - c.y, c.y - well.bottom))) >= r + 8
       assertTrue("$name: clear of the D-pad", clear(l.dpad, l.dpadRecess))
@@ -253,7 +253,7 @@ class PhoneFollowupsTest {
     for (fit in listOf(ScreenFit.fitting(430f, 932f, 450f, left = 28f, right = 28f, corner = 56f), ScreenFit.fitting(320f, 568f, 450f, left = 24f, right = 24f, corner = 40f))) {
       val l = PadLayout.console(fit); val well = wellOf(l)
       assertTrue("inside the body: $well in ${l.bounds}", well.left >= l.bounds.left + 12)
-      assertTrue("clear of MENU", well.right <= l.menu.x - l.menuRadius - 20)
+      assertTrue("opposite Language", well.left >= l.menu.x + l.menuRadius + 20)
       assertTrue("still large", l.proScale >= 1.5f)
     }
   }
@@ -262,7 +262,7 @@ class PhoneFollowupsTest {
     val l = PadLayout.console(ScreenFit.fitting(844f, 390f, 450f))
     assertEquals(1f, l.proScale)
     assertEquals(136f, l.proSize.x); assertEquals(44f, l.proSize.y)
-    assertEquals(l.dpad.x, l.proKey!!.x, .001f); assertEquals(max(44f, l.brand.y - 44), l.proKey!!.y, .001f)
+    assertEquals(l.menu, l.proKey); assertEquals(l.dpad.x, l.languageKey!!.x, .001f)
     assertNull("Playing pads have no Get Pro key", PadLayout.make(false, false, false, screen = ScreenFit.fitting(844f, 390f, 450f)).proKey)
   }
 }
