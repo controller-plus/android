@@ -53,6 +53,16 @@ class SurfaceKeyboardTest {
       assertEquals(if(id in listOf("ar","fa","he","ur"))"rtl" else "ltr",b.direction)
     }
   }
+  @Test fun eachLayoutPrintsItsLettersInItsCapitals() {
+    // A game's keyboard paints key words in English capitals; letters arrive in their layout's
+    // first, so the Turkish layout's i and ı print as İ and I, never as two I keys.
+    val i = "i"; val dotless = String(Character.toChars(0x131)); val dotted = String(Character.toChars(0x130))
+    assertEquals(dotted, SurfaceKeyboard.printedLetters(i, "tr"))
+    assertEquals("I", SurfaceKeyboard.printedLetters(dotless, "tr"))
+    assertEquals(dotted, SurfaceKeyboard.printedLetters(i, "az"))
+    assertEquals("I", SurfaceKeyboard.printedLetters(i, "en"))
+    assertEquals("I", SurfaceKeyboard.printedLetters(i, null))
+  }
   @Test fun languageResolution() {
     val cases=mapOf("en-US" to "en","pt-BR" to "pt","tr-TR" to "tr","SR-lATN-rs" to "sr-Latn","sr-Cyrl-BA" to "sr","uz" to "uz-Latn","uz-Cyrl-UZ" to "en","az-Arab" to "en","zh-Hant" to "zh","ja-Hira-JP" to "ja","ko-Kore-KR" to "ko","pa-Guru" to "pa","pa-Arab" to "en","nb-NO" to "no","nn-NO" to "no","fil-PH" to "tl","iw-IL" to "he","in-ID" to "id","sh" to "sr-Latn","en-US-u-nu-arab" to "en","sr-x-latn" to "sr","pt_BR" to "pt"," de-DE " to "de","xx-Latn" to "en","en--US" to "en","" to "en")
     for((tag,id)in cases)assertEquals(tag,id,keyboard.layoutFor(tag))

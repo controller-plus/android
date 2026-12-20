@@ -92,4 +92,105 @@ class ControllerLookPolishTest {
     paint(23499); assertEquals(1, reader.page)
     paint(23500); assertEquals(2, reader.page)
   }
+  @Test fun aPageWithMoreAfterItEndsAtASentenceAndNeverLeavesTheLastWordAlone() {
+    val measure = { line: String -> line.length * 6f }
+    // A sentence ends in the page's second half: the page ends with it.
+    assertEquals(listOf(listOf("one two three."), listOf("four five six", "seven")),
+      NoticePages.paginate("one two three. four five six seven", 90f, 2, measure))
+    // No sentence end: the last word takes the one before it along.
+    assertEquals(listOf(listOf("one two three", "four five"), listOf("six seven")),
+      NoticePages.paginate("one two three four five six seven", 90f, 2, measure))
+    // A word that fills a line by itself still gets its own page.
+    assertEquals(listOf(listOf("one"), listOf("two"), listOf("three")), NoticePages.paginate("one two three", 30f, 1, measure))
+  }
+  @Test fun aLongerTranslationTurnsThePageAtALineEndAndNeverLeavesAWordAlone() {
+    // G2 in Turkish on the Remote's LCD: it used to put its last word, BAS., on a page of its own.
+    // Measured with the pixel face's own advance widths (it has no kerning), at glass sizes the
+    // Remote and the game surfaces use: (body width, rows, type size) in dp.
+    val face = Advances(File("src/main/assets/fonts/Silkscreen-Bold.ttf").readBytes())
+    L10n.use(L10n.parse("tr", File("src/main/assets/Localization/cp-tr.json").readText()))
+    try {
+      // What the Remote shows now (the iPhone app's words), and the shorter wording it had before.
+      val shipped = L10n.upper(StatusCatalog.lcd(StatusCatalog.of("G2"), remote = true).substringAfter(" · "))
+      assertEquals("OYUN YANIT VERMİYOR.\nGERİ DÖNMESİ BEKLENİYOR.\nODADAN ÇIKMAK İÇİN BAĞLANTIYI KES’E BAS.", shipped)
+      val before = L10n.upper(tr("Game not responding.\nWaiting for the game.\nDISCONNECT leaves the room."))
+      val glasses = listOf(Triple(290f, 3, 10f), Triple(200f, 5, 14f), Triple(230f, 3, 10f), Triple(237f, 3, 10f), Triple(220f, 3, 10.824f), Triple(195f, 5, 14f))
+      for (text in listOf(shipped, before)) for ((width, rows, size) in glasses) {
+        val pages = NoticePages.paginate(text, width, rows) { face.width(it, size) }
+        val words = { s: String -> s.split(' ', '\n').filter { it.isNotEmpty() } }
+        assertEquals("$width $rows $size", words(text), pages.flatten().flatMap(words))
+        for (page in pages) {
+          assertTrue("$width $rows $size: $pages", page.size <= rows && page.flatMap(words).size > 1)
+          page.forEach { assertTrue("$it", face.width(it, size) <= width) }
+        }
+        if (pages.size > 1) assertTrue("$width $rows $size: $pages", pages[0].last().endsWith("."))
+      }
+    } finally { L10n.use(L10n.ENGLISH) }
+  }
+
+  @Test fun theScannersPrintedLineFitsItsStripAndNeverEndsOnAWordAlone() {
+    // The line printed above WEBSITE / APP until a computer is saved. On iPhone it is a box that
+    // wraps, whose last line was LINUX. alone; here one line on the plastic ran past its strip at
+    // its smallest size (Turkish by 34 dp on a 360 dp phone, Polish past the screen). Measured with
+    // Nunito's own advance widths, 10% wider for weight 800 (it measures 9 to 10% wider than the
+    // file's default weight), across the strip (20 dp high) on phones 320 to 412 dp wide held
+    // upright, a phone on its side and a tablet.
+    val face = Advances(File("src/main/assets/fonts/Nunito.ttf").readBytes())
+    val ink = { s: String, size: Float -> face.width(s, size) * 1.1f }
+    val words = { s: String -> s.split(' ', '\u00A0').filter { it.isNotEmpty() } }
+    try {
+      for (language in listOf("en", "tr", "de", "pl", "fr")) {
+        L10n.use(if (language == "en") L10n.ENGLISH else L10n.parse(language, File("src/main/assets/Localization/cp-$language.json").readText()))
+        val text = DesktopLink.scannerLine()
+        for (width in listOf(256f, 296f, 320f, 329f, 348f, 323f, 466f)) {
+          val (lines, size) = ScannerGeometry.printedLine(text, width, 20f, ink)
+          val at = "$language $width: $lines $size"
+          assertTrue(at, size in 8f..13f && lines.size in 1..2)
+          assertEquals(at, words(text), lines.flatMap(words))
+          lines.forEach { assertTrue(at, ink(it, size) <= width) }
+          if (lines.size == 2) assertTrue(at, size <= 9f && words(lines.last()).size > 1)
+        }
+      }
+      // English keeps its one line on a 360 dp phone, as before; Turkish there takes two, the
+      // last ending UYGULAMAYI İNDİR.
+      L10n.use(L10n.ENGLISH)
+      assertEquals(1, ScannerGeometry.printedLine(DesktopLink.scannerLine(), 296f, 20f, ink).first.size)
+      L10n.use(L10n.parse("tr", File("src/main/assets/Localization/cp-tr.json").readText()))
+      val turkish = ScannerGeometry.printedLine(DesktopLink.scannerLine(), 296f, 20f, ink).first
+      assertEquals(2, turkish.size)
+      assertTrue("$turkish", turkish[1].endsWith("uygulamayı\u00A0indir."))
+      // No room to break: one line.
+      assertNull(ScannerGeometry.halves("Linux.", ink))
+    } finally { L10n.use(L10n.ENGLISH) }
+  }
+
+  /** A TrueType font's advance widths: its Unicode cmap (format 4) and hmtx tables. */
+  private class Advances(private val font: ByteArray) {
+    private val b = java.nio.ByteBuffer.wrap(font)
+    private fun u16(at: Int) = b.getShort(at).toInt() and 0xFFFF
+    private fun table(tag: String): Int {
+      for (i in 0 until u16(4)) { val rec = 12 + 16 * i; if (String(font, rec, 4, Charsets.US_ASCII) == tag) return b.getInt(rec + 8) }
+      error("no $tag table")
+    }
+    private val unitsPerEm = u16(table("head") + 18)
+    private val metrics = u16(table("hhea") + 34)
+    private val hmtx = table("hmtx")
+    private val glyphs = HashMap<Int, Int>()
+    init {
+      val cmap = table("cmap")
+      val sub = (0 until u16(cmap + 2)).map { cmap + 4 + 8 * it }.first { u16(it) == 3 && u16(it + 2) == 1 }.let { cmap + b.getInt(it + 4) }
+      check(u16(sub) == 4)
+      val segments = u16(sub + 6) / 2
+      val ends = sub + 14; val starts = ends + 2 * segments + 2; val deltas = starts + 2 * segments; val offsets = deltas + 2 * segments
+      for (s in 0 until segments) {
+        val start = u16(starts + 2 * s); val end = u16(ends + 2 * s); val delta = u16(deltas + 2 * s); val offset = u16(offsets + 2 * s)
+        if (start == 0xFFFF) continue
+        for (c in start..end) {
+          val g = if (offset == 0) (c + delta) and 0xFFFF else u16(offsets + 2 * s + offset + 2 * (c - start)).let { if (it == 0) 0 else (it + delta) and 0xFFFF }
+          if (g != 0) glyphs[c] = g
+        }
+      }
+    }
+    fun width(s: String, size: Float) = s.codePoints().toArray().sumOf { c -> u16(hmtx + 4 * minOf(glyphs[c] ?: 0, metrics - 1)) } * size / unitsPerEm
+  }
 }

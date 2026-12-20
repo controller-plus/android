@@ -190,7 +190,7 @@ class MixMatchInstrumentation:Instrumentation() {
         check(chooser.rows.first().section=="My looks");(field(a,"pad") as ControllerPad).screen.menu=chooser
         image(a.window.decorView).also{save(it,"android-my-looks");it.recycle()}
         callSettings(a).first{it.id=="look-surprise"}.preview("random")
-        val events=(field(Analytics,"queue") as EventQueue).next().events.map { JSONObject(it) }
+        val events=(field(Analytics,"queue") as EventQueue).next().events.map(::JSONObject)
         for(name in listOf("look_mix_preview","look_mix_set","look_surprise","look_saved"))check(events.any{it.optString("n")==name}){name}
         check(events.any{it.optString("n")=="paywall_view" && it.optJSONObject("p")?.optString("source")=="mix"})
         for(event in events.filter{it.optString("n") in listOf("look_mix_preview","look_mix_set","look_saved")})check(event.getJSONObject("p").keys().asSequence().toSet()==setOf("body","buttons","screen","effect"))

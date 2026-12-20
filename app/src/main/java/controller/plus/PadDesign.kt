@@ -1041,17 +1041,50 @@ class Pen(val m: Matrix, val s: Float) {
       return path
     }
 
-    /** Text as a glyph path in design units, centred on its visible ink (so letters sit dead centre). */
+    /** Text as a glyph path in design units, centred on its visible ink (so letters sit dead centre).
+     *  Up and down it centres on the letters without their accents, so a Ş's cedilla or an İ's dot
+     *  hangs outside the centring like a descender instead of lifting or dropping the word (PAYLAŞ
+     *  sat high on SHARE). */
     fun glyphs(text: String, typeface: Typeface, size: Float, cx: Float, cy: Float, tracking: Float = 0f): Path {
+      val path = textPath(text, typeface, size, tracking)
+      val b = RectF()
+      path.computeBounds(b, true)
+      val letters = withoutAccents(text)
+      val middle = if (letters == text || letters.isBlank()) b.centerY()
+        else RectF().also { textPath(letters, typeface, size, tracking).computeBounds(it, true) }.let { if (it.isEmpty) b.centerY() else it.centerY() }
+      path.offset(cx - b.centerX(), cy - middle)
+      return path
+    }
+    private fun textPath(text: String, typeface: Typeface, size: Float, tracking: Float): Path {
       glyphPaint.typeface = typeface
       glyphPaint.textSize = size
       glyphPaint.letterSpacing = tracking / size
-      val path = Path()
-      glyphPaint.getTextPath(text, 0, text.length, 0f, 0f, path)
+      return Path().also { glyphPaint.getTextPath(text, 0, text.length, 0f, 0f, it) }
+    }
+    private val accents = Regex("\\p{Mn}+")
+    /** [text] without its combining accents (Ş is S, İ is I), recomposed so Hangul and the like stay whole. */
+    fun withoutAccents(text: String): String =
+      java.text.Normalizer.normalize(accents.replace(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD), ""), java.text.Normalizer.Form.NFC)
+
+    /** [lines] as one glyph path at [size], their baselines [pitch] sizes apart: each line centred
+     *  on [cx] by its ink, the block on [cy]. One line is [glyphs]. */
+    fun glyphLines(lines: List<String>, typeface: Typeface, size: Float, cx: Float, cy: Float, pitch: Float = 1.15f): Path {
+      if (lines.size == 1) return glyphs(lines[0], typeface, size, cx, cy)
+      glyphPaint.typeface = typeface
+      glyphPaint.textSize = size
+      glyphPaint.letterSpacing = 0f
+      val block = Path()
       val b = RectF()
-      path.computeBounds(b, true)
-      path.offset(cx - b.centerX(), cy - b.centerY())
-      return path
+      lines.forEachIndexed { i, line ->
+        val path = Path()
+        glyphPaint.getTextPath(line, 0, line.length, 0f, i * size * pitch, path)
+        path.computeBounds(b, true)
+        path.offset(cx - b.centerX(), 0f)
+        block.addPath(path)
+      }
+      block.computeBounds(b, true)
+      block.offset(0f, cy - b.centerY())
+      return block
     }
 
     fun angleDeg(dx: Float, dy: Float) = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()

@@ -12,7 +12,8 @@ import android.content.Context
 class PairingBay(private val context: Context, private var screen: LCDScreen) {
   sealed class Mode {
     object Pair : Mode()
-    data class Waiting(val game: String) : Mode()
+    /** [game] is the game's own title ([isName]: capitals by the name rule) or the app's words. */
+    data class Waiting(val game: String, val isName: Boolean = false) : Mode()
   }
 
   var onScan: () -> Unit = {}
@@ -61,17 +62,21 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
     if (!active) return
     val next = when (val current = mode) {
       Mode.Pair -> LCDPrompt(tr("Scan QR code"), tr("on your game or computer"), lastComputer?.let { tr("play on {0}", it) } ?: "",
-        footerKey = lastComputer != null, pointsAtScanKey = true) { onScan() }
-      is Mode.Waiting -> LCDPrompt(current.game, tr("Waiting for the game"), tr("Tap here to leave")) { onLeave() }
+        footerKey = lastComputer != null, pointsAtScanKey = true,
+        footerParts = lastComputer?.let { L10n.formatParts("play on {0}", arrayOf(L10n.Name(it))) }) { onScan() }
+      is Mode.Waiting -> LCDPrompt(current.game, tr("Waiting for the game"), tr("Tap here to leave"), titleIsName = current.isName) { onLeave() }
     }
     shown = next
     screen.prompt = next
   }
 
-  fun say(text: String, seconds: Double = 2.6) = screen.say(text, seconds)
+  fun say(text: String, seconds: Double = 2.6, fromGame: Boolean = false) = screen.say(text, seconds, fromGame)
+  /** The app's line with a computer's name in it ("CONNECTING TO {0}"): the name by the name rule. */
+  fun say(parts: List<L10n.Part>, seconds: Double = 2.6) = screen.say(parts, seconds)
 
-  fun connected(player: String) {
-    screen.say(tr("{0} · connected", player), 1.8)
+  /** [player] is the pad's player line; [isName] when it is the game's label for the player. */
+  fun connected(player: String, isName: Boolean = false) {
+    screen.say(L10n.formatParts("{0} · connected", arrayOf(if (isName) L10n.Name(player) else player), valuesOwn = true), 1.8)
     haptics.play(Haptics.Kind.SUCCESS)
   }
 }

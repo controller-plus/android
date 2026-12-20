@@ -10,8 +10,15 @@ import kotlin.math.*
 /** Canvas port of SDK web/surface-paint.mjs. All coordinates are the same design units. */
 internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, private val t: PadTheme) {
   companion object {
+    /** A game's rotating tip under its LCD: the app's TIP in the player's language (its capitals
+     *  are in the catalog), the game's words as it wrote them. English as before: "TIP: " and the tip. */
+    fun tipLine(tip: String) = if (tip.isEmpty()) "" else tr("TIP: {0}", tip)
     data class LCD(val strip: Boolean, val glass: Box, val menu: P, val radius: Float, val quick: P? = null, val targetSize: Float = 44f)
     fun lcdPadding(glass: Box) = max(8f, min(glass.h * .12f, glass.w * .06f))
+    /** The bottom of the LCD meter's cells. Beside a timer in a strip's side column the timer's bar sits at mid-height,
+     *  so the meter takes the bottom row under it (Ink Heist's drawing screen put its INK row on the bar). */
+    fun meterBaseline(g: Box, pad: Float, stacked: Boolean, side: Float, timer: Boolean, statsTop: Float, timerBlock: Float, small: Float) =
+      if (stacked) statsTop + timerBlock + small * 1.05f else if (side > 0 && timer) g.y + g.h - pad else g.y + g.h - pad - if (timer) 15 else 5
     fun lcdGeometry(r: Box, withMenu: Boolean = true, quick: JSONObject? = null): LCD {
       val strip=r.w>=r.h*1.6f;val minimum=quick?.optDouble("minimum",44.0)?.toFloat()?:44f
       val gear=if(!withMenu)0f else if(quick!=null)max(58f,minimum+8f) else min(58f,max(44f,if(strip)r.h*.62f else r.w*.3f));val cx=r.x+r.w-12-gear/2+4
@@ -466,7 +473,7 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
       val count=pages.optInt("count");if(count>1) {val space=min(textWidth*.3f,count*10f);val step=space/count;val size=min(6f,step*.6f);val right=g.x+pad+textWidth
         repeat(count){rect(right-(count-it)*step,g.y+pad+3,size,6f,if(it==pages.optInt("index"))ink else alpha(ink,64/255f))}}
     }
-    val sub=n.optString("sub").ifEmpty{if(live.tip.isNotEmpty())"TIP: "+live.tip else ""}
+    val sub=n.optString("sub").ifEmpty{tipLine(live.tip)}
     val subHeight=if(sub.isNotEmpty())min(small*2.4f,g.h*.24f)else 0f
     val stacked=side==0f&&!large;val timerSize=min(26f,g.h*if(stacked).14f else .25f);val barHeight=max(3f,min(6f,g.h*.06f))
     val timerBlock=if(timer!=null)timerSize*1.4f+barHeight+6 else 0f;val meterBlock=if(meter!=null)small*1.3f+4 else 0f
@@ -485,7 +492,7 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     }
     if(meter!=null) {
       val sx=if(side>0)g.x+g.w-pad-side else g.x+pad;val sw=if(side>0)side else g.w-pad*2
-      val y=if(stacked)statsTop+timerBlock+small*1.05f else g.y+g.h-pad-if(timer!=null)15 else 5
+      val y=meterBaseline(g,pad,stacked,side,timer!=null,statsTop,timerBlock,small)
       val lw=label(meter.optString("label").uppercase(Locale.ROOT),sx,y-small*.4f,small,ink,"left",true,sw*.45f)
       segments(sx+lw+8,y-small*.8f,max(1f,sw-lw-8),max(3f,small*.8f),meter.f("value")/meter.f("max"),ink,10)
     }
@@ -498,15 +505,16 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     }
     var y=g.y;while(y<g.y+g.h) {rect(g.x,y,g.w,.65f,color("#0000000c"));y+=2}
   }
+  /** What the player types, in the app's language's capitals (they type in their own). */
   private fun entry(x:Float,y:Float,width:Float,size:Float,chars:List<String>,slots:Int?,ink:Int,blink:Boolean) {
     if(slots!=null&&slots>0) {
       val gap=max(4f,size*.22f);val cell=min(size*1.05f,(width-gap*(slots-1))/slots)
       repeat(slots) { i ->val cx=x+i*(cell+gap);val top=y-cell*.55f;val ch=cell*1.1f;val line=max(2.5f,cell*.1f)
         rect(cx,top,cell,ch,alpha(ink,20/255f));rect(cx,top+ch-line,cell,line,if(i==chars.size&&blink) ink else alpha(ink,102/255f))
-        chars.getOrNull(i)?.let {label(it.uppercase(Locale.ROOT),cx+cell/2,y-cell*.04f,cell*.72f,ink,pixel=true)}
+        chars.getOrNull(i)?.let {label(L10n.typedCapitals(it),cx+cell/2,y-cell*.04f,cell*.72f,ink,pixel=true)}
       };return
     }
-    val word=chars.joinToString("").uppercase(Locale.ROOT);val s=fitSize(word+"M",width,size,10f);val w=label(word,x,y,s,ink,"left",true,max(1f,width-8))
+    val word=L10n.typedCapitals(chars.joinToString(""));val s=fitSize(word+"M",width,size,10f);val w=label(word,x,y,s,ink,"left",true,max(1f,width-8))
     if(blink) rect(x+w+3,y-s*.5f,max(2f,s*.12f),s,ink)
   }
   fun strokes(r: Box, strokes: List<SurfaceStroke>) {

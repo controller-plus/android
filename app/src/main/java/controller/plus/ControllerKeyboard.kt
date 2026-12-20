@@ -19,6 +19,7 @@ class ControllerKeyboard(context:Context,private val editor:EditText,digits:Bool
   private var state=SurfaceKeyboard.State()
   private var prefix=""
   private var rows=listOf<List<Pair<SurfaceKeyboard.Key,View>>>()
+  private val layoutLocale get()=Locale.forLanguageTag(languages[languageIndex])
   init {rebuild()}
   private fun rebuild() {
     removeAllViews()
@@ -27,6 +28,9 @@ class ControllerKeyboard(context:Context,private val editor:EditText,digits:Bool
       val label=when(key.kind){"shift"->if(state.shift)"⇧ "+tr("ON") else "⇧";"delete"->tr("DEL");"enter"->"↵";"page"->if(page=="letters")"123" else "ABC";"space"->tr("SPACE");"language"->languages[languageIndex].uppercase();else->key.text}
       val button=ControllerKey(context,label).apply {
         textSize=if(key.kind=="char")12f else 8f
+        // A layout's letters in that layout's language: the English layout's i never looks dotted on
+        // a Turkish phone (the pixel face's Turkish form dots it). The app's own key words keep its.
+        if(key.kind=="char")textLocale=layoutLocale
         contentDescription=when(key.kind){"delete"->tr("Delete");"enter"->if(editor.maxLines==1)tr("Done") else tr("New line");"shift"->tr("Shift");"language"->tr("Change language");else->label}
         visibility=if(key.kind=="gap")INVISIBLE else VISIBLE
         setOnClickListener {press(key,board.pages)}
@@ -52,7 +56,10 @@ class ControllerKeyboard(context:Context,private val editor:EditText,digits:Bool
       else if(key.kind=="delete"&&from!=to)SurfaceKeyboard.State(before,state.shift)
       else keyboard.applyKey(state,key,Int.MAX_VALUE)
     val nextPrefix=keyboard.textOf(next)
-    editor.setText(nextPrefix+after)
+    // Only what the key changed is replaced, so the marks on the rest stay (a name's or the report's
+    // English letter forms); what is typed takes the app's language (ControllerLCD).
+    val kept=SurfaceKeyboard.keptPrefix(before,nextPrefix)
+    editor.text.replace(kept,to,nextPrefix,kept,nextPrefix.length)
     val cursor=min(nextPrefix.length,editor.length())
     editor.setSelection(cursor)
     prefix=editor.text.substring(0,cursor)

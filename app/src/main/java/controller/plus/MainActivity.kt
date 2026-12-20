@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.proActive = proAvailable
     session.onComputers = { message ->
       refreshBayComputers()
-      if (message != null) { if (bay.active) bay.say(message, 4.0) else pad.hint = L10n.upper(message) }
+      if (message != null) { if (bay.active) bay.say(message, 4.0) else { pad.hintFromGame = false; pad.hint = L10n.upper(message) } }
     }
     pad.onInput = { c ->
       if (disconnectInput(c)) {
@@ -288,7 +288,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.onStatus = { text ->
       if (!bluetoothMode) {
         status = text
-        if (bay.active) bay.say(text)
+        // The notice just given, by parts, so a computer's name in it follows the name rule.
+        if (bay.active) session.statusShown?.takeIf { it.shownLine == text }?.let { bay.say(it.shownLineParts) } ?: bay.say(text)
         if (session.linkStatus?.code in listOf("N1","N2","N3","N5","L3")) feedbackPlayer.stop()
       }
     }
@@ -305,7 +306,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (!ready) { modeReporter.joined();pendingViewResult = null; pad.reset(); surface?.reset(); pad.instruments = GamepadInstruments.NONE }
       }
     }
-    session.onPlayer = { id -> if (!bluetoothMode) { pad.player = GamepadInstruments.playerLabel(privateView) ?: playerName(id); refreshRemoteLayout() } }
+    session.onPlayer = { id -> if (!bluetoothMode) { showPlayer(GamepadInstruments.playerLabel(privateView)) { playerName(id) }; refreshRemoteLayout() } }
     session.onFrame = { type, frame -> receive(type, frame) }
     session.settingsRows = { ControllerSetting.reports(controllerSettings()) }
     session.onSettings = { applyControllerSettings(it) }
@@ -320,7 +321,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.onJoined = { Analytics.track("join") }
     session.onPing = { route, ms -> Perf.ping(route, ms) }
     session.onRetry = { Perf.reconnect() }
-    session.onResumed = { root.welcome(tr("Welcome back, {0}", playerNameSetting())) }
+    session.onResumed = { root.welcome(L10n.formatParts("Welcome back, {0}", arrayOf(L10n.playerPart(playerNameSetting())))) }
     networkWatch = NetworkWatch(this) { applyNetwork() }
     networkWatch.start()
     (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager).registerInputDeviceListener(physicalListener, android.os.Handler(mainLooper))
@@ -330,12 +331,55 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     applyLabels()
     showEntry()
     debugEntryPoints(intent)
+    openLink(intent, restored = state != null)
   }
 
   override fun onNewIntent(next: Intent) {
     super.onNewIntent(next)
     intent = next
     if (BuildConfig.DEBUG) next.getStringExtra("join")?.let { join(it) }
+    openLink(next, restored = false)
+  }
+
+  /**
+   * The computer's QR code as a link (https://controller.plus/j#…, QR-LINK-CONTRACT), scanned with the
+   * phone's camera or tapped: Android opened the app with it (JoinLinkActivity), in every build. It
+   * joins exactly as a scan in the app does. Only that link is taken from outside, and each one once:
+   * a screen recreated with its state, or reopened from Recents, gets the same intent again.
+   */
+  private fun openLink(i: Intent, restored: Boolean) {
+    if (i.action != Intent.ACTION_VIEW) return
+    val link = i.dataString ?: return
+    i.data = null
+    if (restored || (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !JoinLink.matches(link)) return
+    // At once, before onStart: a controller coming back from the background then has a new game to
+    // join instead of first reconnecting to the one it left (resumeConnection finds nothing suspended).
+    val canonical = JoinLink.invitation(link) ?: return
+    try { Pairing.parse(canonical) } catch (_: IllegalArgumentException) { return }
+    joinFromLink(canonical)
+  }
+
+  private fun joinFromLink(link: String) {
+    if (isFinishing || isDestroyed) return
+    closeForLink()
+    session.neutral()
+    pad.reset()
+    Analytics.track("qr_scan", mapOf("via" to "link"))
+    join(link, "qr")
+  }
+
+  /** What stands between a scan and the controller: the app's own scanner or ENTER CODE, a panel, the menu, Pro or the guide. */
+  private fun closeForLink() {
+    scanner?.takeIf { it.isShowing }?.dismiss()
+    scanner = null
+    codePanel?.takeIf { it.isShowing }?.dismiss()
+    codePanel = null
+    languagePicker?.dismiss()
+    controllerPanel?.close()
+    proView?.onClose?.invoke()
+    appGuide?.onClose?.invoke()
+    closeSettings()
+    updateBack()
   }
 
   /** Screenshot and test entry points (debug builds only; people cannot pass these). */
@@ -414,8 +458,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       "version" -> root.postDelayed({showVersion()},900)
       "options" -> root.post { options() }
       "pro" -> root.post { showPro() }
-      "waiting" -> { kind = "waiting"; pad.attract = true; showController(PairingBay.Mode.Waiting("Bumper Circuit")) }
-      "gamepad" -> { pad.player = "PLAYER 1"; pad.connectionText = "SAME WI-FI · 3 MS"; showPad() }
+      "waiting" -> { kind = "waiting"; pad.attract = true; showController(PairingBay.Mode.Waiting("Bumper Circuit", isName = true)) }
+      "gamepad" -> { showPlayer(null) { "PLAYER 1" }; pad.connectionText = "SAME WI-FI · 3 MS"; showPad() }
       "computers" -> root.post { showComputers() }
       "scanner" -> root.post { openScanner() }
       "code" -> root.post { enterCode() }
@@ -522,7 +566,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     kind = "entry"
     pad.instruments = GamepadInstruments.NONE
     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    pad.player = "CONTROLLER+"
+    showPlayer(null) { "CONTROLLER+" }
     pad.connectionText = tr("READY TO PAIR")
     pad.showConnection(ConnectionIndicator.of(ConnectionIndicator.State.OFF))
     refreshBayComputers()
@@ -749,11 +793,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       // A Bluetooth gamepad is the standard one: A at the bottom, or the player's shapes.
       pad.labelSet = if (prefs.getString("controller-labels", "auto") == "playstation") FaceLabelSet.PLAYSTATION else FaceLabelSet.STANDARD
       pad.faceLabels = null
-      pad.player = "BLUETOOTH"
+      showPlayer(null) { "BLUETOOTH" }
       pad.connectionText = bluetooth?.message ?: tr("Not connected.")
+      pad.hintFromGame = false
       pad.hint = tr("MENU: BACK")
     } else {
-      pad.player = GamepadInstruments.playerLabel(privateView) ?: if (session.displayPlayerId.isEmpty()) "CLASSIC" else playerName(session.displayPlayerId)
+      showPlayer(GamepadInstruments.playerLabel(privateView)) { if (session.displayPlayerId.isEmpty()) "CLASSIC" else playerName(session.displayPlayerId) }
     }
     showController(null)
   }
@@ -762,6 +807,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (id.length > 1 && id[0] == 'p') id.drop(1).toIntOrNull()?.let { return tr("PLAYER {0}", it) }
     return id.uppercase()
   }
+  /** The pad's player line: the game's [label] for this player (a name: capitals by the name
+   *  rule), or the app's [words]. */
+  private fun showPlayer(label: String?, words: () -> String) { pad.playerIsName = label != null; pad.player = label ?: words() }
 
   /**
    * D-pad (or stick) up and down pick a row, left and right change a choice, the green check key
@@ -919,7 +967,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.neutral()
     if (!padScreen) showController(null)
     val list = session.computers.all()
-    val rows = list.map { computer -> LCDMenu.Row(computer.name, value = { lastPlayed(computer.lastUsed) }, adjustable = false) { computerMenu(computer) } }.toMutableList()
+    // Each computer's name by the name rule: KAAN ADLI KİŞİNİN MACBOOK PRO'SU, MINI PC.
+    val rows = list.map { computer -> LCDMenu.Row(computer.name, value = { lastPlayed(computer.lastUsed) }, adjustable = false) { computerMenu(computer) }
+      .apply { titleParts = listOf(L10n.namePart(computer.name)) } }.toMutableList()
     rows.add(LCDMenu.Row(tr("Scan a new one"), tone = LCDMenu.Tone.PRIMARY) { closeSettings(); scan() })
     // One step back is the menu, on the row this list was opened from.
     rows.add(LCDMenu.Row(tr("Back")) { returnToLookRow("My computers") })
@@ -928,15 +978,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private fun computerMenu(computer: RememberedComputer) {
     openMenu(LCDMenu(computer.name, listOf(
-      LCDMenu.Row(tr("Play"), tone = LCDMenu.Tone.PRIMARY) { closeSettings(); connect(computer) },
+      LCDMenu.Row(tr("PLAY"), tone = LCDMenu.Tone.PRIMARY) { closeSettings(); connect(computer) },
       LCDMenu.Row(tr("Forget"), tone = LCDMenu.Tone.DANGER) {
         session.unpair(computer.id)
         refreshBayComputers()
-        lcd.say(tr("Forgot {0}", computer.name))
+        lcd.say(L10n.formatParts("Forgot {0}", arrayOf(L10n.Name(computer.name))))
         showComputers()
       },
       LCDMenu.Row(tr("Back")) { showComputers() },
-    ), footer = computer.os.uppercase()) { showComputers() })
+    ), footer = computer.os.uppercase()) { showComputers() }.apply { titleIsName = true })
   }
 
   private fun lastPlayed(at: Long): String {
@@ -951,7 +1001,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       session.computers.secret(computer.id)?.let { feedbackPlayer.connect(Pairing.remembered(computer, it)) }
       session.connect(computer, playerNameSetting())
       viewKey = ""
-      if (bay.active) bay.say(tr("CONNECTING TO {0}", computer.name), 3.0)
+      if (bay.active) bay.say(L10n.formatParts("CONNECTING TO {0}", arrayOf(L10n.Name(computer.name))), 3.0)
     } catch (_: Exception) {
       bay.say(tr("THAT COMPUTER NEEDS A NEW SCAN"))
       haptics.play(Haptics.Kind.WARNING)
@@ -1016,8 +1066,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       remote.aimAt=privateView.optJSONArray("aimAt")?.takeIf {it.length()==2}?.let {a->doubleArrayOf(a.optDouble(0),a.optDouble(1))}?.takeIf {it.all {n->n.isFinite() && n in 0.0..1.0}}
       remote.motionEnabled=remotePreferences.motion
       remote.screen.remoteConnected=playing
-      val nickname=Plain.text(playerNameSetting(),tr("Player"),80)
-      remote.screen.player = GamepadInstruments.playerLabel(privateView) ?: if (playing) nickname+" · P"+session.displayPlayerId.removePrefix("p") else nickname
+      // The game's label for the player, or the player's name: the nickname by the name rule, the
+      // player's own name in the phone's language (PlayerLine.remote).
+      val (line,isName)=PlayerLine.remote(GamepadInstruments.playerLabel(privateView),Plain.text(playerNameSetting(),"",80),playing,session.displayPlayerId)
+      remote.screen.playerIsName = isName
+      remote.screen.player = line
     }
     remoteSensors.detector.setHand(config.hand)
     remoteSensors.detector.autoCentre=privateView.optString("kind")=="remote" && privateView.opt("autoCentre")==true
@@ -1078,16 +1131,24 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
   }
   private fun showConnectionDetails() {
-    val text=buildString {
-      append(session.currentStatus?.let { if(it.code == "J1") StatusCatalog.of("J1").shownLine else it.shownLine } ?: tr("Ready"))
-      remoteProblem?.let { append("\n").append(it.shownLine) }
-      session.notice?.takeIf {it!=session.currentStatus}?.let {append("\n").append(it.shownLine)}
-      append("\n\n").append(session.connectionDisplay)
-      // The steps and route stay in English: they are diagnostics, copied into support mail.
-      append("\n\n").append(session.journal.text().ifEmpty { tr("No connection steps yet.") })
+    // The app's words, and English as written: a computer's or game's notice, the route's values
+    // and the steps (diagnostics, copied into support mail), which keep English letter forms.
+    val parts=buildList {
+      val status=session.currentStatus?.let { if(it.code == "J1") StatusCatalog.of("J1") else it }
+      addAll(status?.shownLineParts ?: listOf(L10n.Part(tr("Ready"),true)))
+      remoteProblem?.let { add(L10n.Part("\n",true));addAll(it.shownLineParts) }
+      session.notice?.takeIf {it!=session.currentStatus}?.let { add(L10n.Part("\n",true));addAll(it.shownLineParts) }
+      add(L10n.Part("\n\n",true));addAll(session.connectionDisplayParts)
+      add(L10n.Part("\n\n",true))
+      val steps=session.journal.text()
+      // The steps are English, with a computer's name in them by the name rule.
+      if(steps.isEmpty())add(L10n.Part(tr("No connection steps yet."),true))
+      else addAll(L10n.englishWithNames(steps,session.computers.all().map {it.name}+listOfNotNull(session.targetName)))
     }
+    val text=parts.joinToString("") {it.text}
     controllerPanel?.close()
     val panel=ControllerPanel(this,tr("Connection details"),text)
+    panel.lcd.show(parts)
     if(currentMode==ControllerMode.REMOTE)panel.lcd.style=remoteGlass
     // The address in sight from connection trouble: a plain email, or the report with details.
     panel.note(tr("Contact"),tr("Email {0}.",ProblemReport.EMAIL))
@@ -1131,7 +1192,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val issue=session.currentStatus ?: remoteProblem
     val image=if(padScreen && kind!="surface" && settingsMenu==null)ProblemReporter.screenshot(surface ?: pad,lcd) else null
     controllerPanel?.close()
-    controllerPanel=ProblemReporter(this).show(ProblemReport.subject(issue?.code),ProblemReport.body(c,issue,session.journal),image)
+    controllerPanel=ProblemReporter(this).show(ProblemReport.subject(issue?.code),ProblemReport.parts(c,issue,session.journal),image)
   }
   /** The address printed under the menu console's screen: a plain email to it, or the Contact
    *  page with the address and Copy email when no mail app takes it. */
@@ -1166,6 +1227,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val line = versionLine()
     val id = if (Analytics.install.isEmpty()) "" else "\n\nID " + Analytics.install
     val panel = ControllerPanel(this, tr("Version"), line + "\n\n" + ProblemReport.EMAIL + id)
+    // The version, address and ID are English as written.
+    panel.lcd.show(listOf(L10n.Part(line + "\n\n" + ProblemReport.EMAIL + id, false)))
     panel.actions(
       ControllerPanel.Action(tr("Copy")) {
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Controller+ version", line))
@@ -1235,7 +1298,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // connected to, then scan. Before a game the rows the home's old list had follow (Kaan,
     // 18 Dec 2026: the menu was hard to find a way through).
     if (practice != null) top.add(LCDMenu.Row(tr("End practice"), key = "End practice", help = tr("Stop the practice game and go back."), tone = LCDMenu.Tone.DANGER) { closeSettings(); stopPractice() })
-    if (kind != "entry" || playing) top.add(LCDMenu.Row(tr("Disconnect from {0}", connectedName(tr("Game"))), key = "Disconnect", help = tr("Leave this game or computer and go back to pairing."), tone = LCDMenu.Tone.DANGER, adjustable = false) { closeSettings(); leave() })
+    // The computer's or game's name by the name rule; without one, the app's "Game".
+    val leaving = connectedName("")
+    if (kind != "entry" || playing) top.add(LCDMenu.Row(tr("Disconnect from {0}", leaving.ifEmpty { tr("Game") }), key = "Disconnect", help = tr("Leave this game or computer and go back to pairing."), tone = LCDMenu.Tone.DANGER, adjustable = false) { closeSettings(); leave() }
+      .apply { titleParts = L10n.formatParts("Disconnect from {0}", arrayOf(if (leaving.isEmpty()) tr("Game") else L10n.Name(leaving)), valuesOwn = true) })
     // A host offering its settings panel asks here, never on its own screen: only the player's Allow grants it.
     if (session.settingsOffered) top.add(LCDMenu.Row(tr("Settings"), key = SettingsConsent.MENU_KEY, help = SettingsConsent.question(session.gameOrigin, connectedName(tr("Game"))),
       adjustable = false) { askSettingsConsent() })
@@ -1383,7 +1449,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       ControllerMode.GAMEPAD -> rows.add(choice("steering", "Tilt steering", "Tilt the phone to move the left stick.",
         onOffOptions, { boolValue(tilt) }) { if ((it == "on") != tilt) toggleTilt() })
     }
-    rows.add(LCDMenu.Row(tr("Name"), key = "Name", help = tr("Shown to the game and the other players."), value = { playerNameSetting() }, adjustable = false) { askName() })
+    rows.add(LCDMenu.Row(tr("Name"), key = "Name", help = tr("Shown to the game and the other players."), value = { playerNameSetting() }, adjustable = false) { askName() }
+      .apply { valueIsPlayerName = true })
     if (resources.configuration.smallestScreenWidthDp >= 600 && mode!=ControllerMode.REMOTE) rows.add(LCDMenu.Row(tr("Orientation"), key = "Orientation", help = tr("Always landscape, or follow how you hold the device."), value = { if (prefs.getBoolean("orientation.device", false)) tr("Device") else tr("Landscape") }) {
       prefs.edit().putBoolean("orientation.device", !prefs.getBoolean("orientation.device", false)).apply()
       applyOrientation()
@@ -1394,6 +1461,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           session.showStatus(StatusCatalog.of("D6"))
         } else {
           session.event("desktop-mode", JSONObject().put("enabled", true))
+          pad.hintFromGame = false
           pad.hint = tr("Approve on your computer")
           lcd.say(tr("Approve this phone on your computer"), 4.0)
         }
@@ -1614,7 +1682,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun namePrompt(firstJoin: Boolean, play: (() -> Unit)? = null) {
     controllerPanel?.close()
     val saved=prefs.getString("name",null)?.takeIf {it.isNotBlank()}
-    val panel=ControllerPanel(this,if(firstJoin)tr("Your player name") else tr("Name"),if(firstJoin||saved==null)sharing.nickname() else saved,editable=true)
+    val shownName=if(firstJoin||saved==null)sharing.nickname() else saved
+    val panel=ControllerPanel(this,if(firstJoin)tr("Your player name") else tr("Name"),shownName,editable=true)
+    // The player's own name in the phone's language, as what they type; a nickname stays English
+    // (Silver Tiger never reads SİLVER TİGER): L10n.playerPart.
+    panel.lcd.show(listOf(L10n.playerPart(shownName)))
     val editor=panel.lcd.words as EditText
     editor.apply {
       setSingleLine(true)
@@ -1632,11 +1704,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       when {
         Sharing.isNickname(name) || sharing.allowed -> commit(name)
         sharing.age==Sharing.Age.UNKNOWN -> {panel.close();askAge({commit(name)},{commit(sharing.nickname())})}
-        else -> {editor.setText(sharing.nickname());editor.setSelection(editor.length());panel.note(tr("Nickname"),tr("Other players see a nickname. An adult can allow typed names in Settings, Sharing."))}
+        else -> {panel.lcd.show(listOf(L10n.playerPart(sharing.nickname())));editor.setSelection(editor.length());panel.note(tr("Nickname"),tr("Other players see a nickname. An adult can allow typed names in Settings, Sharing."))}
       }
     }
-    panel.actions(*listOfNotNull(ControllerPanel.Action(if(firstJoin)tr("Play") else tr("Save"),ControllerPanel.Action.GO){save(panel.lcd.text)},
-      ControllerPanel.Action(tr("Another")){editor.setText(Sharing.nickname());editor.setSelection(0,editor.length())},
+    panel.actions(*listOfNotNull(ControllerPanel.Action(if(firstJoin)tr("PLAY") else tr("Save"),ControllerPanel.Action.GO){save(panel.lcd.text)},
+      ControllerPanel.Action(tr("Another")){panel.lcd.show(listOf(L10n.playerPart(Sharing.nickname())));editor.setSelection(0,editor.length())},
       ControllerPanel.Action(tr("Privacy")){openPrivacy()},
       if(firstJoin)null else ControllerPanel.Action(tr("Cancel")){panel.close()}).toTypedArray())
     panel.edit()
@@ -1890,10 +1962,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // Until a computer is saved, the scanner says where to get the desktop app.
     val desktop: (() -> Unit)? = if (session.computers.all().isEmpty()) ({ DesktopLink.open(this, "scanner") }) else null
     val share: (() -> Unit)? = desktop?.let { { DesktopLink.share(this, "scanner") } }
-    QRScanner(this,{ session.showStatus(StatusCatalog.of(it)) },{ reportProblem() },desktop,share,{ joinByCode(it) }) {
+    scanner = QRScanner(this,{ session.showStatus(StatusCatalog.of(it)) },{ reportProblem() },desktop,share,{ joinByCode(it) }) {
       Analytics.track("qr_scan");join(it,"qr")
-    }.show()
+    }.apply { show() }
   }
+
+  /** The app's own scanner and ENTER CODE while open, so a link from the camera can close them. */
+  private var scanner: QRScanner? = null
+  private var codePanel: JoinCodePanel? = null
 
   /** The pairing menu's Enter code (the scanner opens its own ENTER CODE, over the camera). */
   /** BACK goes one step back: to the menu's Enter code row when the panel was opened from there. */
@@ -1901,7 +1977,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (bluetoothMode) leaveBluetooth()
     session.neutral()
     pad.reset()
-    JoinCodePanel(this, onBack = { if (backToMenu && kind == "entry" && !isFinishing) returnToLookRow("Enter code") }) { joinByCode(it) }.show()
+    codePanel = JoinCodePanel(this, onBack = { if (backToMenu && kind == "entry" && !isFinishing) returnToLookRow("Enter code") }) { joinByCode(it) }.apply { show() }
   }
 
   /**
@@ -1962,8 +2038,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         // A real game takes over from practice.
         stopPractice(toHome = false)
         session.submitEntitlement(purchases.proof)
-        pad.player = session.displayPlayerId.ifEmpty { null }?.let(::playerName) ?: tr("PLAYER")
-        if (bay.active && root.welcomeText.isBlank()) bay.connected(pad.player)
+        showPlayer(null) { session.displayPlayerId.ifEmpty { null }?.let(::playerName) ?: tr("PLAYER") }
+        if (bay.active && root.welcomeText.isBlank()) bay.connected(pad.player, pad.playerIsName)
         reportControlMode()
       }
       "feedback" -> feedbackPlayer.play(f)
@@ -2031,7 +2107,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     if(label==announcedMode)return
     announcedMode=label
-    if(gameSurface!=null)gameSurface?.say(label,2.6)else lcd.say(label,2.6)
+    // A game's own name for its mode or screen keeps English capitals; the app's words take its language's.
+    val fromGame=when {
+      id=="desktop/trackpad" || id=="desktop/keyboard" || id.startsWith("deck/") -> false
+      kind in listOf("gamepad","remote") -> v.optString("modeName").isNotBlank()
+      else -> v.optString("title").isNotBlank() || id.substringBefore('/').isNotBlank()
+    }
+    if(gameSurface!=null)gameSurface?.say(label,2.6,fromGame)else lcd.say(label,2.6,fromGame)
   }
 
   private fun render(v: JSONObject) {
@@ -2124,7 +2206,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.instruments = GamepadInstruments.from(v)
     val next = v.optString("kind", "waiting")
     if (next == "gamepad" || next == "remote") {
-      pad.player = GamepadInstruments.playerLabel(v) ?: if (session.displayPlayerId.isEmpty()) "CLASSIC" else playerName(session.displayPlayerId)
+      showPlayer(GamepadInstruments.playerLabel(v)) { if (session.displayPlayerId.isEmpty()) "CLASSIC" else playerName(session.displayPlayerId) }
       val modes = v.optJSONArray("modes")
       val ids = if (modes == null) emptyList() else (0 until modes.length()).mapNotNull { modes.opt(it) as? String }
       // Another game that names no modes: the earlier game's choice of controller is over.
@@ -2143,7 +2225,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       // (or the gamepad is new), so local messages on the LCD are not overwritten.
       // The game's own hint as it sent it; READY is the app's word for none.
       val hint = if (!v.has("hint")) tr("READY") else v.optString("hint")
-      if (newPad || hint != lastViewHint) { pad.hint = hint; lastViewHint = hint }
+      if (newPad || hint != lastViewHint) { pad.hintFromGame = v.has("hint"); pad.hint = hint; lastViewHint = hint }
       return
     }
     val stable = JSONObject(v.toString()).apply { remove("ink"); remove("feedback") }.toString()
@@ -2153,8 +2235,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (next == "waiting") {
       window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
       pad.attract = true
-      showController(PairingBay.Mode.Waiting(if (!v.has("title")) tr("Your game") else v.optString("title")))
-      v.optString("text").takeIf { it.isNotEmpty() }?.let { bay.say(it, 4.0) }
+      showController(PairingBay.Mode.Waiting(if (!v.has("title")) tr("Your game") else v.optString("title"), isName = v.has("title")))
+      // The game's own words: English capitals.
+      v.optString("text").takeIf { it.isNotEmpty() }?.let { bay.say(it, 4.0, fromGame = true) }
       return
     }
     pad.attract = false
@@ -2173,7 +2256,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       refreshStatus()
       return
     }
-    showController(PairingBay.Mode.Waiting(if (!v.has("title")) tr("Your game") else v.optString("title")))
+    showController(PairingBay.Mode.Waiting(if (!v.has("title")) tr("Your game") else v.optString("title"), isName = v.has("title")))
     session.showStatus(StatusCatalog.of("V3"))
   }
 
@@ -2567,7 +2650,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     Analytics.track("update_prompt", mapOf("minimum" to (minimum ?: "unknown")))
     // The link is never taken from the server (a hostile one could send anything): Update always
     // opens Controller+'s own update page. The game's name is shown as plain, short text.
-    val panel=ControllerPanel(this,"V1 · "+tr("Update Controller+"),UpdatePrompt.message(f.opt("game") as? String, minimum, AppVersion.name))
+    val prompt=UpdatePrompt.parts(f.opt("game") as? String, minimum, AppVersion.name)
+    val panel=ControllerPanel(this,"V1 · "+tr("Update Controller+"),prompt.joinToString("") {it.text})
+    panel.lcd.show(prompt)
     panel.actions(ControllerPanel.Action(tr("Update"),ControllerPanel.Action.GO) {
         try {
           startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdatePrompt.URL)))
@@ -2827,18 +2912,24 @@ class Stage(context: Context) : FrameLayout(context) {
   var onContentDrawn: () -> Unit = {}
   internal var welcomeText = ""; private set
   private var welcomeUntil = 0L
-  private val clearWelcome = Runnable { welcomeText="";contentDescription=null;invalidate() }
+  /** [welcomeText] by parts: the app's words, a player's name in them by the name rule. */
+  private var welcomeParts = listOf<L10n.Part>()
+  private val clearWelcome = Runnable { welcomeText="";welcomeParts=emptyList();contentDescription=null;invalidate() }
   private fun controllerLCD():LCDScreen? = if(childCount!=1)null else when(val child=getChildAt(0)) {
     is ControllerPad->child.screen
     is DrawnSurface->child.screen
     is ControllerLegacyPage->child.screen
     else->null
   }
-  fun welcome(text: String) {
-    welcomeText=text;contentDescription=text
+  fun welcome(text: String) = welcome(listOf(L10n.Part(text,true)))
+  /** The app's words over the controller for a while, with a player's name in them ("Welcome
+   *  back, {0}") by the name rule. TalkBack reads the text as written. */
+  fun welcome(parts: List<L10n.Part>) {
+    val text=parts.joinToString("") {it.text}
+    welcomeText=text;welcomeParts=parts;contentDescription=text
     welcomeUntil=SystemClock.uptimeMillis()+3500
-    controllerLCD()?.say(text,3.5)
-    (getChildAt(0) as? GameSurfaceView)?.say(text,3.5)
+    controllerLCD()?.say(parts,3.5)
+    (getChildAt(0) as? GameSurfaceView)?.say(parts,3.5)
     announceForAccessibility(text)
     removeCallbacks(clearWelcome);postDelayed(clearWelcome,3500)
     invalidate()
@@ -2853,10 +2944,10 @@ class Stage(context: Context) : FrameLayout(context) {
     val remaining=(welcomeUntil-SystemClock.uptimeMillis())/1000.0
     if(remaining<=0 || welcomeText.isEmpty())return
     when(child) {
-      is ControllerPad -> child.screen.say(welcomeText,remaining)
-      is DrawnSurface -> child.screen.say(welcomeText,remaining)
-      is ControllerLegacyPage -> child.screen.say(welcomeText,remaining)
-      is GameSurfaceView -> child.say(welcomeText,remaining)
+      is ControllerPad -> child.screen.say(welcomeParts,remaining)
+      is DrawnSurface -> child.screen.say(welcomeParts,remaining)
+      is ControllerLegacyPage -> child.screen.say(welcomeParts,remaining)
+      is GameSurfaceView -> child.say(welcomeParts,remaining)
     }
   }
   private fun controller(v: View) = v is ControllerPad || v is DrawnSurface || v is GameSurfaceView

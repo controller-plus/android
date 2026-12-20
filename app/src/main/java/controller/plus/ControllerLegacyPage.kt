@@ -87,6 +87,8 @@ class ControllerLegacyPage(context: Context) : LinearLayout(context) {
   }
   fun showDesktop(view:JSONObject,event:(String,JSONObject)->Unit) {
     desktop=true;textInput=view.optBoolean("textInput",true);desktopEnded=view.optString("phase")=="end";sendEvent=event
+    // The computer's own title is a name: capitals by the name rule.
+    screen.playerIsName=view.has("title")
     screen.player=if(view.has("title"))view.optString("title") else tr("Computer")
     screen.hint=if(desktopEnded)tr("Round finished. See the result on your computer.") else tr("Drag to move · tap to click")
     screen.onStatusTap={onMenu()}

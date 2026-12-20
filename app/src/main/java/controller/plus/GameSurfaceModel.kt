@@ -53,7 +53,7 @@ object GameSurfaceModel {
             if(q.opt("id") is String && q.opt("label") is String && q.opt("event") is String && q.optString("icon") in icons) out.put("quick",JSONObject().put("id",str(q.opt("id"),40)).put("label",str(q.opt("label"),80)).put("event",str(q.opt("event"),48)).put("icon",q.getString("icon")).put("payload",q.optJSONObject("payload")?:JSONObject()))
           }
           if (truth(n.opt("entry"))) out.put("entry", true)
-          if (truth(n.opt("secret"))) out.put("secret", true).put("cover", str(n.opt("cover").takeIf { truth(it) } ?: tr("Hold to see"), 80))
+          if (truth(n.opt("secret"))) out.put("secret", true).put("cover", str(n.opt("cover").takeIf { truth(it) } ?: L10n.upper(tr("Hold to see")), 80))
           n.optJSONObject("pages")?.let { out.put("pages", JSONObject().put("index", floor(num(it.opt("index"), 0.0, 63.0, 0.0) + .5).toInt()).put("count", floor(num(it.opt("count"), 1.0, 64.0, 1.0) + .5).toInt())) }
           if (n.optString("tone") in tones) out.put("tone", n.optString("tone"))
         }

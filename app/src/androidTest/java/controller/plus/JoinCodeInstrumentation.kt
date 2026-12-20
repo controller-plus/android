@@ -137,7 +137,7 @@ class JoinCodeInstrumentation : Instrumentation() {
 
   private val analytics = Analytics::class.java
   private fun queue() = analytics.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue
-  private fun events(): List<JSONObject> = main { queue().next().events.map { JSONObject(it) } }
+  private fun events(): List<JSONObject> = main { queue().next().events.map(::JSONObject) }
   /** Usage data on, sending to nowhere on this phone (nothing listens on 49578), so the queue keeps every event to read. */
   private fun recordEvents() = main {
     analytics.getDeclaredField("endpoint").apply { isAccessible = true }.set(Analytics, "http://127.0.0.1:49578/events")

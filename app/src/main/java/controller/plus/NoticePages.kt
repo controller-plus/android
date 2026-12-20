@@ -27,8 +27,56 @@ internal object NoticePages {
     }
     return lines.ifEmpty { listOf("") }
   }
-  fun paginate(value: String, width: Float, rows: Int, measure: (String) -> Float) =
-    wrap(value, max(1f, width), measure).chunked(max(1, rows))
+  /**
+   * Pages of at most [rows] wrapped lines. A page that has more after it ends with a line or a
+   * sentence of the text when one ends in its second half, so the next page starts a sentence;
+   * and it never leaves the last word alone on a page of its own (a longer translation's "BAS."
+   * for a whole page turn): that word takes the one before it along. As on iPhone.
+   */
+  fun paginate(value: String, width: Float, rows: Int, measure: (String) -> Float): List<List<String>> {
+    val w = max(1f, width); val r = max(1, rows)
+    val pages = mutableListOf<List<String>>()
+    var rest = value.trim()
+    while (true) {
+      val lines = wrap(rest, w, measure)
+      if (lines.size <= r) { pages.add(lines); return pages }
+      val shown = lines.take(r)
+      val fits = pageEnd(rest, shown)
+      val count = turn(rest, fits)
+      val page = if (count == fits) shown else wrap(rest.substring(0, count), w, measure).takeIf { it.size <= r } ?: shown
+      pages.add(page)
+      rest = rest.substring(if (page === shown) fits else count).trim()
+    }
+  }
+
+  /** Where the wrapped [lines] end in [text], with the spaces after them: wrapping drops only
+   *  spaces, so every other character of a line is the text's next one. */
+  private fun pageEnd(text: String, lines: List<String>): Int {
+    var at = 0
+    for (line in lines) for (ch in line) {
+      if (ch == ' ') continue
+      while (at < text.length && text[at] != ch) at++
+      at++
+    }
+    at = at.coerceAtMost(text.length)
+    while (at < text.length && text[at].isWhitespace()) at++
+    return at
+  }
+
+  /** The iPhone's page turn for a page of [text] that holds its first [count] characters. */
+  private fun turn(text: String, count: Int): Int {
+    if (count >= text.length) return count
+    val half = count / 2
+    val end = (half until count).lastOrNull { i -> text[i] == '\n' || text[i].isWhitespace() && i > 0 && text[i - 1] in ".!?…" }
+    if (end != null) return end + 1
+    // Only one word left after this page: take the page's last word along with it.
+    if (text.substring(count).trim().none { it.isWhitespace() }) {
+      val last = (0 until count).lastOrNull { !text[it].isWhitespace() } ?: return count
+      val from = max(1, half)
+      if (last > from) (from until last).lastOrNull { text[it].isWhitespace() }?.let { return it + 1 }
+    }
+    return count
+  }
 }
 
 internal class NoticeReader {

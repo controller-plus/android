@@ -23,10 +23,14 @@ object SupportEmail {
 
 /** Reviewable draft, with app-only screenshot opt-in. Nothing is sent by Controller+. */
 class ProblemReporter(private val activity: Activity) {
-  fun show(subject:String,body:String,screenshot:Bitmap?):ControllerPanel {
+  /** [parts] is the report ([ProblemReport.parts]). */
+  fun show(subject:String,parts:List<L10n.Part>,screenshot:Bitmap?):ControllerPanel {
     val mailQuery=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:${ProblemReport.EMAIL}"))
     val mailApps=activity.packageManager.queryIntentActivities(mailQuery,0).distinctBy { it.activityInfo.packageName }
-    val panel=ControllerPanel(activity,tr("Report a problem"),body,editable=true)
+    val panel=ControllerPanel(activity,tr("Report a problem"),parts.joinToString("") {it.text},editable=true)
+    // The questions in the app's language, the details English for support (English letter forms,
+    // a computer's name in them by the name rule). What the player types takes the app's language.
+    panel.lcd.show(parts)
     var attach=false
     var editing=false
     fun note(title:String=tr("Review your report")) {

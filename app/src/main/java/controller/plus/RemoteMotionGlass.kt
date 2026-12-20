@@ -108,6 +108,8 @@ internal class RemoteMotionGlass(context:Context,private val telemetry:RemoteTel
   }
   private fun text(c:Canvas,value:String,x:Float,y:Float,size:Float,color:Int,align:Paint.Align=Paint.Align.LEFT,numeric:Boolean=false,bold:Boolean=false) {
     paint.style=Paint.Style.FILL;paint.color=color;paint.typeface=Fonts.pixel(bold);paint.textSize=size;paint.textAlign=align
+    // The glass shows only the app's words: its language's letter forms (Turkish dots the small i).
+    L10n.letterForms(paint,false)
     // Outside English a longer line shrinks to stay on the glass; English keeps its sizes.
     if(L10n.tag!="en"&&glassWidth>0f) {
       val room=when(align){Paint.Align.RIGHT->x-4;Paint.Align.CENTER->2*min(x,glassWidth-x)-8;else->glassWidth-x-4}

@@ -123,12 +123,44 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
     showSoftInputOnFocus=false;setSelectAllOnFocus(false)
     background=null;setHorizontallyScrolling(false)
   } else TextView(context)
+  /** [show] is writing the page: what changes then is not typed. */
+  private var showing=false
+  init {
+    // The app's own words in its language's letter forms whatever the phone's first language is
+    // (Turkish dots its small i); English runs are marked by the page ([show]).
+    if(L10n.marksLetterForms){heading.textLocale=L10n.locale;words.textLocale=L10n.locale}
+    // What the person types follows the app's language, even typed inside an English run (a name,
+    // the report's details): they type in their own.
+    if(editable)words.addTextChangedListener(object:android.text.TextWatcher {
+      private var typed:IntRange?=null
+      override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+      override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){typed=if(showing||count<=0)null else start until start+count}
+      override fun afterTextChanged(s:android.text.Editable){typed?.let{L10n.typedInTheLanguage(s,it)};typed=null}
+    })
+  }
   val scroll=ScrollView(context).apply {isFillViewport=true;isVerticalScrollBarEnabled=false;overScrollMode=OVER_SCROLL_NEVER;clipToPadding=true}
   var title=""
     set(value){field=value;heading.text=value;heading.contentDescription=value}
+  /** The app's own words (English names and addresses in them aside: see [show]). */
   var text:String
     get()=words.text.toString()
-    set(value){if(text!=value){words.text=value;if(!keepReadingPosition)scroll.scrollTo(0,0)}}
+    set(value){show(listOf(L10n.Part(value,true)))}
+  private var shownParts=listOf<L10n.Part>()
+  /**
+   * The app's own words and English as written (a support log, a name, a game's or computer's
+   * words), in order: in Turkish the pixel face dots the small i of the app's words only. Copied
+   * or mailed text is the text as written.
+   */
+  fun show(parts:List<L10n.Part>) {
+    val whole=parts.joinToString("") {it.text}
+    if(text==whole&&parts==shownParts)return
+    shownParts=parts
+    showing=true;try{words.text=L10n.pixelPage(parts)}finally{showing=false}
+    if(!keepReadingPosition)scroll.scrollTo(0,0)
+  }
+  /** The words in capitals as the paged glass shows them: the app's in its language's capitals, a
+   *  computer's or game's in English ones. */
+  private val shownCapitals get()=if(shownParts.joinToString("") {it.text}!=text)L10n.upper(text) else L10n.upper(shownParts)
   var keepReadingPosition=false
   internal val noticeReader=NoticeReader()
   private val pageNotice=Runnable {invalidate()}
@@ -193,7 +225,7 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
     val r=RectF(paddingLeft.toFloat(),paddingTop.toFloat(),(width-paddingRight).toFloat(),(height-paddingBottom).toFloat())
     if(paged) {
       val badge=title.substringBefore(" · ").takeIf {it.matches(Regex("[A-Z][0-9]{1,3}"))}
-      noticeReader.show(L10n.upper(text),badge)
+      noticeReader.show(shownCapitals,badge)
       paint.color=style.back;c.drawRoundRect(r,6*d,6*d,paint)
       NoticeGlass.draw(c,r,noticeReader,style,d)
       contentDescription="$title. $text. ${noticeReader.actionLabel}"

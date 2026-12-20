@@ -17,6 +17,16 @@ data class AppStatus(val code: String, val text: String, val level: String = "wa
   val line get() = "$code · $text"
   val shown: String get() = if (template == null) text else tr(template, *args.toTypedArray())
   val shownLine get() = "$code · $shown"
+  /** [shown] is a computer's or game's own words ([template] null): drawn as sent, in English
+   *  capitals and letter forms (no Turkish İ in them). */
+  val fromGame get() = template == null
+  /** [shown] in parts, for a place that draws it in capitals or marks its letter forms: the app's
+   *  words with their values, except a computer's name, which goes in as an [L10n.Name] and
+   *  follows the name rule; or a computer's or game's own words as sent. */
+  val shownParts: List<L10n.Part> get() =
+    if (template == null) listOf(L10n.Part(text, false)) else L10n.formatParts(template, args.toTypedArray(), valuesOwn = true)
+  /** [shownLine] in parts, as [shownParts]. */
+  val shownLineParts: List<L10n.Part> get() = listOf(L10n.Part("$code · ", true)) + shownParts
   /** The same notice with its English template changed (and values added): text and translation
    *  change together. Words a computer sent are edited as they are. */
   fun rewritten(edit: (String) -> String, extra: List<Any> = emptyList()): AppStatus =
@@ -31,7 +41,7 @@ data class AppStatus(val code: String, val text: String, val level: String = "wa
     private val slot = Regex("\\{(\\d+)\\}")
     /** The template filled in English, whatever language the app shows. */
     fun english(template: String, args: List<Any>) = slot.replace(template) { m ->
-      args.getOrNull(m.groupValues[1].toInt())?.let { (it as? Phrase)?.english ?: it.toString() } ?: m.value
+      args.getOrNull(m.groupValues[1].toInt())?.let { (it as? Phrase)?.english ?: (it as? L10n.Part)?.text ?: it.toString() } ?: m.value
     }
   }
 }
@@ -162,14 +172,32 @@ object StatusCatalog {
   /** Short, complete readouts for the controller's small glass. Details keep the full advice.
    *  The Remote keeps CENTER; its VIEW key is DISCONNECT while the game is gone, where the other
    *  controllers use SELECT, so its glass ([remote]) names DISCONNECT as theirs do. */
-  fun lcd(status: AppStatus, remote: Boolean = false): String = status.code + " · " + if(status.fromHost || status.text.contains("computer's controller") || status.text.startsWith("The computer is not responding") || status.text.startsWith("All controller slots")) status.shown else when (status.code) {
-    "G2" -> if (remote) tr("Game not responding.\nWaiting for the game.\nDISCONNECT leaves the room.") else tr("Game not responding.\nWaiting for the game.")
+  fun lcd(status: AppStatus, remote: Boolean = false): String = status.code + " · " + if(keepsItsWords(status)) status.shown else when (status.code) {
+    // The iPhone app's words: the phone waits for the game to come back ("Waiting for the game"
+    // said less, and both apps now say the same).
+    "G2" -> tr("Game not responding.") + "\n" + tr("Waiting for it to return.") + (if (remote) "\n" + tr("DISCONNECT leaves the room.") else "")
     "G1" -> tr("Waiting for the game's controller.\nKeep the game open.")
     "J1" -> status.shown
     "J5" -> tr("This game is full.\nAsk the person running the game to remove a phone, or try again later.")
     "N1" -> tr("Phone offline.\nCheck Wi-Fi or mobile data.")
     "N3", "N6" -> status.shown
     else -> status.shown
+  }
+  private fun keepsItsWords(status: AppStatus) = status.fromHost || status.text.contains("computer's controller") ||
+    status.text.startsWith("The computer is not responding") || status.text.startsWith("All controller slots")
+  /** Whether [lcd] shows a computer's or game's own words (English capitals) rather than the app's
+   *  short readout for its code. */
+  fun lcdFromGame(status: AppStatus): Boolean = status.fromGame && (keepsItsWords(status) || status.code !in setOf("G1", "G2", "J5", "N1"))
+  /** [lcd]'s words after the code, in parts for drawing in capitals ([L10n.upper]): a computer's or
+   *  game's own words as sent ([lcdFromGame]), or the app's, with a computer's name in them by the
+   *  name rule ([AppStatus.shownParts]). */
+  fun lcdParts(status: AppStatus, remote: Boolean = false): List<L10n.Part> {
+    val words = lcd(status, remote).substringAfter(" · ")
+    return when {
+      lcdFromGame(status) -> listOf(L10n.Part(words, false))
+      words == status.shown -> status.shownParts
+      else -> listOf(L10n.Part(words, true))
+    }
   }
 
   fun approval(code: String?): AppStatus = code?.takeIf { it.matches(Regex("[A-Za-z0-9 -]{1,16}")) }
@@ -233,17 +261,23 @@ data class ProblemContext(val app: String, val os: String, val device: String, v
 object ProblemReport {
   const val EMAIL = "hello@controller.plus"
   fun subject(code: String?) = "Controller+ Android problem${code?.takeIf { it.matches(Regex("[A-Z][0-9]{1,2}")) }?.let { " · $it" } ?: ""}"
-  fun body(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): String = """
-What happened?
-
-What did you expect?
-
-Steps to reproduce:
-1.
-
-Please attach screenshots or a screen recording.
-
---- Details below can be edited or deleted ---
+  /** Where the person's answers end and the details for support begin. */
+  const val DETAILS = "--- Details below can be edited or deleted ---"
+  /** The report as the mail carries it: [parts], joined. */
+  fun body(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): String = parts(c, status, journal).joinToString("") { it.text }
+  /**
+   * The report by parts, for the page that shows it. The questions are for the person writing, in
+   * the app's language, with the same words as on iPhone; the details below [DETAILS] are
+   * diagnostics for support and stay English, without player names, and with the computer's name
+   * in them by the name rule ([L10n.englishWithNames]).
+   */
+  fun parts(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): List<L10n.Part> {
+    val questions = tr("What happened?") + "\n\n" + tr("What did you expect?") + "\n\n" + tr("Steps to reproduce:") + "\n1.\n\n" +
+      tr("Please attach screenshots or a screen recording if you can.") + "\n\n"
+    return listOf(L10n.Part(questions, true)) + L10n.englishWithNames(details(c, status, journal), listOf(journal.hideNamesIn(ReportPrivacy.clean(c.target))))
+  }
+  private fun details(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): String = """
+$DETAILS
 App: ${ReportPrivacy.clean(c.app)}
 Platform: Android ${ReportPrivacy.clean(c.os)}
 Device: ${ReportPrivacy.clean(c.device)}

@@ -17,6 +17,9 @@ internal object LegacySurface {
   private fun keys(values: List<JSONObject>, columns: Int = 0, shape: String = "tile") = node("keys").put("keys",JSONArray(values)).put("shape",shape)
     .apply { if(columns>0)put("columns",columns) }
 
+  /** The sketch game's prompt for the artist: English exactly as before ("Draw: kite"). */
+  internal fun drawPrompt(prompt: String) = L10n.surfaceCapitals(tr("Draw: {0}", if (L10n.tag == "en") prompt else L10n.englishCapitals(prompt)))
+
   fun adapt(v: JSONObject, shared: JSONObject = JSONObject(), selectedDial: Int = 0, choicePage: Int = 0): JSONObject? {
     val kind = v.optString("kind")
     if (kind !in kinds) return null
@@ -24,7 +27,8 @@ internal object LegacySurface {
     val phase = v.optString("phase")
     val display = lcd("message", title, v.optString("text"), v.optString("feedback"))
     val root: JSONObject
-    if (phase == "end") root = lcd("end", title, tr("Round finished."), tr("See the result on your computer."))
+    // The app's own words arrive in the language's capitals: the surface paints in English ones.
+    if (phase == "end") root = lcd("end", title, L10n.surfaceCapitals(tr("Round finished.")), L10n.surfaceCapitals(tr("See the result on your computer.")))
     else when (kind) {
       "secret-role", "choices" -> {
         val choices = v.objects("choices").take(64)
@@ -42,7 +46,7 @@ internal object LegacySurface {
         }
         val readouts = if (kind == "secret-role") group("column",
           lcd("role",title,listOf(v.optString("role"),v.optString("clue")).filter { it.isNotEmpty() }.joinToString("\n"))
-            .put("secret",true).put("cover",tr("Hold to view")), display) else display
+            .put("secret",true).put("cover",L10n.upper(tr("Hold to view"))), display) else display
         val choiceKeys = keys(controls,2).put("fillWidth",true).put("weight",2)
         root = when {
           controls.isEmpty() -> readouts
@@ -53,7 +57,8 @@ internal object LegacySurface {
       "drawing" -> {
         val artist = v.optBoolean("artist")
         val active = phase == "play"
-        display.put("text",if(artist)"Draw: ${v.optString("prompt")}" else v.optString("text"))
+        // The app's "Draw:" in the language's capitals, the game's word in English ones (ÇİZ: KITE).
+        display.put("text",if(artist)drawPrompt(v.optString("prompt")) else v.optString("text"))
         val paper = node("canvas").put("id","paper").put("event","stroke").put("clearEvent","clear").put("enabled",artist && active).put("weight",2)
         root = if (artist && active) {
           val palette = listOf("#292d37", "#e7604e", "#eebc42", "#4c9a75", "#417ac5", "#9867b5").mapIndexed { i, color ->

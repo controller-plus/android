@@ -1,157 +1,49 @@
+![Controller+ for Android with a phone controller](docs/images/cover.png)
+
 # Controller+ for Android
 
-Controller+ Universal Gamepad provides a native tactile controller, QR pairing, motion, physical-controller forwarding and private game screens. It also receives original or developer-supplied sounds and vibration patterns.
+Turn your Android phone into a controller. Steer by tilting, play with two sticks, or use the phone as a Bluetooth gamepad with a compatible computer.
 
-For technical help write to [hello@controller.plus](mailto:hello@controller.plus). The main menu shows the installed version, and Menu > Version shows the full build. Copy there copies only the installed version and build. The address printed below Menu opens a blank email, and Report a problem stays separate.
+**[Get the Android app](https://play.google.com/store/apps/details?id=controller.plus)** · [Desktop companion](https://controller.plus/downloads) · [Build your own](#build-your-own) · [Documentation](docs/README.md)
 
-To pair, open Controller+ on the computer or start a game that shows a Controller+ QR. On the phone, the controller’s screen says SCAN QR CODE and points to the green **SCAN QR** key on the controller; press it to open the camera. **ENTER CODE**, beside it, opens the keypad for the six characters under the QR. In the menu, the MENU key reads **BACK** and closes it. After joining, the game takes the full screen. A game can label each phone’s controller with `playerLabel` while connection details keep reporting the real route and ping.
+[Source-available under PolyForm Noncommercial 1.0.0](LICENSE.md). You can build and modify the app for personal, noncommercial use.
 
-The controller is drawn in code from vector paths, with no bitmap skins. Its body, D-pad, glossy face buttons, shoulders, sticks, Select, Start and MENU key share the geometry and finishes of the iOS app. Classic is free; Neon, Crystal, Afterglow and Indigo are Pro finishes with opt-in animation. An LCD built into the body runs pairing, remembered computers and every setting. Menus open on a console shape: a wide handheld with a big LCD, the D-pad, a green check key that accepts and a red back key. Use the D-pad and those two keys, or tap and drag on the screen. Every press has haptics, using rich vibration primitives where the phone supports them. **Settings → Vibration** sets Off, Light, Normal or Strong; Off also silences the game's rumble cues.
+## Ways to play
 
-On the dual-stick pad, L2 and R2 sit inside the body beside the screen by default, where they are hard to press by accident. **Settings → L2 / R2** moves them back above the bumpers (Stacked) or removes them (Off).
+| What you want to do | How it works |
+| --- | --- |
+| **A game with a Controller+ QR** | Tap **Scan QR code**. If the game shows a six-character code, **Enter code** works too. |
+| **An existing PC game** | Open the [desktop companion](https://controller.plus/downloads), scan its QR, then choose gamepad input or map the keys the game expects. |
+| **Bluetooth without a desktop app** | On supported devices running Android 9 or later, open Bluetooth mode, choose the computer and confirm the pairing. This mode needs no Wi-Fi or desktop app. The host sees a generic gamepad. Compatibility varies by device. |
 
-## Build
+![The Android racing layout with a wheel, brake and accelerator](docs/images/wheel.webp)
 
-Install JDK 17 or later and the Android SDK with Platform 36, NDK `27.1.12297006` (the `ndkVersion` in `app/build.gradle.kts`) and SDK CMake 3.22.1. The native library script also needs Bash, `cmake`, `ninja`, `python3`, `curl` and `shasum` or `sha256sum` on the `PATH`. Set `ANDROID_HOME` or `sdk.dir` in an ignored local.properties file. The script takes the newest NDK under the SDK, so if several are installed set `ANDROID_NDK_HOME` to the `27.1.12297006` folder. The first build runs `scripts/build_datachannel.sh`. It downloads pinned, checksummed releases of libdatachannel, libjuice, usrsctp, plog and Mbed TLS, and compiles them for arm64-v8a and x86_64 under `build/`. Then run:
+Choose **Wheel** to steer by tilting the phone. The brake and accelerator stay under your thumbs.
+
+## Build your own
+
+Use JDK 17 or newer, Android SDK 36, NDK `27.1.12297006`, SDK CMake 3.22.1 and Bash. [Set up the native tools](docs/build.md) first.
 
 ```sh
 ./gradlew --no-daemon --max-workers=2 assembleDebug
-./gradlew --no-daemon --max-workers=2 assembleRelease
 ```
 
-The project targets SDK36 and supports API26+. APKs appear under `app/build/outputs/apk/`. Release output is unsigned unless you sign it with your own key: set the environment variable `CONTROLLER_PLUS_UPLOAD_PROPERTIES` to a properties file outside the repository with `storeFile`, `storePassword`, `keyAlias` and `keyPassword` (`storeFile` may be relative to that file). Then `./gradlew bundleRelease` writes a signed `app/build/outputs/bundle/release/app-release.aab`. Never commit a keystore, its properties or store credentials. Debug installs as `debug.controller.plus` beside release and enables cosmetic Pro previews; release uses `controller.plus` and store entitlements.
+Find the debug APK under `app/build/outputs/apk/debug/`. It installs alongside the store app. You supply your own key for a signed release.
 
-Self-built debug and release copies record and send no usage data. Only the vendor's store release, built with `-PfirstPartyBuild=true`, reports to `https://controller.plus/api/events`, and the player can turn it off (see Usage data below). `-PanalyticsUrl=…` sends to your own endpoint, and `-PanalyticsUrl=` sends nothing in any build. The options are listed in [Usage data builds](docs/usage-data-builds.md). A computer reads or changes the phone's settings only when it is remembered or the player allows it; see [Player settings and game requests](docs/settings-consent.md).
+Personal builds start with usage reporting off. [Full build instructions](docs/build.md) · [Platform reference](docs/reference.md)
 
-## Use
+## Explore
 
-Open a computer companion or integrated game's host screen, then scan its QR. Without a working camera, press **ENTER CODE** on the scan screen (or choose **Enter code** on the pairing menu) and type the six characters shown under the computer's QR on the controller's own keyboard (digits and capitals on one board; 0, 1, I, L, O, S and Z, which codes never use, are dimmed; a hardware keyboard types too, its S as 5 and its Z as 2). JOIN looks the code up at `https://controller.plus/api/join-codes/<CODE>` (five seconds at most) and uses the join link it returns exactly as a scanned QR code: the same parsing, trust checks and pairing. Only the code is sent, and it is not saved. Read the live connection type and measured ping on the controller's LCD. **Settings → Connection details** shows the last 100 timestamped steps. Status codes explain the current step and what to do. **Report a problem** opens an editable email to hello@controller.plus, with Copy report available without a mail app. See [connection details and privacy](docs/connection-details.md).
+[Bluetooth setup](docs/reference.md#bluetooth-controller-android-9) · [Player consent](docs/settings-consent.md) · [Usage data in personal builds](docs/usage-data-builds.md) · [Connection details](docs/connection-details.md)
 
-**Settings → Mode → Remote** is a one-handed 3DoF controller with 1:1 rotation, a live 3D phone, XYZ motion graphs, pointer aim, swing/flick events, A/B and an optional stick. CENTER always resets heading; VIEW pages the motion LCD. Hand mirrors the controls. Touch aim and buttons keep working without sensors. See [Remote and its motion units](docs/remote.md). Controller+ for Mac, Windows and Linux turns the phone into a controller for any game on the computer; get it at [controller.plus/downloads](https://controller.plus/downloads).
+## Contribute
 
-Input uses wire format 1. These are a few bytes per change, identical to the SDK's `src/wire.mjs`, and are paced per route: buttons at once, analog coalesced. When the game offers one, input travels over a direct WebRTC data channel (libdatachannel through a small JNI bridge). The WebSocket relay remains the fallback. If the direct link fails, the hosted service may assign a nearby relay. libjuice relays over UDP only, so networks that block UDP stay on the WebSocket. Native companion connections verify the certificate fingerprint carried in the QR and the normal hostname.
+We welcome bug reports and ideas. Include the app version, your device and what you expected to happen. Read the [contribution rules](CONTRIBUTING.md) before working on a patch. Acceptance of outside code is on hold while the contributor terms are under review.
 
-Options separates Sound effects and Vibration. Verified custom PCM WAVs are cached; built-in effects cover missing downloads. SoundPool preloads cues. Vibration strength depends on hardware amplitude support. Data Saver suppresses custom downloads. Losing focus (the notification shade, a dialog) releases every control and pauses input but keeps the connection, so play resumes at once. Going to the background stops effects and disconnects; coming back reconnects.
+[Report a security issue privately](SECURITY.md) · [Email support](mailto:hello@controller.plus)
 
-Mouse/keyboard access requires an encrypted native route and approval on the computer. A new connection or resumed seat requires approval again. Google Play Billing queries the lifetime product `pro.controller.plus` (purchase option `lifetime`) and subscriptions `pro.controller.plus.monthly` / `pro.controller.plus.annual` (base plans `monthly` / `yearly`). Any current purchased, unsuspended plan unlocks Pro; lifetime takes precedence. The Pro page offers all three plans, starting with Monthly, using Play's formatted prices and billing periods. It includes restore, subscription management, Terms and Privacy. New purchases are acknowledged and recorded once; the server proof includes the provider, purchase token and product ID, plus Play's signed purchase (`purchaseJson`, exactly as signed, and `signature`) so a server can verify it offline. Real purchases and server verification still need Play testing; debug capture prices never enter release builds.
+## License
 
-System Back closes an open LCD menu or settings and leaves Practice or Bluetooth mode before it leaves the app (predictive back on Android 13 and later).
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)** covers this app. Keep required notices with copies you share. Commercial use and commercial distribution of the app code require separate permission. Third-party components keep their own licenses.
 
-**Practice** on the home menu runs a small game for the chosen mode on the controller's own LCD, with no computer: the gamepad calls buttons to press, the wheel keeps a marker in a wandering lane while the dash calls the pedals, and the flight stick holds its aim in a drifting ring at the throttle asked for. It is stepped and drawn every display frame. SELECT (or Back) leaves, and joining a game takes over.
-
-### Versions and networks
-
-The hello tells the game which app and version this is (`app: { platform: "android", version }`) and the phone's network (`wifi`, `cellular`, `ethernet`, `other` or `unknown`, from the default network). A server that says `status: 1` in its welcome also gets `status` frames when the network changes. A game that needs a newer Controller+ shows an update prompt that names the game and both versions; **Update** always opens `https://controller.plus/update?platform=android`, never a link a server sent, and the app stops reconnecting to that game. The LCD border shows three signal dots, lit from the bottom: three up to 40 ms, two up to 100 ms or before the first measurement, and one above that or when slow. Lit dots are green, or orange on mobile data. The status light is green when connected, amber while connecting or slow (including round trips of 250 ms or more), red when the connection needs a new pairing, and dark in home or practice mode. Bluetooth uses the same light but has no signal dots because it has no round-trip measurement. Once per launch, after joining on mobile data, a 3-second line says Wi-Fi is faster. **Settings → Version** shows the version, build and install ID.
-
-### Usage data
-
-In a build with a usage endpoint (the official store release), the app creates a random install ID (32 hexadecimal characters) and sends batched events every 30 seconds and when it goes to the background: opens, QR scans, typed join codes (found, not found or too many tries; never the code), joins, play and practice minutes, Pro screen views, purchases, update prompts and mode changes. Purchase events include product, price/currency, order ID and purchase token. Events exclude names and controller input; the service can associate an install's country with the request. These records are linked to the installation, not anonymous. The Play install referrer supplies only campaign labels (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`). Device advertising identifiers, click IDs, website visitor IDs and the full referrer are not sent. The manifest explicitly removes the advertising-ID permission so a dependency cannot restore it. The referrer library uses `com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE`; network status uses `ACCESS_NETWORK_STATE`. **Settings → Usage data** set to Off stops usage and attribution, clears queued events and cancels pending analytics requests. It cannot recall data already received, stop Pro verification or stop store renewal/refund notifications. Upgrades clean saved attribution before sending. Capture and test runs send nothing, including Firebase Test Lab and Play's pre-launch report. A join is counted once per new pairing, and play and practice minutes keep their progress across a pause or reconnect.
-
-Events are captured on the calling thread and built, saved and sent on one low-priority worker. The queue (at most 300 events, kept in the app's private files) is written at most once every two seconds while events arrive and at once when the app goes to the background. A batch holds at most 50 events and 32,768 bytes. Each event keeps the version and process it was recorded under, so events saved before an update are sent with their own version. After a failed send the next try waits 30 seconds, doubling to at most 10 minutes. Each process adds a random session to its batches, which a later run never reuses.
-
-### App health
-
-With Usage data on, the app also sends small health summaries (`perf_*` events, implemented in `Performance.kt`). They carry counts and times only, never a URL, code, name, address, controller input, exception text or stack. Each one also carries the build number, how the app was installed (`play`, `sideload`, `debug` or `emulator`), `os: android`, the major Android version, the device class (`phone`, `tablet`, `computer` for ChromeOS, `other` for TV), the interface language chosen through L10n and the screen in front. Opens carry the same fields. Each summary has a random record ID so a resent batch can be counted once.
-
-- `perf_launch`: milliseconds from the process start to the first frame of the first window, once per process. A process that started more than five seconds before the activity (started for another reason) reports no launch.
-- `perf_frames`: Android's frame metrics for the visible window, counted on a background thread. A frame is late past Android's own deadline (Android 12 and later) or one display refresh (earlier versions, from the refresh rate read when the window becomes visible). Slow is over 50 ms and frozen is 700 ms or more. Missed refreshes are estimated from the refresh interval. Lost metric reports are counted separately as `dropped`. A summary is sent after 30 seconds of visible time or when the window stops, and windows under five seconds carry into the next. The window's first frame is not counted. UI stalls are not measured.
-- `perf_visit`: visible time, reported when the app goes to the background (`background`), when it closes (`close`) and every 10 minutes (`interval`). A gap of more than three minutes between checkpoints is not counted. A language change, which recreates the screen, continues the same visit.
-- `perf_link`: round trips from the connection's existing ping probes while a game is connected, per route (`local`, `direct`, `relay`, `pro` or `game`), with the count, sum, peak, round trips of 150 ms or more, and reconnects after a working connection dropped. A summary closes when the route changes, every 10 minutes, on leaving a game and in the background. Bluetooth has no round-trip measurement and reports none.
-- `perf_exit`: on Android 11 and later, the next start reads Android's record of earlier exits (`ApplicationExitInfo`). Only crashes (`crash`), native crashes (`native`, with the signal number), ANRs (`anr`) and low-memory kills while the app was visible (`memory`) count. Force stops, swipes from recents, updates and background memory reclaim are never reported. Each process tags itself with its version and build as its process state summary, and only tagged exits are reported, under the build they happened in. No trace or description is read. An exit is reported once. Exits from before Usage data was switched on are never reported. Android 8 to 10 report no exits, because the app installs no crash handler of its own.
-
-Switching Usage data off removes the frame listener, discards anything counted and drops queued health summaries along with the other events. Nothing is collected while it is off, and capture and test runs collect nothing.
-
-## Control modes
-
-**Settings → Mode** switches between Gamepad, Wheel, Flight and Remote. The chosen mode is the controller everywhere, including the home screen: pairing and messages run on its own LCD. Settings hand over to the console shape while they are open, and a new Mode appears when the menu closes. Each mode is drawn like the pad, in every finish, and games see a standard controller:
-
-- **Wheel.** A leather flat-bottom rim with paddle shifters, metal gas and brake pedals with meters, shift lights, and A B X Y on side consoles. The dash row has MENU and SELECT on the left, START and CENTER on the right. Tilt the phone to steer. Straight ahead is level for the way the screen is turned; CENTER makes the way you hold the phone straight ahead and keeps it (pressed while level, it goes back to level). With **Steering** set to Drag, drag the rim instead; the hub straightens the wheel. Left stick X steers, RT is gas, LT is brake, LB and RB are the paddles, and Select and Start are buttons 8 and 9.
-- **Flight.** An attitude instrument, a throttle lever with an afterburner gate, LINK, AB and STALL lamps, and a guarded FIRE button with B X Y. The dash row has MENU and SELECT on the left, START and LEVEL on the right. Tilt the phone to roll, measured from the horizon, and pitch, measured from the way you held the phone at launch; LEVEL makes the current hold level. With **Flying** set to Drag, drag the instrument instead. The left stick rolls and pitches, the right stick Y and RT are throttle, A is FIRE, and Select and Start are buttons 8 and 9.
-
-The LCD shows live gauges for steering, pedals, attitude and throttle. Tilt reads the gravity sensor at up to 200 Hz on its own thread, and each display frame takes the newest reading: the wheel turns in the frame being drawn and never trails the hands. Steering only turns the wheel's (or the attitude ball's) own render node; the rest of the controller is not re-recorded, and phones with partial screen updates repaint only that region. Raw sensor readings are not sent. While steering or flying by tilt, touches on the rim, hub or instrument do nothing, so a resting thumb never holds the steering. **Smoothing** is Off by default; Light, Normal or Strong apply a one-euro filter that steadies a still hand while keeping fast turns sharp. The wheel has a small **Dead zone** around straight ahead (2% by default, rescaled so full lock is still reached). Its centre and lock clicks have hysteresis, so a steady hand does not make them chatter. Flight **Sensitivity** sets the tilt for full deflection: Low 60°, Normal 40° or High 25° of roll; pitch uses seven-eighths of that.
-
-## Reaching a computer from another network
-
-The desktop app's QR code carries its relay room (`relay=<room>~<token>`, plus `relayorigin` when the relay is not controller.plus). If the computer's local address does not answer within about 2.5 seconds, the app joins that room through the relay instead.
-
-A computer this phone paired with over the encrypted local link is remembered with its relay address. From another network, the app asks the relay for the computer by address. The computer proves it holds the pairing first; then the phone answers with its own proof. Both proofs are HMAC-SHA256 keyed by the SHA-256 of the pairing key's text. The relay only sees nonces and proofs, and the phone keeps its seat.
-
-controller.plus is the app's own relay. The app learns the others (in other regions) from `https://controller.plus/api/relays`, so a new relay needs no app update. Only that address, over HTTPS, can add a relay: never a QR code, a computer, a game or another relay. The list is saved and fetched again when it is older than its `maxAgeSeconds` (6 hours by default), and at once, at most once a minute, when a QR code, a remembered computer or a relay's `relay-moved` answer names a relay the app does not trust yet. A failed fetch keeps the saved list. The request carries no install ID or other data. A relay may answer a phone's hello with `relay-moved` and another relay's origin when the room or computer lives there; the app follows that once per connection attempt, only to a trusted relay, and remembers it for that computer. Pro purchase proofs go only to trusted relays over HTTPS.
-
-Self-builds can list more relays at build time: `-PtrustedRelayOrigins=https://relay.example` (comma-separated). `-PrelayDirectoryUrl=https://relays.example/api/relays` reads the list from another address, and `-PrelayDirectoryUrl=` turns it off.
-
-## Bluetooth controller (Android 9+)
-
-On supported phones, use Controller+ as a standard Bluetooth HID gamepad without Wi-Fi or the desktop companion. Allow Bluetooth access (Nearby devices on Android 12+) and turn on Bluetooth, then open **Bluetooth controller**. The option appears only when Android's HID Device profile is available; otherwise the app explains why it is unavailable.
-
-Open Bluetooth settings on the computer, Steam Deck or Android TV so it can be found, then tap **Choose computer**. The computer is picked in Android's own device list (the Companion Device Manager, as Google Play's Families policy requires for apps whose audience includes children), the phone pairs with it (accept the code on both screens) and connects. The app sees only the computers picked this way, listed under **Your computers** with **Connect**; it never lists the phone's other paired devices and never makes the phone discoverable, so it needs only `BLUETOOTH_CONNECT` (Nearby devices) on Android 12+, plus `BLUETOOTH` and `BLUETOOTH_ADMIN` up to Android 11. Some phones need Location turned on while Android's list searches. Keep Controller+ open while playing. Android's Back action returns to Bluetooth settings and releases held inputs; **Disconnect** ends the connection.
-
-## Children (Google Play's Families policy)
-
-The app's audience includes children. A typed name, typed words and drawings reach the game and the other players, so the phone asks a birth year once (and the month only when the year alone cannot tell), the first time someone types their own name or a game asks them to type or draw. It never asks at launch and never for the generated nickname the name box starts with. Under 13, the phone sends its nickname, typing and drawing stay off until an adult turns **Settings → Sharing** on with their own year of birth, usage data starts off, and the install referrer's campaign labels are never read; from 13, the typed name goes and the campaign labels are read once. The answer stays on the phone. **Settings → Privacy** and the name box open `https://controller.plus/privacy`. The rules live in `Sharing.kt`; `SharingTest` checks them.
-
-Compatible hosts see a generic gamepad whose HID service is named **Controller+**, with two sticks, independent analog trigger reports, an eight-way D-pad and A/B/X/Y, LB/RB, Back/Start and stick-click buttons. The existing touch pad's trigger buttons send released/fully pressed values. This is not an Xbox/XInput controller: some games may need Steam Input or manual mapping, and Chrome may expose a non-standard mapping. Rumble, motion and background play are not supported. Phone manufacturers can omit the required profile, and compatibility and mapping on Windows, macOS, SteamOS and Android TV still require real-device testing.
-
-## Languages
-
-Open **Menu** and tap the blue globe above **Website / App**. Search by the language’s own name, its English name or its code, then tap a result. The change takes effect right away. Choose **Auto** to follow the phone again. This setting stays on the phone. On the upright remote, use the globe below the screen. You can also open **Language** from the settings list.
-
-By default, the app follows Android's ordered language list and shows the first language it has, so nobody has to pick one. It ships 56 languages including English, offered as 61 choices because Chinese (Simplified, Traditional, Hong Kong), French (France, Canada), Spanish (Spain, Latin America) and Portuguese (Brazil, Portugal) come in variants. Auto also respects the system's per-app language on Android 13 and later. When no listed language is available the app uses English, and any message missing from a catalog shows in English on its own.
-
-English is the source and lives in code. Each other language is `app/src/main/assets/Localization/cp-<tag>.json`, a flat JSON object from the exact English literal to its translation. Code writes `tr("Scan QR code")` or `tr("Forgot {0}", name)`; the English string, including capitals and punctuation, is the key, so changing it means adding the new key to every catalog. Values go into numbered placeholders `{0}`, `{1}` that a translation may reorder but must keep, each the same number of times. When sending new keys for translation, say where each one appears and how much room it has (a button face, an LCD row, a title).
-
-Game text, player names, finish and game names, codes, key letters and diagnostics sent to support stay exactly as supplied. Supported languages are listed in `app/src/main/res/xml/locales_config.xml` and `LocaleMatch.TAGS`, which must match.
-
-To test, run `python3 scripts/check_catalogs.py` (standard library only). It checks that every listed language other than English has a catalog, that catalogs share the same keys, and that values are nonempty strings with matching placeholders and no duplicate keys. Then run `./gradlew --no-daemon :app:testDebugUnitTest --tests controller.plus.L10nTest --tests controller.plus.L10nTextTest` and switch the app's language in Android settings to look at long and right-to-left text.
-
-## Validation
-
-The debug app and unsigned release APK compile. Unit tests check the wire encoder byte-for-byte against SDK vectors, route classification and TURN URL flattening. They also check the input pacer against a fake clock (a real move never waits behind a pending jitter hold-back), the tilt filter, the dead zone and the wheel's click hysteresis. Motion tests check where level is in every screen rotation (from Android's gravity convention), that turning the phone clockwise steers right, that CENTER saves an offset and clears within 4° of level, and that smoothing defaults to Off under its new setting key. Analytics tests check version strings, the update prompt's text, network kinds, the event queue (cap, batches, which answers complete a batch, persistence) and install-referrer parsing. The instrumentation fixture exercises native TLS pairing, an actual touch on the drawn A button and its release. It also exercises a feedback response, unless the fixture skips it. It expects a local development fixture on the emulator host; it is not a standalone production endpoint. On the emulator, a WebRTC peer link to a browser host opened, and a held button reached the game over it. Physical camera, sensors, gamepad drivers, real-network peer routes and haptic feel require hardware validation.
-
-### Surface captures and tests
-
-Surface v1 descriptions are drawn by `GameSurfaceView`: a cached shell, native key sprites and a live LCD/drawing layer. Keyboard layouts come from the SDK export in `app/src/main/assets/surfaces/keyboards.json`. The demo descriptions live in the debug source set and are absent from release assets. The gear opens the existing settings LCD; closing settings restores the surface's local input state.
-
-On an emulator, after installing the debug APK:
-
-```sh
-adb shell am start -n debug.controller.plus/controller.plus.MainActivity --es screen surface --es demo guess
-adb shell am start -S -n debug.controller.plus/controller.plus.MainActivity --es screen surface --es demo artist --el surface-time 1100
-```
-
-`surface-time` freezes the captured surface at that many milliseconds after receipt. Omit it for live timers and animation. Capture mode uses English as the device language and the reference's 24 dp side insets; the demo can still select another keyboard language.
-
-```sh
-./gradlew --no-daemon :app:testDebugUnitTest --tests controller.plus.GameSurfaceModelTest --tests controller.plus.SurfaceKeyboardTest
-./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w -e surfaces true debug.controller.plus.test/controller.plus.ControllerSmokeTest
-```
-
-The surface instrumentation injects real touches, checks serialized events at the session's WebSocket boundary with an in-process test socket, and saves `files/surface-<demo>.png` inside the debug app. It covers typing/submission, drawing/undo, role covers, held buttons, the settings return, and trackpad gestures. It does not require a host or send input to a computer. The keyboard test fixture contains 344 editing cases from the SDK tests; its Unicode strings are stored as code points and built at test runtime.
-
-The same instrumentation checks computer settings and face letters. A welcome with numeric `settings: 1` enables settings reports and remote changes; other servers receive none. Reports use the LCD menu's titles, options and help, with only the rows visible for the current mode and layout and only usable finishes. Changes use the menu's handlers, persist, update the controller and report after a 100 ms debounce. Every new welcome reports again. `ControllerSettingTest` and `FaceButtonLabelsTest` cover validation, locked finish previews, conditional rows and face-label overrides.
-
-Button letters offers Follow the game, A at the bottom, B at the bottom and Shapes (PlayStation style); the last option in the settings report is how a computer learns that the phone draws shapes. Follow the game takes a view's `labels` (`standard`, `classic` or `playstation`). A gamepad view's complete `faceLabels` map says what each face button sends, so its letters replace the player's own; with shapes shown, A, B, X and Y are drawn as Cross, Circle, Square and Triangle and anything else stays as written. Secret LCD surfaces keep Android's `FLAG_SECURE` enabled, including while held and across settings-menu visits. The tests verify that system screenshots omit a revealed secret; the covered-role comparison image is drawn from the native View into a test bitmap without clearing that flag.
-
-Gamepad views may supply `instruments`: numeric `rpm` from 0 to 1 replaces the wheel's gas lamp level, boolean `shift: true` flashes those lamps, and boolean `stall: true` enables the flight STALL lamp. AB remains a throttle input indicator. Missing or invalid fields use gas, no shift flash and no STALL; new views and disconnects clear old telemetry. The start screen keeps its idle chase.
-
-Run `GamepadInstrumentsTest` for parsing checks and `adb shell am instrument -w -e instruments after debug.controller.plus.test/controller.plus.ControllerSmokeTest` for received-view integration and native lamp pixel checks. Use a disposable emulator: this runner resets test preferences and saves `files/instruments-*-after.png`. It requires no paired host. `-e instruments before` captures the same no-data poses without running the telemetry assertions.
-
-Third-party notices for the bundled native libraries are in `app/src/main/assets/ThirdParty/`. The OFL licences for the DM Sans, Nunito and Silkscreen fonts are in `app/src/main/assets/fonts/`.
-
-## Source terms and secrets
-
-Personal builds and modifications are permitted under [PolyForm Noncommercial](LICENSE.md). Commercial app use or redistribution requires separate permission. The Controller+ SDK has its own license, which allows commercial game integration; it gives no commercial rights to this app. [CONTRIBUTING.md](CONTRIBUTING.md) holds the proposed contribution terms; no outside contribution is accepted until they are approved. This is source-available software, not an OSI open-source license.
-
-Run `python3 scripts/setup_git.py` after cloning. Read [SECURITY.md](SECURITY.md). Keep keys, receipts, keystores, certificates and production configuration outside Git. Self-builds do not require vendor service credentials.
-
-The Remote’s shared ready pose, CENTER lamp and opt-in heading correction are described in [Remote ready pose](docs/remote-centre.md).
-
-To verify a release product, run `python3 scripts/verify_privacy.py APK MERGED_MANIFEST AAPT2`
-with paths to the unsigned release APK, merged release AndroidManifest.xml and
-Android SDK's aapt2 tool. It checks the merged and packaged permissions and every
-DEX string table. Unit tests cover old attribution queues, campaign-only referrers,
-HTTP delivery and the Usage data switch. `PerformanceTest` covers the frame, visit and
-round-trip counters, the exit classifier, the health record fields and batch limits.
+Building a commercial game? The [Controller+ SDK](https://controller.plus/developers) has a separate license that permits commercial game integration.

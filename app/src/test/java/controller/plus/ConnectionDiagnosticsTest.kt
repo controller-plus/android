@@ -35,7 +35,7 @@ class ConnectionDiagnosticsTest {
   }
   @Test fun waitingFullAndReconnectReadoutsSayWhatThePhoneIsDoing() {
     assertTrue(StatusCatalog.lcd(StatusCatalog.of("G2")).contains("Game not responding"))
-    assertTrue(StatusCatalog.lcd(StatusCatalog.of("G2")).contains("Waiting for the game"))
+    assertTrue(StatusCatalog.lcd(StatusCatalog.of("G2")).contains("Waiting for it to return"))
     assertTrue(StatusCatalog.lcd(StatusCatalog.of("J5")).contains("game is full"))
     assertEquals("Ask the person running the game to remove a phone, or try again later.",StatusCatalog.lcd(StatusCatalog.of("J5")).substringAfter('\n'))
     assertFalse(StatusCatalog.of("J5").text.contains("player to leave"))
@@ -50,7 +50,7 @@ class ConnectionDiagnosticsTest {
    *  where the other controllers use SELECT. Its glass names the key as theirs do. */
   @Test fun theRemoteSaysWhereDisconnectIsWhenTheGameStopsResponding() {
     val remote=StatusCatalog.lcd(StatusCatalog.of("G2"),remote=true)
-    assertEquals("G2 · Game not responding.\nWaiting for the game.\nDISCONNECT leaves the room.",remote)
+    assertEquals("G2 · Game not responding.\nWaiting for it to return.\nDISCONNECT leaves the room.",remote)
     assertFalse(StatusCatalog.lcd(StatusCatalog.of("G2")).contains("MENU"))
     for(code in listOf("J5","J1","N3","N6","G1","L4","N4","V1","C1"))
       assertEquals(code,StatusCatalog.lcd(StatusCatalog.of(code)),StatusCatalog.lcd(StatusCatalog.of(code),remote=true))

@@ -103,6 +103,13 @@ internal object LineBreaks {
 /** Cutting text one user-perceived character at a time, never inside one (an accent, a
  *  surrogate pair, an Indic cluster or an emoji sequence stays whole). */
 internal object Graphemes {
+  /** How many user-perceived characters [s] holds, as Swift counts a String's characters. */
+  fun count(s: String): Int {
+    val b = BreakIterator.getCharacterInstance().apply { setText(s) }
+    var n = 0
+    while (b.next() != BreakIterator.DONE) n++
+    return n
+  }
   fun dropLast(s: String): String {
     if (s.isEmpty()) return s
     val b = BreakIterator.getCharacterInstance().apply { setText(s) }

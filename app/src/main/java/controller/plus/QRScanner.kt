@@ -24,21 +24,35 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
  /** ENTER CODE is open over the scanner: the camera stops reading until it comes back. */
  @Volatile private var paused=false;@Volatile private var repeating:CaptureRequest?=null
  private val preview=TextureView(activity)
- private val message=ControllerLCD(activity).apply {
+ /**
+  * The context the scanner's own views (its console, keys and screen) are made with. On a phone it is
+  * the activity. On a bigger screen its density is [ScannerGeometry.scale] times the screen's, so the
+  * views lay out the phone's scanner and draw it that many times larger, as sharp as at any size: on
+  * a tablet its words and keys had stayed phone-sized in a screen-filling console (19 Dec 2026).
+  */
+ private val look:Context=run {
+   val m=activity.resources.displayMetrics
+   val (w,h)=if(Build.VERSION.SDK_INT>=30)activity.windowManager.currentWindowMetrics.bounds.let{it.width() to it.height()} else m.widthPixels to m.heightPixels
+   val k=ScannerGeometry.scale(w/m.density,h/m.density)
+   if(k<=1f)activity else ContextThemeWrapper(activity,R.style.AppTheme).apply {
+     applyOverrideConfiguration(android.content.res.Configuration().apply{densityDpi=(m.densityDpi*k).roundToInt()})
+   }
+ }
+ private val message=ControllerLCD(look).apply {
    title=tr("Scan QR")
    text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")
  }
  override fun onCreate(state:Bundle?){
    super.onCreate(state)
    preview.surfaceTextureListener=this
-   val console=ScannerConsole(activity,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
+   val console=ScannerConsole(look,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
    setContentView(console)
    window?.apply {
      setBackgroundDrawableResource(android.R.color.black);setWindowAnimations(0);setLayout(-1,-1)
      decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
    }
    displays.registerDisplayListener(turned,main)
-   setOnDismissListener{displays.unregisterDisplayListener(turned);capture?.close();camera?.close();reader?.close();thread.quitSafely()}
+   setOnDismissListener{codePanel?.takeIf{it.isShowing}?.dismiss();displays.unregisterDisplayListener(turned);capture?.close();camera?.close();reader?.close();thread.quitSafely()}
  }
  // The camera turns its picture upright for the device's natural orientation (portrait on phones,
  // landscape on most tablets); the app turns it back by the screen's rotation, as Google's Camera2
@@ -68,8 +82,10 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
    val joined=onCode?:return
    if(found)return
    paused=true;runCatching{capture?.stopRepeating()}
-   JoinCodePanel(activity,{paused=false;resume()}){link->found=true;dismiss();joined(link)}.show()
+   codePanel=JoinCodePanel(activity,{paused=false;resume()}){link->found=true;dismiss();joined(link)}.apply{show()}
  }
+ /** ENTER CODE over this scanner: it closes with the scanner (a link from the phone's camera closes both). */
+ private var codePanel:JoinCodePanel?=null
  private fun resume(){val session=capture?:return;val request=repeating?:return;runCatching{session.setRepeatingRequest(request,null,worker)}}
  private fun failed(code:String){main.post{message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")+"\n"+StatusCatalog.of(code).shownLine;onProblem(code)}}
  @SuppressLint("MissingPermission") private fun open(surface:SurfaceTexture){
@@ -118,7 +134,9 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
      val text=ScannerCamera.decode(ScannerCamera.luminance(plane.buffer,image.width,image.height,plane.rowStride,plane.pixelStride),image.width,image.height)?:return
      try{Pairing.parse(text)}catch(_:Exception){failed("S2");return}
      found=true
-     main.post{val uri=android.net.Uri.parse(text);val fields=android.net.Uri.parse("https://local/?"+(uri.fragment?:""));message.text=(fields.getQueryParameter("name")?:fields.getQueryParameter("title")?:uri.host?:tr("CODE FOUND")).take(64);main.postDelayed({if(isShowing){dismiss();onScan(text)}},700)}
+     main.post{val uri=android.net.Uri.parse(text);val fields=android.net.Uri.parse("https://local/?"+(uri.fragment?:""));val name=fields.getQueryParameter("name")?:fields.getQueryParameter("title")?:JoinLink.computerHost(text)?:uri.host
+      // The computer's or game's own name by the name rule (L10n.nameIsTheLanguages).
+      message.show(listOf(name?.take(64)?.let(L10n::namePart)?:L10n.Part(tr("CODE FOUND"),true)));main.postDelayed({if(isShowing){dismiss();onScan(text)}},700)}
    }catch(_:Exception){}finally{image.close()}
  }
  override fun onSurfaceTextureAvailable(surface:SurfaceTexture,width:Int,height:Int){open(surface)}
@@ -143,6 +161,8 @@ internal class ScannerConsole(context:Context,preview:View,private val lcd:Contr
  internal val desktop=onDesktop?.let { open -> ControllerKey(context,tr("WEBSITE / APP"),Colors.hex(DesktopLink.TEAL)).apply{contentDescription=tr("Website and app");tag="scanner-website-app";setTextColor(Color.WHITE);fitsFace=true;setOnClickListener{open()}} }
  internal val share=onShare?.let { send -> ControllerKey(context,tr("SHARE")).apply{contentDescription=tr("Share the app link");tag="scanner-share-link";fitsFace=true;setOnClickListener{send()}} }
  private var line=RectF()
+ /** The printed line's words and size, for its text and strip ([ScannerGeometry.printedLine]). */
+ private var printed:Pair<String,Pair<List<String>,Float>>?=null
  private val up=ControllerKey(context,"▲").apply {contentDescription=tr("Scroll instructions up");setOnClickListener{lcd.move(-1)}}
  private val down=ControllerKey(context,"▼").apply {contentDescription=tr("Scroll instructions down");setOnClickListener{lcd.move(1)}}
  private var body=RectF()
@@ -181,11 +201,10 @@ internal class ScannerConsole(context:Context,preview:View,private val lcd:Contr
    Kit.recess(c,p,Kit.rect(well,16f),Colors.hex("#45434b"),1.3f)
    Kit.deboss(c,p,Pen.glyphs("CONTROLLER+",Fonts.keycap(false),8f,body.centerX(),body.bottom-13),Colors.hex("#716b70"),true)
    if(desktop!=null&&!line.isEmpty) {
-     // Printed on the plastic, as large as fits the line's width.
-     val font=Fonts.rounded(800);var size=13f
-     val words=DesktopLink.scannerLine()
-     while(size>8f&&RectF().also{Pen.glyphs(words,font,size,0f,0f).computeBounds(it,true)}.width()>line.width())size-=.5f
-     Kit.deboss(c,p,Pen.glyphs(words,font,size,line.centerX(),line.centerY()),Colors.hex("#4a4650"),true)
+     // Printed on the plastic, as large as fits: one line, or two that never end on a word alone.
+     val font=Fonts.rounded(800);val text=DesktopLink.scannerLine();val key="$text ${line.width()} ${line.height()}"
+     val (words,size)=printed?.takeIf{it.first==key}?.second?:ScannerGeometry.printedLine(text,line.width(),line.height()){s,at->RectF().also{Pen.glyphs(s,font,at,0f,0f).computeBounds(it,true)}.width()}.also{printed=key to it}
+     Kit.deboss(c,p,Pen.glyphLines(words,font,size,line.centerX(),line.centerY()),Colors.hex("#4a4650"),true)
    }
  }
 }
@@ -196,6 +215,17 @@ internal class ScannerConsole(context:Context,preview:View,private val lcd:Contr
  * instructions screen is only as tall as it needs to be, centred with its keys beside the camera.
  */
 internal object ScannerGeometry {
+  /** The largest iPhone's shorter side and a small phone's longer side, in dp, and the largest factor (the iPhone app's ScannerLayout uses the same). */
+  const val PHONE_SHORT=440f;const val PHONE_LONG=640f;const val LARGEST=2f
+  /**
+   * How many times larger than on a phone the scanner draws on a screen of [width] x [height] dp: its
+   * shorter side over the largest iPhone's, held to its longer side over a small phone's (so the
+   * layout always has at least a phone's room across), from 1 to [LARGEST]. Every phone gets exactly
+   * 1. A bigger screen gets the phone's layout ([of] for the screen that many times smaller), drawn
+   * that many times larger ([QRScanner]'s context). It depends on the screen's size alone, so turning
+   * a tablet round never resizes anything.
+   */
+  fun scale(width:Float,height:Float):Float=min(LARGEST,max(1f,min(min(width,height)/PHONE_SHORT,max(width,height)/PHONE_LONG)))
   /** A plain rectangle (JVM tests cannot use Android's RectF). */
   data class Box(val left:Float,val top:Float,val right:Float,val bottom:Float) {
     fun width()=right-left
@@ -205,6 +235,47 @@ internal object ScannerGeometry {
   }
   /** [code] is ENTER CODE's slot, [report] REPORT A PROBLEM's; [desktop] (WEBSITE / APP), [share] and [line] (printed above them) only while no computer is saved. */
   data class Frames(val body:Box,val well:Box,val lcd:Box,val code:Box,val report:Box,val close:Box,val desktop:Box?=null,val line:Box?=null,val share:Box?=null)
+  /**
+   * The line printed above WEBSITE / APP while no computer is saved ([Frames.line]), as large as
+   * fits [width]: one line, from 13 dp down to 8. Where one line would be smaller than two can be
+   * in [height] (9 dp in the 20 dp strip), or does not fit at all (in Turkish it ran 34 dp past a
+   * 360 dp phone's strip at 8 dp, in Polish past the screen), it takes two lines of about equal
+   * width ([halves]), so it never ends on a word alone. [ink] is a line's ink width at a size.
+   */
+  fun printedLine(text:String,width:Float,height:Float,ink:(String,Float)->Float):Pair<List<String>,Float> {
+    fun largest(lines:List<String>,top:Float):Float? {
+      var size=top
+      while(size>=8f){if(lines.all{ink(it,size)<=width})return size;size-=.5f}
+      return null
+    }
+    val one=largest(listOf(text),13f)
+    val two=halves(text.keepingLastWordsTogether,ink)
+    // Two lines' ink, accents to descenders with baselines 1.15 sizes apart, is about 2.15 sizes.
+    val twoSize=two?.let{largest(it,min(13f,floor(height/2.15f*2f)/2f))}
+    return when {
+      one!=null&&(twoSize==null||one>=twoSize) -> listOf(text) to one
+      two!=null&&twoSize!=null -> two to twoSize
+      else -> (two?:listOf(text)) to 8f
+    }
+  }
+  /** [text] in two lines of about equal ink, broken where its language lets a line end (the line
+   *  breaker's rules), after a space or inside Chinese, Japanese or Thai, so never at a no-break
+   *  space; null when it cannot break. */
+  fun halves(text:String,ink:(String,Float)->Float):List<String>? {
+    val breaks=java.text.BreakIterator.getLineInstance(L10n.locale).apply{setText(text)}
+    var best:List<String>?=null;var widest=Float.MAX_VALUE
+    var at=breaks.next()
+    while(at!=java.text.BreakIterator.DONE&&at<text.length) {
+      val before=text.codePointBefore(at)
+      if(before==' '.code||LineBreaks.spaceless(before)||LineBreaks.spaceless(text.codePointAt(at))) {
+        val lines=listOf(text.substring(0,at).trimEnd(' '),text.substring(at).trimStart(' '))
+        val w=lines.maxOf{ink(it,8f)}
+        if(lines.none{it.isEmpty()}&&w<widest){best=lines;widest=w}
+      }
+      at=breaks.next()
+    }
+    return best
+  }
   /** WEBSITE / APP and the smaller SHARE beside it, across [row]. */
   private fun linkKeys(row:Box):Pair<Box,Box> {val shareW=min(120f,max(76f,row.width()*.3f));return Box(row.left,row.top,row.right-shareW-8,row.bottom) to Box(row.right-shareW,row.top,row.right,row.bottom)}
   fun of(width:Float,height:Float,safeLeft:Float=0f,safeTop:Float=0f,safeRight:Float=0f,safeBottom:Float=0f,desktop:Boolean=false):Frames {

@@ -35,18 +35,26 @@ class GameSurfaceView(context: Context) : View(context) {
       rebuildTargets(); invalidate(); notifyAccessibility()
     }
   var message: String? = null; private set
+  /** The message by parts: the app's words, the computer's or game's own (English capitals), and
+   *  a name in the app's by the name rule ([L10n.Name]). */
+  private var messageParts = listOf<L10n.Part>()
+  /** The message in capitals as the glass shows it: the app's words in its language's capitals. */
+  private val shownMessage get() = message?.let { L10n.upper(messageParts) }
   internal val noticeReaders = mutableMapOf<String, NoticeReader>()
   internal val noticeInk = mutableListOf<NoticeGlass.Ink>()
   private var messageDeadline = 0L
   private val clearMessage = object : Runnable { override fun run() {
     if (status != null || actionsSuspended || !isShown || !hasWindowFocus()) return
-    val readThrough = noticeReaders.values.filter { it.source == message?.uppercase(Locale.ROOT) }.mapNotNull { it.readThroughAt }.minOrNull() ?: return
+    val readThrough = noticeReaders.values.filter { it.source == shownMessage }.mapNotNull { it.readThroughAt }.minOrNull() ?: return
     val remaining = max(messageDeadline, readThrough) - SystemClock.uptimeMillis()
     if (remaining > 0) postDelayed(this, remaining) else clearNotice()
   } }
-  fun say(value: String, seconds: Double = 3.5) {
+  /** A message over the game's LCD for a while: the app's words, or the computer's or game's own ([fromGame]). */
+  fun say(value: String, seconds: Double = 3.5, fromGame: Boolean = false) = say(listOf(L10n.Part(value, !fromGame)), seconds)
+  /** As [say], by parts: the app's line with a player's or computer's name in it. */
+  fun say(parts: List<L10n.Part>, seconds: Double = 3.5) {
     noticeReaders.values.forEach {it.reset()}
-    message=value;messageDeadline=SystemClock.uptimeMillis()+(seconds*1000).toLong();removeCallbacks(clearMessage);rebuildTargets();invalidate();notifyAccessibility()
+    message=parts.joinToString("") { it.text };messageParts=parts;messageDeadline=SystemClock.uptimeMillis()+(seconds*1000).toLong();removeCallbacks(clearMessage);rebuildTargets();invalidate();notifyAccessibility()
   }
   fun clearNotice() {removeCallbacks(clearMessage);message=null;rebuildTargets();invalidate();notifyAccessibility()}
   var onButton: (Int, Boolean) -> Unit = { _, _ -> }
@@ -136,7 +144,7 @@ class GameSurfaceView(context: Context) : View(context) {
       // A game can omit a display. Give it a fixed local LCD from its first frame, so later
       // connection notices have somewhere to go without moving any control.
       next.put("root",JSONObject().put("type","column").put("gap",14).put("children",JSONArray()
-        .put(JSONObject().put("type","lcd").put("size",112).put("title","Controller+").put("text",tr("Ready")))
+        .put(JSONObject().put("type","lcd").put("size",112).put("title","Controller+").put("text",L10n.surfaceCapitals(tr("Ready"))))
         .put(next.getJSONObject("root"))))
     }
     val fresh = desc?.optString("id") != next.optString("id")
@@ -229,6 +237,8 @@ class GameSurfaceView(context: Context) : View(context) {
     if(boards.size > 12) boards.clear()
     return boards.getOrPut(key) { keyboard.boardKeys(keyboard.boardRows(n,layoutId!!,text.shift,page,language),rect,layout!!.minimumKey) }
   }
+  /** The key as painted: a letter in its layout's capitals ([SurfaceKeyboard.printedLetters]). */
+  private fun printed(look:JSONObject,k:SurfaceKeyboard.Key)=if(k.kind=="char")look.put("label",SurfaceKeyboard.printedLetters(k.text,layoutId)) else look
   private fun boardLook(k:SurfaceKeyboard.Key,n:JSONObject):JSONObject {
     val out=JSONObject().put("disabled",actionsSuspended||!n.optBoolean("enabled",true))
     when(k.kind) {
@@ -325,7 +335,9 @@ class GameSurfaceView(context: Context) : View(context) {
         if (notice != null) {
           val issue = status ?: if(actionsSuspended)StatusCatalog.of("N3") else null
           val reader = noticeReaders.getOrPut(path) { NoticeReader() }
-          reader.show((if(issue==null)notice else notice.substringAfter(" · ")).uppercase(Locale.ROOT), issue?.code)
+          // The app's words in its language's capitals, a computer's or game's in English ones, a
+          // computer's name in the app's by the name rule.
+          reader.show(if (issue == null) shownMessage.orEmpty() else L10n.upper(StatusCatalog.lcdParts(issue)), issue?.code)
           noticeInk.addAll(painter.notice(r,reader,resources.displayMetrics.density,menu,menu&&disconnectAvailable&&!hasSelectKey(),"$path/disconnect" in pressed))
         }
         else {
@@ -345,14 +357,14 @@ class GameSurfaceView(context: Context) : View(context) {
           else if(actionsSuspended)JSONObject(k.toString()).put("disabled",true)
           else if(k.has("send")&&!toggles.containsKey(k.optString("send")))JSONObject(k.toString()).put("disabled",true) else k
         blit(c,sprite("key:$path:$look:$kr:$down:$selected",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,n.optString("shape"),down,selected)})}
-      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->val look=boardLook(k,n);val down=("$path/"+k.id) in pressed
+      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->val look=printed(boardLook(k,n),k);val down=("$path/"+k.id) in pressed
         blit(c,sprite("board:$path:$look:$kr:$down",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,"square",down)})}
       "trackpad"->painter.trackpadTouches(r,trackpad.touches,trackpad.dragging)
       "canvas"->{if(!actionsSuspended)painter.strokes(r,strokes+listOfNotNull(drawing));if(actionsSuspended||!n.optBoolean("enabled",true))painter.paperNote(r,"") else if(n.optJSONObject("ink")?.let{it.f("value")<=0}==true)painter.paperNote(r,L10n.upper(tr("Out of ink")))}
     }
     accent?.let{a->alternateKeys().forEach{(key,rect)->
       c.save();c.concat(mapping);c.drawRoundRect(RectF(rect.x,rect.y,rect.x+rect.w,rect.y+rect.h),6f,6f,Paint(Paint.ANTI_ALIAS_FLAG).apply{color=theme.bodyTop or Color.BLACK});c.restore()
-      painter.key(boardLook(key,a.source.node),rect,"square",a.selected==key.text)
+      painter.key(printed(boardLook(key,a.source.node),key),rect,"square",a.selected==key.text)
     }}
     canvas.drawBitmap(bitmap,0f,0f,blit)
     val semantic=targets.filter {it.kind!="timer"}.joinToString("|"){liveLabel(it)}
@@ -363,7 +375,7 @@ class GameSurfaceView(context: Context) : View(context) {
     if(actionsSuspended||captureElapsed!=null)delay=Long.MAX_VALUE
     if(isShown&&hasWindowFocus()) {
       val now=SystemClock.uptimeMillis()
-      if(message!=null&&status==null&&!actionsSuspended)noticeReaders.values.filter {it.source==message?.uppercase(Locale.ROOT)}.mapNotNull {it.readThroughAt}.minOrNull()?.let {readThrough->
+      if(message!=null&&status==null&&!actionsSuspended)noticeReaders.values.filter {it.source==shownMessage}.mapNotNull {it.readThroughAt}.minOrNull()?.let {readThrough->
         removeCallbacks(clearMessage);postDelayed(clearMessage,max(0,max(messageDeadline,readThrough)-now))
       }
       if(status!=null||message!=null||actionsSuspended)noticeReaders.values.mapNotNull {it.nextDelay(now)}.minOrNull()?.let {delay=min(delay,it)}

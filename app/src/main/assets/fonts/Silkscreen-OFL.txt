@@ -1,5 +1,10 @@
 Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
 
+Modified version: the Turkish letters Ğ ğ İ ı Ş ş and a dotted small i (stylistic set 1, and
+'locl' for Turkish, Azerbaijani and Crimean Tatar) were added in 2026 for Controller+, built on
+the font's own grid from its own letters and accents by scripts/extend_silkscreen.py. The
+modified fonts keep the family name (this font has no Reserved Font Name) and this license.
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://scripts.sil.org/OFL

@@ -41,7 +41,22 @@ data class Pairing(
   val keyPin: String? = null,
 ) {
   companion object {
+    /**
+     * A scanned, typed (ENTER CODE) or opened join link. The controller.plus link
+     * (https://controller.plus/j#…&local=<host>:<port>, [JoinLink]) is the older link with its origin
+     * moved into `local`: it becomes that link and gets every check below, never fewer.
+     */
     fun parse(raw: String): Pairing {
+      require(raw.length < 4096) { "Pairing link is too long." }
+      return fromLink(JoinLink.older(raw) ?: raw)
+    }
+
+    /**
+     * A link whose origin is the computer or game: the only form before 1.14, a computer's own /join
+     * page, and what Controller+ 1.13 makes of every link (a /j link's origin is controller.plus there,
+     * so its local try fails and it joins through the relay fields).
+     */
+    internal fun fromLink(raw: String): Pairing {
       require(raw.length < 4096) { "Pairing link is too long." }
       val u = Uri.parse(raw)
       val host = u.host
@@ -209,6 +224,9 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   var onReady: (Boolean) -> Unit = {}
   var onFrame: (String, JSONObject) -> Unit = { _, _ -> }
   var onStatus: (String) -> Unit = {}
+  /** The notice [onStatus] last gave, for a page that shows it by parts ([AppStatus.shownLineParts]),
+   *  so a computer's name in it follows the name rule. */
+  var statusShown: AppStatus? = null; private set
   val journal = ConnectionJournal()
   var onDiagnostic: (AppStatus?) -> Unit = {}
   var linkStatus: AppStatus? = null; private set
@@ -256,7 +274,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   fun showStatus(value: AppStatus?) {
     if (linkStatus == value) return
     linkStatus = value
-    value?.let { journal.add(if(it.code=="J1")StatusCatalog.of("J1").text else it.text, it.code); onStatus(it.shownLine) }
+    value?.let { journal.add(if(it.code=="J1")StatusCatalog.of("J1").text else it.text, it.code); statusShown = it; onStatus(it.shownLine) }
     onDiagnostic(currentStatus)
   }
   private fun coded(code: String) {
@@ -278,7 +296,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
       .replace("Reconnecting ·","Reconnecting to $target ·").replace("Connecting ·","Connecting to $target ·"))
     return status.rewritten({ it.replace("Your computer",n).replace("your computer",n)
       .replace("Reconnecting ·","Reconnecting to $n ·").replace("Connecting ·","Connecting to $n ·") },
-      listOf(if (Plain.text(computer,"",48).isEmpty()) Phrase("Your computer") else target))
+      listOf(if (Plain.text(computer,"",48).isEmpty()) Phrase("Your computer") else L10n.Name(target)))
   }
   /** A computer's row for this phone names what stops its input; show it until the row stops naming it. */
   private fun receiveDesktopProblem(own: JSONObject?) {
@@ -287,7 +305,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     val next = StatusCatalog.desktop((own.opt("inputProblem") as? JSONObject)?.opt("code") as? String, os)?.let(::named)
     if (next == desktopProblem) return
     desktopProblem = next
-    next?.let { journal.add(it.text, it.code); onStatus(it.shownLine) }
+    next?.let { journal.add(it.text, it.code); statusShown = it; onStatus(it.shownLine) }
     onDiagnostic(currentStatus)
   }
   private fun connectionStep():String {
@@ -346,9 +364,14 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
    *  the transport and destination as written, and the ping. Built when shown, so a language change
    *  applies at once; [connectionDetails] stays English for support. */
   val connectionDisplay get() = shownConnection?.let { (id, route, ping) -> tr("{0}\n{1}\nRound-trip ping: {2}", id, route.toString(), ping) } ?: tr("Not connected.")
+  /** [connectionDisplay] as the app's words and English as written (the ID, transport, destination
+   *  and ping), for a page that draws only the app's words in its language's letter forms. */
+  val connectionDisplayParts: List<L10n.Part> get() = shownConnection?.let { (id, route, ping) ->
+    L10n.formatParts("{0}\n{1}\nRound-trip ping: {2}", arrayOf(id, route.parts(), ping)) } ?: listOf(L10n.Part(tr("Not connected."), true))
   private var shownConnection: Triple<String, ShownRoute, String>? = null
   private data class ShownRoute(val label: String, val transport: String, val destination: String) {
     override fun toString() = "${tr(label)} · $transport · $destination"
+    fun parts() = listOf(L10n.Part(tr(label) + " · ", true), L10n.Part(transport, false), L10n.Part(" · ", true), L10n.Part(destination, false))
   }
   var playerId = ""; private set
   val displayPlayerId get() = directSeatHint ?: playerId
@@ -918,7 +941,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         if (!fellBack && computerId != null) directSeatHint = playerId
         startDirectUpgrade()
         updateConnection()
-        onStatus(tr("Connected") + " · " + playerId.uppercase())
+        statusShown = null; onStatus(tr("Connected") + " · " + playerId.uppercase())
         coded(if (admissionWaiting) "J1" else "G1")
         f.optJSONObject("peer")?.let { startPeer(it.optJSONArray("ice") ?: JSONArray()) }
         if (freshPairing) {

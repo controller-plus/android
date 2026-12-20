@@ -19,6 +19,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The throttle scale's words, as on iPhone: AB and MIL are the pilots' abbreviations, the same in
+ *  every language; IDLE is the app's word (RÖLANTİ in Turkish), at most 64 units wide so it stays
+ *  clear of the scale's ticks. */
+internal object ThrottleMarks {
+  const val IDLE_FIT = 64f
+  fun idle() = L10n.upper(tr("IDLE"))
+}
+
 /**
  * The phone as a flight stick, drawn like the pad (a port of the iOS FlightView): a glareshield
  * with warning lamps and the LCD, an attitude instrument in a screwed bezel, a throttle lever with
@@ -160,7 +168,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
         }
         Kit.word(c, pen, "AB", track.right + 80, track.top + 12, 14f, Colors.hex("#ff7a1c"), false, tracking = 0.8f)
         Kit.word(c, pen, "MIL", track.right + 84, track.bottom - track.height() * 0.8f, 12f, Colors.shade(theme.print, -0.22f), lightPrint, tracking = 0.8f)
-        Kit.word(c, pen, "IDLE", track.right + 88, track.bottom, 12f, Colors.shade(theme.print, -0.22f), lightPrint, tracking = 0.8f)
+        Kit.word(c, pen, ThrottleMarks.idle(), track.right + 88, track.bottom, 12f, Colors.shade(theme.print, -0.22f), lightPrint, tracking = 0.8f, english = "IDLE", fit = ThrottleMarks.IDLE_FIT)
         Kit.word(c, pen, L10n.upper(tr("THROTTLE")), track.centerX(), track.bottom + 38, 12f, Colors.shade(theme.print, -0.22f), lightPrint, tracking = 1.2f, english = "THROTTLE")
       } else {
         // A guard collar around FIRE and a dish under B X Y.

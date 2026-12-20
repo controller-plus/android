@@ -27,6 +27,7 @@
   <instrumentation android:name="controller.plus.RelayDirectoryInstrumentation" android:targetPackage="debug.controller.plus" />
   <instrumentation android:name="controller.plus.JoinCodeInstrumentation" android:targetPackage="debug.controller.plus" />
   <instrumentation android:name="controller.plus.KeysCaptures" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.QRLinkInstrumentation" android:targetPackage="debug.controller.plus" />
   <application>
     <activity android:name="controller.plus.ReportMailSetupActivity" android:exported="true" />
     <activity android:name="controller.plus.ReportMailActivity" android:exported="true" android:label="Controller+ QA mail">

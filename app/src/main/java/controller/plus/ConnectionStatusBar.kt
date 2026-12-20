@@ -25,7 +25,10 @@ class ConnectionStatusBar(context:Context) : FrameLayout(context) {
     visibility=if(value==null)GONE else VISIBLE
     value?:return
     readout.lcd.title="${value.code} · "+tr("Connection")
-    readout.lcd.text=value.shown+(secondary?.takeIf {it!=value}?.let {"\n\n${it.shownLine}"}?:"")
+    // A computer's or game's own words keep English capitals; the app's take its language's, and
+    // a computer's name in them follows the name rule (L10n.nameIsTheLanguages).
+    readout.lcd.show(value.shownParts+(secondary?.takeIf {it!=value}
+      ?.let {listOf(L10n.Part("\n\n",true))+it.shownLineParts}?:emptyList()))
     val label=when(value.code){"S1"->tr("Settings");"S2","S3","J2","J3","J4","L3","L5"->tr("Scan a code");"V1","V2"->tr("Update");"M3","M4","M5"->tr("Settings");else->null}
     action.visibility=if(label==null)GONE else VISIBLE;action.text=label
     action.setOnClickListener {onAction(value.code)}

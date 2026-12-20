@@ -105,14 +105,18 @@ object UpdatePrompt {
   /** A server-sent game name as plain text of at most 40 characters. */
   fun plain(name: String?, fallback: String) = Plain.text(name, fallback, 40)
 
-  fun message(game: String?, minimum: String?, current: String): String {
+  fun message(game: String?, minimum: String?, current: String): String = parts(game, minimum, current).joinToString("") { it.text }
+
+  /** [message] as the app's words, with the versions as written and the game's name by the name
+   *  rule ([L10n.Name]), for a page that marks the app's words in its language's letter forms. */
+  fun parts(game: String?, minimum: String?, current: String): List<L10n.Part> {
     // Whole sentences for a named game and for none, so each language words "This game" its own way.
     val name = plain(game, "").takeIf { it.isNotEmpty() }
     return if (AppVersion.valid(minimum)) {
-      if (name != null) tr("{0} needs Controller+ {1} or newer. You have {2}.", name, minimum!!, current)
-      else tr("This game needs Controller+ {0} or newer. You have {1}.", minimum!!, current)
-    } else if (name != null) tr("{0} needs a newer Controller+. You have {1}.", name, current)
-    else tr("This game needs a newer Controller+. You have {0}.", current)
+      if (name != null) L10n.formatParts("{0} needs Controller+ {1} or newer. You have {2}.", arrayOf(L10n.Name(name), minimum!!, current))
+      else L10n.formatParts("This game needs Controller+ {0} or newer. You have {1}.", arrayOf(minimum!!, current))
+    } else if (name != null) L10n.formatParts("{0} needs a newer Controller+. You have {1}.", arrayOf(L10n.Name(name), current))
+    else L10n.formatParts("This game needs a newer Controller+. You have {0}.", arrayOf(current))
   }
 }
 

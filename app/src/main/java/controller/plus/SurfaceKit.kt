@@ -36,6 +36,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The iPhone's `fit` for a printed word: a translation wider than its place ([fit], design units)
+ *  narrows evenly to it; English is never changed. */
+internal object PrintedFit {
+  fun scale(text: String, english: String, ink: Float, fit: Float) = if (fit > 0f && text != english && ink > fit) fit / ink else 1f
+}
+
 /**
  * Materials shared by every drawn surface (gamepad, wheel, flight), so each mode reads as the
  * same device: moulded plastic, debossed print, brushed metal, rubber keys, glossy face keys.
@@ -433,8 +439,13 @@ object Kit {
     pen.fillPath(c, shine, Colors.alpha(Color.WHITE, if (on) 0.45f else 0.12f))
   }
 
-  fun word(c: Canvas, pen: Pen, text: String, x: Float, y: Float, size: Float, color: Int, light: Boolean, angle: Float = 0f, tracking: Float = 0f, english: String = text) {
-    val g = Pen.glyphsFit(text, english, Fonts.rounded(800), size, 0f, 0f, tracking)
+  /** A word printed on the plastic. A translation keeps to its [english] word's room; with [fit]
+   *  (design units) it gets that place instead, as the iPhone's `fit` gives it ([PrintedFit]). */
+  fun word(c: Canvas, pen: Pen, text: String, x: Float, y: Float, size: Float, color: Int, light: Boolean, angle: Float = 0f, tracking: Float = 0f, english: String = text, fit: Float = 0f) {
+    val g = if (fit > 0f) Pen.glyphs(text, Fonts.rounded(800), size, 0f, 0f, tracking).also { path ->
+      val k = PrintedFit.scale(text, english, RectF().also { path.computeBounds(it, true) }.width(), fit)
+      if (k < 1f) path.transform(Matrix().apply { setScale(k, k) })
+    } else Pen.glyphsFit(text, english, Fonts.rounded(800), size, 0f, 0f, tracking)
     val m = Matrix()
     m.postRotate(angle)
     m.postTranslate(x, y)

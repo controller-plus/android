@@ -48,7 +48,19 @@ class LCDMenu(
      *  [title] is what the glass shows, in the player's language. */
     val key: String = title,
     val action: (Int) -> Unit,
-  ) { var section = ""; var swatches: (() -> List<Int>)? = null; var selectedSwatch: (() -> Int)? = null }
+  ) {
+    var section = ""; var swatches: (() -> List<Int>)? = null; var selectedSwatch: (() -> Int)? = null
+    /** What the glass shows for [title] when it is or holds a computer's name: the app's words
+     *  and the name by the name rule ([L10n.namePart]). [title] stays what TalkBack reads. */
+    var titleParts: List<L10n.Part>? = null
+    /** The value is the player's own name: the phone's language ([L10n.playerCapitals]). */
+    var valueIsPlayerName = false
+    val shownTitle get() = titleParts?.let { L10n.upper(it) } ?: L10n.upper(title)
+    fun shownValue(): String? = value?.invoke()?.let { if (valueIsPlayerName) L10n.playerCapitals(it) else L10n.upper(it) }
+  }
+  /** The title is a computer's name: capitals by the name rule ([L10n.nameCapitals]). */
+  var titleIsName = false
+  val shownTitle get() = if (titleIsName) L10n.nameCapitals(title) else L10n.upper(title)
   /**
    * The foot of the screen names the two keys by drawing them: the green accept key with its check
    * mark and the red back key with its arrow, whatever the buttons show in a game (Kaan, 18 Dec
@@ -176,6 +188,11 @@ class LCDPrompt(
   val footerKey: Boolean = false,
   /** Whether an arrow points out of the glass at SCAN QR (the controller says where it is). */
   val pointsAtScanKey: Boolean = false,
+  /** The title is a game's or computer's name: capitals by the name rule ([L10n.nameCapitals]). */
+  val titleIsName: Boolean = false,
+  /** What the glass shows for [footer] when it holds a computer's name: the app's words and the
+   *  name by the name rule ([L10n.namePart]). [footer] stays what TalkBack reads. */
+  val footerParts: List<L10n.Part>? = null,
   /** Tapping the words does what the key does. */
   val action: (() -> Unit)? = null,
 ) {
@@ -189,8 +206,9 @@ class LCDPrompt(
     return listOf(title, detail, last).filter { it.isNotEmpty() }.joinToString(", ")
   }
   override fun equals(other: Any?) = other is LCDPrompt && other.title == title && other.detail == detail &&
-    other.footer == footer && other.footerKey == footerKey && other.pointsAtScanKey == pointsAtScanKey
-  override fun hashCode() = listOf(title, detail, footer, footerKey, pointsAtScanKey).hashCode()
+    other.footer == footer && other.footerKey == footerKey && other.pointsAtScanKey == pointsAtScanKey &&
+    other.titleIsName == titleIsName && other.footerParts == footerParts
+  override fun hashCode() = listOf(title, detail, footer, footerKey, pointsAtScanKey, titleIsName, footerParts).hashCode()
 }
 
 /**
@@ -219,6 +237,22 @@ internal object MenuBar {
   }
 }
 
+/** The player line's words and capitals, apart from the view so JVM tests can check them. */
+internal object PlayerLine {
+  /** [player] as the glass shows it: by the name rule when it [isName] (a name from elsewhere, or
+   *  this phone's nickname), otherwise in the phone's language (the app's words, the player's own
+   *  name: [L10n.playerPart]). */
+  fun capitals(player: String, isName: Boolean) = if (isName) L10n.nameCapitals(player) else L10n.upper(player)
+  /** The Remote's line: the game's [label] for the player, else the player's [name] (Player when
+   *  there is none), with the player number while [playing]; and whether it takes the name rule
+   *  (the game's label, or the nickname). The player's own name follows the phone's language. */
+  fun remote(label: String?, name: String, playing: Boolean, playerId: String): Pair<String, Boolean> {
+    if (label != null) return label to true
+    val shown = name.ifEmpty { tr("Player") }
+    return (if (playing) shown + " · P" + playerId.removePrefix("p") else shown) to Sharing.isNickname(name)
+  }
+}
+
 /**
  * The LCD built into the controller: in-game status, messages and menus, in pixel type. Touches
  * reach it through the pad ([touch]), so a thumb on the D-pad and one on the screen never fight
@@ -231,10 +265,20 @@ class LCDScreen(context: Context) : View(context) {
     set(value) { field = value; invalidate() }
   var player = tr("PLAYER")
     set(value) { if (field != value) { field = value; invalidate(); announce() } }
+  /** The player line is a name from elsewhere (a game's label for the player, the computer's) or
+   *  the phone's nickname: capitals by the name rule ([L10n.nameCapitals]). Otherwise it is the
+   *  app's words or the player's own name, in the phone's language ([L10n.playerPart]). */
+  var playerIsName = false
+    set(value) { if (field != value) { field = value; invalidate() } }
+  private val shownPlayer get() = PlayerLine.capitals(player, playerIsName)
   var connection = ""
     set(value) { if (field != value) { field = value; invalidate(); announce() } }
   var hint = ""
     set(value) { if (field != value) { field = value; invalidate(); announce() } }
+  /** The hint is the computer's or game's own words: English capitals, as sent. */
+  var hintFromGame = false
+    set(value) { if (field != value) { field = value; invalidate() } }
+  private val shownHint get() = if (hintFromGame) L10n.englishCapitals(hint) else L10n.upper(hint)
   var menu: LCDMenu? = null
     set(value) { field = value; scroll = 0; invalidate(); announce() }
   /** The home's big words (when no menu, message or practice game is on the glass). */
@@ -377,9 +421,15 @@ class LCDScreen(context: Context) : View(context) {
     invalidate()
   }
 
-  /** Shows a message for a moment, over whatever the screen was showing. */
-  fun say(value: String, seconds: Double = 2.6) {
-    message = L10n.upper(value)
+  /** Shows a message for a moment, over whatever the screen was showing. A game's or computer's
+   *  own words ([fromGame]) keep English capitals; the app's take its language's. */
+  fun say(value: String, seconds: Double = 2.6, fromGame: Boolean = false) =
+    sayCapitals(if (fromGame) L10n.englishCapitals(value) else L10n.upper(value), seconds)
+  /** As [say], for the app's line with a computer's or player's name in it ("Forgot {0}"): each
+   *  part in its capitals, the name by the name rule ([L10n.formatParts] with an [L10n.Name]). */
+  fun say(parts: List<L10n.Part>, seconds: Double = 2.6) = sayCapitals(L10n.upper(parts), seconds)
+  private fun sayCapitals(capitals: String, seconds: Double) {
+    message = capitals
     noticeReader.reset()
     messageDeadline = SystemClock.uptimeMillis() + (seconds * 1000).toLong()
     handler.removeCallbacks(expireMessage)
@@ -550,9 +600,11 @@ class LCDScreen(context: Context) : View(context) {
     return fit
   }
 
-  /** Draws one line, vertically centred in the rect, truncated to fit. */
-  private fun drawLine(c: Canvas, value: String, r: RectF, size: Float, align: Paint.Align = Paint.Align.LEFT, color: Int? = null, bold: Boolean = true, ellipsis: Boolean = true, squeeze: Boolean = false) {
+  /** Draws one line, vertically centred in the rect, truncated to fit. [english]: a game's or
+   *  computer's words, in English letter forms (in Turkish the pixel face dots only the app's i). */
+  private fun drawLine(c: Canvas, value: String, r: RectF, size: Float, align: Paint.Align = Paint.Align.LEFT, color: Int? = null, bold: Boolean = true, ellipsis: Boolean = true, squeeze: Boolean = false, english: Boolean = false) {
     font(size, bold)
+    L10n.letterForms(text, english)
     text.textScaleX=1f
     val ink = color ?: style.ink
     text.color = ink
@@ -643,6 +695,8 @@ class LCDScreen(context: Context) : View(context) {
    */
   private fun drawPieces(c: Canvas, given: List<LCDPiece>, r: RectF, base: Float, bold: Boolean = true) {
     var pieces = if (L10n.rtl) LCDPiece.mirrored(given) else given
+    // Key hints are the app's own words: its language's letter forms, measured as drawn.
+    L10n.letterForms(text, false)
     fun advances(size: Float): List<Float> {
       font(size, bold)
       return pieces.map { if (it is LCDPiece.Key) keyArt(it.key, 0f, 0f, size * keySpan).width + size * keyGap else text.measureText((it as LCDPiece.Words).text) }
@@ -702,7 +756,11 @@ class LCDScreen(context: Context) : View(context) {
       // to do, as the other controllers do; its status rows never stand in for it. (Motion
       // problems are not in `status`: the motion LCD spells them out.)
       keepsConnectionHeader && m==null && msg==null && game==null && status==null && prompt==null -> drawRemoteStatus(c)
-      status != null && (m == null || statusOverMenu) -> drawMessage(c, StatusCatalog.lcd(status!!, remote = keepsConnectionHeader).substringAfter(" · ").let(L10n::upper), status!!.code)
+      status != null && (m == null || statusOverMenu) -> status!!.let { s ->
+        // A computer's or game's own words keep English capitals; the app's take its language's,
+        // and a computer's name in them follows the name rule.
+        drawMessage(c, L10n.upper(StatusCatalog.lcdParts(s, remote = keepsConnectionHeader)), s.code)
+      }
       m != null && m.key == "Menu" -> drawMenu(c, m)
       msg != null -> drawMessage(c, msg)
       m != null -> drawMenu(c, m)
@@ -743,7 +801,7 @@ class LCDScreen(context: Context) : View(context) {
     font(label,false)
     val tagWidth=if(gaugeTag.isEmpty())0f else min(w*.3f,text.measureText(L10n.upper(gaugeTag))+4*density)
     val nameRight=w-pad-if(tagWidth>0)tagWidth+4*density else 0f
-    drawWrapped(c,L10n.upper(player),RectF(pad,0f,nameRight,rowH),label*1.1f)
+    drawWrapped(c,shownPlayer,RectF(pad,0f,nameRight,rowH),label*1.1f)
     if(gaugeTag.isNotEmpty())drawWrapped(c,L10n.upper(gaugeTag),RectF(w-pad-tagWidth,0f,w-pad,rowH),label,bold=false)
     fun bar(g: Gauge, frame: RectF) {
       font(label)
@@ -785,9 +843,11 @@ class LCDScreen(context: Context) : View(context) {
     val heading=RectF(pad,top,width-pad,top+row)
     font(10*density,true)
     val remoteWord=tr("REMOTE")
-    val headingWidth=text.measureText(remoteWord)+8*density
-    drawLine(c,remoteWord,RectF(heading.left,heading.top,heading.left+headingWidth,heading.bottom),10*density,bold=true)
-    drawLine(c,L10n.upper(player),RectF(heading.left+headingWidth+70*density,heading.top,heading.right-7*density,heading.bottom),
+    // The mode's word sets its own slot (EL KUMANDASI needs twice REMOTE's), at most 40 % of the
+    // glass as on iPhone, so the CENTER lamp and the player that follow it always keep their room.
+    val headingWidth=min(heading.width()*.4f,text.measureText(remoteWord)+8*density)
+    drawLine(c,remoteWord,RectF(heading.left,heading.top,heading.left+headingWidth,heading.bottom),10*density,bold=true,ellipsis=false,squeeze=true)
+    drawLine(c,shownPlayer,RectF(heading.left+headingWidth+70*density,heading.top,heading.right-7*density,heading.bottom),
       10*density,Paint.Align.RIGHT,bold=true,squeeze=true,ellipsis=false)
     val arrow=centreArrow
     val word=if(centre.centred)tr("CENTERED") else if(arrow)if(centre.headingOff>0)"← "+tr("CENTER?") else tr("CENTER?")+" →" else tr("CENTER")
@@ -803,8 +863,9 @@ class LCDScreen(context: Context) : View(context) {
       val route=L10n.upper(connection).trim()
       val routeLine=if(route.substringAfterLast(" · ") in setOf("—","--",""))route.substringBeforeLast(" · ") else route
       if(routeLine.isNotBlank())add(routeLine)
-      addAll(gameLines.orEmpty().map {L10n.upper(it)})
-      if(hint.isNotBlank())add(L10n.upper(hint))
+      // The game's own lines: English capitals, as on iPhone.
+      addAll(gameLines.orEmpty().map {L10n.englishCapitals(it)})
+      if(hint.isNotBlank())add(shownHint)
     }.toMutableList() else mutableListOf(tr("NO GAME CONNECTED"),tr("MENU")+" → "+tr("SCAN QR"))
     val summary=remoteSummary?.let {it.code+" · "+when(it.code) {
       "M3"->tr("NO MOTION SENSOR");"M4"->tr("MOTION STOPPED");"M5"->tr("MOTION OFF")
@@ -813,7 +874,8 @@ class LCDScreen(context: Context) : View(context) {
     }}
     if(summary!=null&&remoteConnected&&lines.size<4)lines.add(summary)
     if(!centre.centred && centrePrompt.isNotEmpty() && summary==null && lines.size<5) {
-      drawLine(c,centrePrompt,RectF(pad,top+row*5+4*density,width-pad,top+row*6+4*density),10*density,bold=false,squeeze=true,ellipsis=false)
+      // The game's own prompt, as it wrote it.
+      drawLine(c,centrePrompt,RectF(pad,top+row*5+4*density,width-pad,top+row*6+4*density),10*density,bold=false,squeeze=true,ellipsis=false,english=true)
     }
     lines.forEachIndexed {i,value->
       val y=top+row+2*density+i*row+if(i>0)2*density else 0f
@@ -824,8 +886,9 @@ class LCDScreen(context: Context) : View(context) {
   private fun drawStatus(c: Canvas) {
     gameLines?.let { lines ->
       val w = width.toFloat(); val row = height / 3f; val pad = w * 0.05f
+      // The game's own lines, as it wrote them (no Turkish İ in them).
       lines.take(3).forEachIndexed { i, line ->
-        drawWrapped(c, line, RectF(pad, i * row, w - pad, (i + 1) * row), row * .58f)
+        drawWrapped(c, line, RectF(pad, i * row, w - pad, (i + 1) * row), row * .58f, english = true)
       }
       return
     }
@@ -833,22 +896,24 @@ class LCDScreen(context: Context) : View(context) {
     val w = width.toFloat()
     val h = height.toFloat()
     val pad = w * 0.06f
-    val name = L10n.upper(player)
+    val name = shownPlayer
     val route = L10n.upper(connection)
     drawWrapped(c, name, RectF(pad, h * 0.06f, w - pad, h * 0.42f), h * .2f)
     drawWrapped(c, route, RectF(pad, h * 0.43f, w - pad, h * 0.69f), h * .115f)
-    if (hint.isNotEmpty()) drawWrapped(c, L10n.upper(hint), RectF(pad, h * .7f, w-pad, h * .94f), h * .095f, bold=false)
+    // The third line: the app's hint in its language's capitals, the computer's or game's in English ones.
+    if (hint.isNotEmpty()) drawWrapped(c, shownHint, RectF(pad, h * .7f, w-pad, h * .94f), h * .095f, bold=false)
   }
 
-  /** Fit complete words within a fixed glass slot; never ellipsize a game or route readout. */
-  private fun drawWrapped(c: Canvas, value: String, area: RectF, base: Float, bold: Boolean = true) {
+  /** Fit complete words within a fixed glass slot; never ellipsize a game or route readout.
+   *  [english]: a game's or computer's words, drawn in English letter forms. */
+  private fun drawWrapped(c: Canvas, value: String, area: RectF, base: Float, bold: Boolean = true, english: Boolean = false) {
     val fit = WrappedText.fit(value, area.width()*.98f, area.height()*.92f, base) { line, size ->
       font(size,bold); text.measureText(line)
     }
     val top = area.centerY()-fit.height/2
     fit.lines.forEachIndexed { i,line ->
       drawLine(c,line,RectF(area.left,top+i*fit.lineHeight,area.right,top+(i+1)*fit.lineHeight),fit.size,
-        Paint.Align.CENTER,bold=bold,squeeze=true)
+        Paint.Align.CENTER,bold=bold,squeeze=true,english=english)
     }
   }
 
@@ -866,7 +931,8 @@ class LCDScreen(context: Context) : View(context) {
     val arrowRoom = if (toward == LCDPrompt.Toward.Left) min(w * 0.13f, 30 * density) else 0f
     val arrowH = if (below == null) 0f else max(9 * density, min(h * 0.14f, 16 * density))
     val box = RectF(pad + arrowRoom, inset + h * 0.05f, w - pad, h - inset - h * 0.05f - arrowH)
-    val title = L10n.upper(p.title); val detail = L10n.upper(p.detail); val footer = L10n.upper(p.footer)
+    val title = if (p.titleIsName) L10n.nameCapitals(p.title) else L10n.upper(p.title); val detail = L10n.upper(p.detail)
+    val footer = p.footerParts?.let { L10n.upper(it) } ?: L10n.upper(p.footer)
     var t = fitted(title, min(30 * density, box.height() * 0.36f), box.width())
     var detailLines = listOf<String>()
     fun stack(): Float {
@@ -938,7 +1004,7 @@ class LCDScreen(context: Context) : View(context) {
     // being small.
     val size=min(l*.52f,(w-pad*2)/17);val footer=h-l*2.1f
     fill.color=style.ink;c.drawRect(0f,0f,w,l,fill)
-    val heading="${L10n.upper(m.title)} ${m.cursor+1}/${m.rows.size}"
+    val heading="${m.shownTitle} ${m.cursor+1}/${m.rows.size}"
     if(MenuBar.showsVersion(m)) {
       val small=size*.82f;val rtl=L10n.rtl;font(small,false)
       val (head,tag)=MenuBar.slots(pad,w-pad,text.measureText(MenuBar.versionTag)+2,8*density,rtl)
@@ -974,11 +1040,11 @@ class LCDScreen(context: Context) : View(context) {
       val r=RectF(0f,y,w,y+l);rowRects[index]=r
       val selected=index==m.cursor;val ink=if(selected)style.back else style.ink
       if(selected){fill.color=style.ink;c.drawRect(2*density,y+density,w-10*density,y+l-density,fill)}
-      val value=row.value?.invoke()?.let(L10n::upper)?:tr("OPEN")
+      val value=row.shownValue()?:tr("OPEN")
       val shown=if(selected&&row.adjustable)"‹ $value ›" else value
       val right=w-pad-10*density;val room=right-pad;val gap=8*density
       font(size*.92f,false);val vw=min(text.measureText(shown)+2,(room-gap)*.44f)
-      val swatches=row.swatches?.invoke().orEmpty();val title="${index+1} ${L10n.upper(row.title)}"
+      val swatches=row.swatches?.invoke().orEmpty();val title="${index+1} ${row.shownTitle}"
       font(size,true);val titleWidth=if(swatches.isEmpty())room-vw-gap else min(room*.28f,text.measureText(title)+2)
       // Right to left, the row reads from the right: its name there, its value at the left. The
       // glass itself (scroll bar, swatch order) keeps its place.
@@ -1000,7 +1066,7 @@ class LCDScreen(context: Context) : View(context) {
     val help=L10n.upper(menuHelp(m))
     val area=RectF(pad,footer+l*.15f,w-pad,footer+l*1.27f)
     // A long help text gets smaller letters until all of it fits above the key hints; it is never cut off.
-    fun helpBlock(s:Float):StaticLayout{font(s,false);text.color=style.ink;text.textAlign=Paint.Align.LEFT;text.clearShadowLayer()
+    fun helpBlock(s:Float):StaticLayout{font(s,false);L10n.letterForms(text,false);text.color=style.ink;text.textAlign=Paint.Align.LEFT;text.clearShadowLayer()
       return StaticLayout.Builder.obtain(help,0,help.length,text,max(1,area.width().toInt())).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_CENTER).build()}
     var helpSize=size*.78f;var block=helpBlock(helpSize)
     while(block.height>area.height()+.5f&&helpSize>size*.45f){helpSize-=.5f*density;block=helpBlock(helpSize)}

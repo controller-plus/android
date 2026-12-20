@@ -116,7 +116,7 @@ internal object JoinCode {
     const val UNAVAILABLE = "CAN'T CHECK THE CODE RIGHT NOW. SCAN THE QR INSTEAD."
     fun joining(name: String?) = if (name.isNullOrEmpty()) "COMPUTER FOUND. JOINING…" else "JOINING ${name.uppercase(Locale.ROOT)}…"
     /** [message] (one of the above, the English the code checks) as the player reads it; [name]
-     *  is the computer a found code joins. */
+     *  is the computer a found code joins, in capitals by the name rule ([L10n.nameCapitals]). */
     fun shown(message: String, name: String?): String = when (message) {
       PROMPT -> tr("TYPE THE CODE UNDER THE QR")
       NOT_FOUND -> tr("CODE NOT FOUND. CHECK IT ON YOUR COMPUTER.")
@@ -124,7 +124,7 @@ internal object JoinCode {
       OFFLINE -> tr("NO INTERNET. SCAN THE QR INSTEAD.")
       CHECKING -> tr("CHECKING THE CODE…")
       UNAVAILABLE -> tr("CAN'T CHECK THE CODE RIGHT NOW. SCAN THE QR INSTEAD.")
-      joining(name) -> if (name.isNullOrEmpty()) tr("COMPUTER FOUND. JOINING…") else tr("JOINING {0}…", L10n.upper(name))
+      joining(name) -> if (name.isNullOrEmpty()) tr("COMPUTER FOUND. JOINING…") else tr("JOINING {0}…", L10n.nameCapitals(name))
       else -> message
     }
   }

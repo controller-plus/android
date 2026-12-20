@@ -265,6 +265,21 @@ class SurfaceKeyboard(data: JSONObject) {
   }
 
   companion object {
+    /** What a letter key prints on a game's keyboard: the painter draws key words in English
+     *  capitals, so a layout's letters arrive in that layout's capitals first. The Turkish layout's
+     *  i and ı then print İ and I, never two I keys; the English layout's i prints I on a Turkish
+     *  phone too. Screen readers keep the key's own letter. */
+    fun printedLetters(text: String, layout: String?): String = text.uppercase(Locale.forLanguageTag(layout ?: "en"))
+    /** How much of the text before the cursor, [old], a key press leaves as it was at the start of
+     *  [new], never cutting a character in two: an editor replaces only the rest, so the marks on
+     *  what was already written (a name's or the report's English letter forms) stay. */
+    fun keptPrefix(old: String, new: String): Int {
+      val max = minOf(old.length, new.length)
+      var n = 0
+      while (n < max && old[n] == new[n]) n++
+      if (n in 1 until old.length && Character.isHighSurrogate(old[n - 1])) n--
+      return n
+    }
     private fun codepoints(text: String) = text.codePoints().toArray().map { String(Character.toChars(it)) }
     private fun isMark(cp: Int) = Character.getType(cp) in listOf(Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt())
     private val clusters = Pattern.compile("\\X")

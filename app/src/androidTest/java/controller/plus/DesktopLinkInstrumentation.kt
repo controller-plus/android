@@ -68,7 +68,7 @@ class DesktopLinkInstrumentation : Instrumentation() {
     for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val e = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, p[0], p[1], 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }; sendPointerSync(e); e.recycle(); SystemClock.sleep(60) }
     settle()
   }
-  private fun events(): List<JSONObject> = main { (Analytics::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue).next().events.map { JSONObject(it) }.filter { it.optString("n").startsWith("desktop_link") } }
+  private fun events(): List<JSONObject> = main { (Analytics::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue).next().events.map(::JSONObject).filter { it.optString("n").startsWith("desktop_link") } }
   private fun clearEvents() = main { (Analytics::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue).clear() }
   private fun opened() = intents.any { it.action == Intent.ACTION_VIEW && it.dataString == "https://controller.plus/?ref=app-open" }
   private fun shared() = intents.any { it.action == Intent.ACTION_SEND && it.type == "text/plain" && it.getStringExtra(Intent.EXTRA_TEXT) == "Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share" }

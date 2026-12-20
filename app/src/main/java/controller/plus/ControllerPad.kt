@@ -169,10 +169,16 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private var shareDown = false
   var player = tr("PLAYER")
     set(value) { field = value; screen.player = value; mirror?.screen?.player = value }
+  /** [player] is a name (a game's label for this player): capitals by the name rule. */
+  var playerIsName = false
+    set(value) { field = value; screen.playerIsName = value; mirror?.screen?.playerIsName = value }
   var connectionText = tr("Not connected") + " · —"
     set(value) { field = value; screen.connection = value; mirror?.screen?.connection = value }
   var hint = tr("READY")
     set(value) { field = value; screen.hint = value; mirror?.screen?.hint = value }
+  /** The hint came from the computer or game (its own words, English capitals). */
+  var hintFromGame = false
+    set(value) { field = value; screen.hintFromGame = value; mirror?.screen?.hintFromGame = value }
   enum class Light { OFF, CONNECTED, BUSY, SLOW, LOST;
     val color get() = ConnectionIndicator.Light.valueOf(name).color
     val meaning get() = ConnectionIndicator.Light.valueOf(name).meaning
@@ -211,8 +217,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         m.signalDots = signalDots
         m.cellular = cellular
         m.screen.player = player
+        m.screen.playerIsName = playerIsName
         m.screen.connection = connectionText
         m.screen.hint = hint
+        m.screen.hintFromGame = hintFromGame
         m.screen.cellular = cellular
       }
     }
