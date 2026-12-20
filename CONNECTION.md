@@ -23,7 +23,7 @@ independent of analog sequences and apply once across both routes.
 Accepted repeats must reach a working route before the receiver's freshness
 window expires. Queued candidates own no input until promotion. The desktop
 enforces authoritative activity and refreshes native output as documented in
-[the desktop state machine](../macos/tests/direct-upgrade-state-machine.md).
+[the desktop state machine](docs/desktop-connection.md).
 
 The normal unit suite runs 3,000 seeded model runs through the real session,
 pacer, planner and journal. Recording transports introduce send failures and a
