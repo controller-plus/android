@@ -857,8 +857,7 @@ object Fonts {
   private var scriptBold: Typeface? = null
   fun pixel(bold: Boolean): Typeface {
     val a = assets ?: return Typeface.MONOSPACE
-    // A language the pixel face cannot spell (Greek, Cyrillic, Arabic, Indic, CJK, Vietnamese...)
-    // gets a narrow sans for the same slots, never pixel Latin mixed with fallback letters.
+    // Keep a readable fallback if a future catalog needs characters outside the bundled LCD faces.
     if (!L10n.catalog.pixelSafe) {
       if (bold) return scriptBold ?: Typeface.create("sans-serif-condensed", Typeface.BOLD).also { scriptBold = it }
       return scriptRegular ?: Typeface.create("sans-serif-condensed", Typeface.NORMAL).also { scriptRegular = it }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.4 (2026-12-21)
+
+The LCD now uses pixel lettering in all 61 supported languages, including joined letters and vowel marks.
+
 ## 1.22.3 (2026-12-21)
 
 - The big Enter key on the keyboard that types on your computer shows its name in the phone's language, as on iPhone. A game's own keyboard keeps the game's label.

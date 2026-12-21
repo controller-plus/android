@@ -5,6 +5,32 @@ Modified version: the Turkish letters Ğ ğ İ ı Ş ş and a dotted small i (st
 the font's own grid from its own letters and accents by scripts/extend_silkscreen.py. The
 modified fonts keep the family name (this font has no Reserved Font Name) and this license.
 
+Controller+ LCD extension, December 2026
+
+Additional Latin accents and Azerbaijani letters follow the Silkscreen grid.
+Greek, Cyrillic, Arabic, Hebrew, Thai, Devanagari, Bengali, Gujarati, Gurmukhi,
+Kannada, Malayalam, Odia, Tamil and Telugu outlines use pixel grids derived
+from Noto Sans, retaining script-specific shaping and positioning data.
+https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf
+Copyright 2015-2021 Google LLC. All Rights Reserved.
+Copyright 2015-2022 Google Inc. All Rights Reserved.
+Copyright 2016 Google Inc. All Rights Reserved.
+Copyright 2017-2022 Google Inc. All Rights Reserved.
+Copyright 2018 Google Inc. All Rights Reserved.
+Copyright 2018-2022 Google Inc. All Rights Reserved.
+Copyright 2019 Google Inc. All Rights Reserved.
+Copyright 2019 Google LLC. All Rights Reserved.
+Copyright 2019-2022 Google Inc. All Rights Reserved.
+Copyright 2019-2022 Google LLC. All Rights Reserved.
+
+The additional Chinese, Japanese and Korean glyphs are scaled subsets of
+the fourteen-row Adventure Pixel CJK derivatives of GNU Unifont 17.0.05.
+Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
+Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp,
+Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.
+
+These extensions and the complete fonts use the SIL Open Font License below.
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://scripts.sil.org/OFL

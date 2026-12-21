@@ -378,17 +378,24 @@ class L10nTest {
     val bold = File("src/main/assets/fonts/Silkscreen-Bold.ttf")
     val coverage = PixelCoverage(PixelCoverage.cmap(font.readBytes()).intersect(PixelCoverage.cmap(bold.readBytes())))
     assertTrue(coverage.coversAll(listOf("SCAN QR CODE · 3 MS", "Scan a new one?")))
-    assertFalse(coverage.coversAll(listOf("Сканировать")))
-    assertFalse(coverage.coversAll(listOf("扫描")))
-    assertFalse(L10n.parse("ru", """{"Back":"Назад"}""", coverage).pixelSafe)
+    assertTrue(coverage.coversAll(listOf("Сканировать")))
+    assertTrue(coverage.coversAll(listOf("扫描")))
+    assertTrue(L10n.parse("ru", """{"Back":"Назад"}""", coverage).pixelSafe)
     assertTrue(L10n.parse("de", """{"Back":"Zurück {0}"}""", coverage).let { it.pixelSafe || !coverage.covers('ü'.code) })
     // Symbols English shares (arrows, triangles, stars, the text-style selector) never decide it.
     assertTrue(coverage.coversAll(listOf("▲\uFE0E▼\uFE0E HAREKET   ◀\uFE0E▶\uFE0E DEĞİŞTİR", "★ PRO AL", "MENÜ → PRO AL", "Görmek için basılı tut")))
-    // The shipped catalogs: Latin languages the face spells keep it (Turkish since its letters
-    // were drawn), those it cannot spell get the narrow sans.
-    fun shipped(tag: String) = L10n.parse(tag, File("src/main/assets/Localization/cp-$tag.json").readText(), coverage)
-    for (tag in listOf("tr", "de", "fr", "es", "pt-BR", "nl", "sv")) assertTrue(tag, shipped(tag).pixelSafe)
-    for (tag in listOf("pl", "cs", "vi", "ru", "el", "ja", "ar")) assertFalse(tag, shipped(tag).pixelSafe)
+    val files = File("src/main/assets/Localization").listFiles()!!.filter { it.name.startsWith("cp-") && it.extension == "json" }
+    assertEquals(60, files.size)
+    for (file in files) {
+      val tag = file.nameWithoutExtension.removePrefix("cp-")
+      val catalog = L10n.parse(tag, file.readText(), coverage)
+      assertTrue(tag, catalog.entries.isNotEmpty() && catalog.pixelSafe)
+      assertTrue(tag, coverage.coversAll(catalog.entries.values.map { it.uppercase(catalog.locale) }))
+    }
+    val incomplete = PixelCoverage(setOf('a'.code))
+    assertFalse(incomplete.coversAll(listOf("á")))
+    assertFalse(incomplete.coversAll(listOf("Ω")))
+
   }
 
   @Test fun keyHintsReadFromTheRightInRightToLeft() {

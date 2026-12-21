@@ -307,7 +307,7 @@ class CrashReportsTest {
       L10n.use(catalog); checkFit(tag, m, report, problems); count++
     }
     println("CRASH REPORTS FIT pixel face, $count languages\n" + report.joinToString("\n") + "\nPROBLEMS\n" + problems.joinToString("\n"))
-    assertTrue("English and the Latin languages", count >= 20)
+    assertEquals("Every shipped language uses the LCD font", 61, count)
     assertEquals(emptyList<String>(), problems)
   }
 }

@@ -532,16 +532,17 @@ object LocaleMatch {
 /** The characters a font draws, read from its cmap table (formats 4 and 12). */
 class PixelCoverage(private val codePoints: Set<Int>) {
   fun covers(cp: Int) = cp in codePoints
-  /** Whether this face draws every letter and digit of [texts], the rule iOS uses
-   *  (`L10n.pixelFaceFits`). Symbols, punctuation and marks (▲ ◀ ★ →, the text-style selector)
-   *  do not decide it: English draws them through the system fallback too, and counting them
-   *  had taken the pixel face from every language. */
+  /** Require letters, digits and combining marks for each script. Symbols and text
+   *  presentation selectors have independent system fallback, just as on iOS. */
   fun coversAll(texts: Collection<String>): Boolean {
     for (s in texts) {
       var i = 0
       while (i < s.length) {
         val cp = s.codePointAt(i); i += Character.charCount(cp)
-        if (!(Character.isAlphabetic(cp) || Character.isDigit(cp) || Character.getType(cp) == Character.OTHER_NUMBER.toInt())) continue
+        if (cp in 0xfe00..0xfe0f || cp in 0xe0100..0xe01ef) continue
+        val type = Character.getType(cp)
+        if (!(Character.isAlphabetic(cp) || Character.isDigit(cp) || type == Character.OTHER_NUMBER.toInt()
+            || type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt())) continue
         if (!covers(cp)) return false
       }
     }
