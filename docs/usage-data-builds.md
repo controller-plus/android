@@ -32,3 +32,8 @@ Examples:
 
 Version numbers, the relay directory (`-PrelayDirectoryUrl=`) and trusted relays
 (`-PtrustedRelayOrigins=`) are unchanged by these options.
+
+To check a built bundle, read its own `BuildConfig` with `dexdump` from the Android SDK
+build-tools: `unzip -o app-release.aab 'base/dex/*' -d bundle` and then
+`dexdump bundle/base/dex/classes.dex | grep -A4 "name *: 'OFFICIAL_ANALYTICS_URL'"`. A first party
+release shows `value : "https://controller.plus/api/events"`; every other build shows `""`.

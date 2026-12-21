@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.22.2 (2026-12-21)
+
+- Marathi: ॲ, as in ॲप ("app"), is now written as the one letter Unicode gives it, so Android no longer draws a dotted circle inside the word on every Marathi screen. The catalog check now refuses a vowel sign written directly after an independent vowel in any Indian script.
+
+## 1.22.1 (2026-12-21)
+
+- Azerbaijani and Uzbek: the "Turn on Usage data first" message is shorter and fits one page, with the same lines as the iPhone app.
+
+## 1.22.0 (2026-12-21)
+
+- New looks with a shine that follows the tilt, the desktop app's words in the phone's language, and app health reports off until you turn on Settings › Crash reports.

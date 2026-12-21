@@ -96,7 +96,7 @@ English is the source and lives in code. Each other language is `app/src/main/as
 
 Game text, player names, finish and game names, codes, key letters and diagnostics sent to support stay exactly as supplied. Supported languages are listed in `app/src/main/res/xml/locales_config.xml` and `LocaleMatch.TAGS`, which must match.
 
-To test, run `python3 scripts/check_catalogs.py` (standard library only). It checks that every listed language other than English has a catalog, that catalogs share the same keys, and that values are nonempty strings with matching placeholders and no duplicate keys. Then run `./gradlew --no-daemon :app:testDebugUnitTest --tests controller.plus.L10nTest --tests controller.plus.L10nTextTest` and switch the app's language in Android settings to look at long and right-to-left text.
+To test, run `python3 scripts/check_catalogs.py` (standard library only). It checks that every listed language other than English has a catalog, that catalogs share the same keys, and that values are nonempty strings with matching placeholders and no duplicate keys. It also refuses a vowel sign written directly after an independent vowel in any Indian script: Marathi ॲ must be the one letter U+0972, because Android draws a dotted circle inside the two-character form U+0905 U+0945. Then run `./gradlew --no-daemon :app:testDebugUnitTest --tests controller.plus.L10nTest --tests controller.plus.L10nTextTest` and switch the app's language in Android settings to look at long and right-to-left text.
 
 ## Validation
 

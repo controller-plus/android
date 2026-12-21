@@ -9,7 +9,9 @@ every value a nonempty string carrying the same {0}, {1}... placeholders (with
 the same counts) as its English key, and all catalogs must share one key set.
 English is the source text in code and has no catalog. Every literal tr("...")
 in the app's Kotlin sources must be a catalog key, so no word reaches a reader in
-English by mistake. Android shows its own permission prompts, so there are no
+English by mistake. No value may put a vowel sign on an independent vowel
+(Marathi U+0905 U+0945 for U+0972): Android draws a dotted circle there.
+Android shows its own permission prompts, so there are no
 localized permission strings to check.
 Exits 1 and lists each problem when anything fails.
 """
@@ -25,6 +27,29 @@ CONFIG = ROOT / "app/src/main/res/xml/locales_config.xml"
 FOLDER = ROOT / "app/src/main/assets/Localization"
 ANDROID_NAME = "{http://schemas.android.com/apk/res/android}name"
 PLACEHOLDER = re.compile(r"\{(\d+)\}")
+
+
+# An independent vowel letter never takes a vowel sign: Unicode gives the one letter instead (Marathi writes U+0972,
+# not U+0905 U+0945), and HarfBuzz, which Android and Chrome draw text with, puts a dotted circle in that gap.
+INDIC_BLOCKS = range(0x0900, 0x0D80, 0x80)
+
+
+def vowel_sign_on_vowel(text):
+    """The first independent vowel directly followed by a vowel sign, as code points, or None. (With a joiner between
+    them, as in U+0905 U+200D U+0945, the pair draws as one letter everywhere.)"""
+    for i, ch in enumerate(text[:-1]):
+        block = ord(ch) & ~0x7F
+        if block not in INDIC_BLOCKS:
+            continue
+        o = ord(ch) - block
+        if not (0x04 <= o <= 0x14 or o in (0x60, 0x61) or (block == 0x0900 and 0x72 <= o <= 0x77)):
+            continue
+        j = i + 1
+        s = ord(text[j]) - block
+        if 0 <= s < 0x80 and ((0x3A <= s <= 0x4C and s not in (0x3C, 0x3D)) or s in (0x55, 0x56, 0x57, 0x62, 0x63)
+                              or (block == 0x0900 and s in (0x4E, 0x4F))):
+            return " ".join(f"U+{ord(c):04X}" for c in text[i:j + 1])
+    return None
 
 
 def declared(config):
@@ -53,6 +78,9 @@ def load(path, problems):
             problems.append(f"{path.name}: empty or non-string value for {key!r}")
         elif Counter(PLACEHOLDER.findall(key)) != Counter(PLACEHOLDER.findall(value)):
             problems.append(f"{path.name}: placeholders differ from English in {key!r}")
+        elif seq := vowel_sign_on_vowel(value):
+            problems.append(f"{path.name}: {key!r} puts a vowel sign on an independent vowel ({seq}); "
+                            "write the one letter (Marathi: U+0972), or Android draws a dotted circle there")
     return data
 
 
