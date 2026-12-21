@@ -17,6 +17,7 @@ class FeedbackPlayer(private val context:Context) {
  var result:(JSONObject)->Unit={}
  private val prefs=GameFeedbackPreferences(context.getSharedPreferences("feedback",Context.MODE_PRIVATE))
  private val warnings=GameFeedbackWarnings()
+ private val rumbleGate=GameRumbleGate()
  var notice:(String)->Unit={}
  fun view(view:JSONObject){warnings.view(view,vibration,sound)?.let(notice)}
  var sound:Boolean
@@ -49,7 +50,7 @@ class FeedbackPlayer(private val context:Context) {
  private val base=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).callTimeout(5,TimeUnit.SECONDS).build()
  fun connect(pairing:Pairing){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{connect(pairing)};return};if(disposed)return;warnings.reset();pendingCatalog?.let{handler.removeCallbacks(it)};pendingCatalog=null;cancelDownloads();stop();catalog=emptyMap();catalogAt=Long.MIN_VALUE/2;origin=URI(pairing.endpoint.replaceFirst("ws","http")).let{URI(it.scheme,null,it.host,it.port,"/",null,null)};pin=pairing.fingerprint;scope=pairing.room;active=true}
  fun setActive(value:Boolean){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{setActive(value)};return};if(disposed&&value)return;active=value;stop();if(value)catalog.values.forEach{queueLoad(it)}else cancelDownloads()}
- fun stop(channel:String="all"){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{stop(channel)};return};if(channel!="vibration"){streams.forEach{pool.stop(it)};streams.clear()};if(channel!="sound")vibrator.cancel()}
+ fun stop(channel:String="all"){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{stop(channel)};return};if(channel!="vibration"){streams.forEach{pool.stop(it)};streams.clear()};if(channel!="sound"){rumbleGate.clear();vibrator.cancel()}}
  fun clearCache(){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{clearCache()};return};cancelDownloads();stop();for(key in samples.keys.filter{!it.startsWith("builtin:")}){samples.remove(key)?.let{pool.unload(it.id);loaded.remove(it.id)}};folder.listFiles()?.filter{!it.name.startsWith("builtin-")}?.forEach{it.delete()}}
  fun close(){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{close()};return};pendingCatalog?.let{handler.removeCallbacks(it)};disposed=true;cancelDownloads();setActive(false);executor.shutdownNow();handler.removeCallbacksAndMessages(null);pool.release()}
  private fun id(s:String)=s.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"))
@@ -93,8 +94,28 @@ class FeedbackPlayer(private val context:Context) {
   } catch(_:Exception){return false}
  }
  private fun haptic(events:JSONArray):Boolean {if(!vibration||!vibrator.hasVibrator())return false;var duration=0;for(i in 0 until events.length()){val e=events.getJSONObject(i);duration=maxOf(duration,(e.optDouble("atMs")+e.optDouble("durationMs")).toInt())};if(duration<=0)return false;val timings=mutableListOf<Long>();val amplitudes=mutableListOf<Int>();var at=0;while(at<duration){val end=minOf(duration,at+5);var intensity=0.0;for(i in 0 until events.length()){val e=events.getJSONObject(i);if(at>=e.optDouble("atMs")&&at<e.optDouble("atMs")+e.optDouble("durationMs"))intensity=maxOf(intensity,e.optDouble("intensity"))};val amp=if(intensity<=0)0 else if(vibrator.hasAmplitudeControl())(intensity*255).toInt().coerceAtLeast(1) else VibrationEffect.DEFAULT_AMPLITUDE;if(amplitudes.lastOrNull()==amp)timings[timings.lastIndex]+=end-at else {timings.add((end-at).toLong());amplitudes.add(amp)};at=end};vibrator.vibrate(VibrationEffect.createWaveform(timings.toLongArray(),amplitudes.toIntArray(),-1));return true}
- fun play(f:JSONObject){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{play(f)};return};val mode=f.optString("mode");if(mode=="stop"){val channel=f.optString("channel","all");if(channel in listOf("all","sound","vibration"))stop(channel);return};if(!active||disposed)return;val now=SystemClock.elapsedRealtime();tokens=minOf(20.0,tokens+(now-last)*.01);last=now;fun report(value:String){val request=f.optString("id");if(id(request))result(JSONObject().put("id",request).put("status",value))};if(tokens<1){report("rate_limited");return};tokens--
-  if(mode=="rumble"){val low=f.optDouble("low");val high=f.optDouble("high");val ms=f.optDouble("durationMs");if(!low.isFinite()||!high.isFinite()||!ms.isFinite()||low !in 0.0..1.0||high !in 0.0..1.0||ms !in 0.0..5000.0)return;warnings.cue(ms>0&&maxOf(low,high)>0,false,vibration,sound)?.let(notice);vibrator.cancel();val played=haptic(JSONArray().put(JSONObject().put("atMs",0).put("durationMs",ms).put("intensity",maxOf(low,high))));report(if(played)"played"else"unavailable");return}
+ fun play(f:JSONObject){if(Looper.myLooper()!=Looper.getMainLooper()){
+   val arrived=SystemClock.elapsedRealtime()
+   handler.post {
+     if(f.optString("mode")!="rumble" || f.optDouble("durationMs")<=0 ||
+        maxOf(f.optDouble("low"),f.optDouble("high"))<=0 || SystemClock.elapsedRealtime()-arrived<=120) play(f)
+     else if(id(f.optString("id"))) result(JSONObject().put("id",f.optString("id")).put("status","rate_limited"))
+   };return
+  };val mode=f.optString("mode");if(mode=="stop"){val channel=f.optString("channel","all");if(channel in listOf("all","sound","vibration"))stop(channel);return};if(!active||disposed)return;val now=SystemClock.elapsedRealtime();tokens=minOf(20.0,tokens+(now-last)*.01);last=now;fun report(value:String){val request=f.optString("id");if(id(request))result(JSONObject().put("id",request).put("status",value))}
+  if(mode=="rumble"){
+    val low=f.optDouble("low");val high=f.optDouble("high");val ms=f.optDouble("durationMs")
+    if(!low.isFinite()||!high.isFinite()||!ms.isFinite()||low !in 0.0..1.0||high !in 0.0..1.0||ms !in 0.0..5000.0)return
+    val power=maxOf(low,high)
+    if(ms==0.0||power==0.0){stop("vibration");report("played");return}
+    if(tokens<1||!rumbleGate.allow(now,ms,power)){report("rate_limited");return}
+    tokens--
+    warnings.cue(true,false,vibration,sound)?.let(notice)
+    vibrator.cancel()
+    val played=haptic(JSONArray().put(JSONObject().put("atMs",0).put("durationMs",ms).put("intensity",power)))
+    report(if(played)"played" else "unavailable")
+    return
+  }
+  if(tokens<1){report("rate_limited");return};tokens--
   val name=f.optString("cue");val volume=f.optDouble("volume",1.0);if(mode!="cue"||!id(name)||!volume.isFinite()||volume !in 0.0..1.0)return;val custom=catalog[name];val fallback=builtin.optJSONObject(custom?.optString("fallback")?:name)?:builtin.getJSONObject("ui.tap");val selected=custom?:fallback;val pattern=f.optJSONArray("pattern")?:selected.optJSONArray("pattern")?:fallback.getJSONArray("pattern");if(!pattern(pattern))return;var played=haptic(pattern);var usedFallback=custom==null&&!builtin.has(name)
   warnings.cue((0 until pattern.length()).any{pattern.getJSONObject(it).optDouble("intensity")>0},volume>0,vibration,sound)?.let(notice)
   if(sound){

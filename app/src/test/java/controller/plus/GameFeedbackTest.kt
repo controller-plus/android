@@ -8,6 +8,17 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class GameFeedbackTest {
+  @Test fun shortRumblesDoNotRenewUntilQuiet() {
+    val gate = GameRumbleGate()
+    assertTrue(gate.allow(0,115.0,0.6))
+    for (tick in 1..360) assertFalse(gate.allow(tick * 2000L / 360,115.0,0.6))
+    assertTrue(gate.allow(2010,170.0,1.0))
+    assertTrue(gate.allow(2020,0.0,0.0))
+    assertTrue(gate.allow(2030,95.0,0.4))
+    assertTrue(gate.allow(2300,95.0,0.4))
+    assertTrue(gate.allow(2310,250.0,0.4))
+    assertTrue(gate.allow(2435,250.0,0.4))
+  }
   private fun prefs(initial: Map<String,Boolean> = emptyMap()): SharedPreferences {
     val values=initial.toMutableMap()
     val editor=Proxy.newProxyInstance(javaClass.classLoader,arrayOf(SharedPreferences.Editor::class.java)) {p,m,a->

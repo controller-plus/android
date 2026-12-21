@@ -55,3 +55,21 @@ internal class GameFeedbackWarnings {
     }
   }
 }
+
+// An impact must end even if the same collision keeps sending pulses.
+// Preserve continuous gamepad rumble, stops and stronger follow-up impacts.
+internal class GameRumbleGate {
+  private var quietUntil = 0L
+  private var strength = 0.0
+  fun clear() { quietUntil = 0; strength = 0.0 }
+  fun allow(now: Long, duration: Double, next: Double): Boolean {
+    if (duration <= 0 || duration >= 250 || next <= 0) { clear(); return true }
+    if (now < quietUntil && next <= strength + 0.02) {
+      quietUntil = maxOf(quietUntil, now + 80)
+      return false
+    }
+    quietUntil = now + duration.toLong() + 35
+    strength = next
+    return true
+  }
+}
