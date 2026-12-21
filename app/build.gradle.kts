@@ -38,8 +38,8 @@ android {
     applicationId = "controller.plus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 55
-    versionName = "1.22.6"
+    versionCode = 56
+    versionName = "1.22.7"
     testInstrumentationRunner = (project.findProperty("testRunner") as String?) ?: "controller.plus.ControllerSmokeTest"
     ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     externalNativeBuild {

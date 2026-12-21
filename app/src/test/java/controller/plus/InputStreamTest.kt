@@ -57,6 +57,33 @@ class InputStreamTest {
     return Fixture(session, peer, socket, journal, clock)
   }
 
+  @Test fun analogSweepToDesktopPeerAndBluetooth() {
+    val f = fixture()
+    try {
+      for (radius in listOf(84f, 122f, 126f)) {
+        assertArrayEquals(floatArrayOf(0f,0f), touchStickVector(.02f * radius, 0f, radius), 0f)
+        assertArrayEquals(floatArrayOf(-.6f,.8f), touchStickVector(-3 * radius, 4 * radius, radius), .0001f)
+        var previous = 0
+        var bluetooth = 128
+        for (percent in 5..95 step 5) {
+          val v = touchStickVector(radius * percent / 100, 0f, radius)
+          val state = f.session.controls
+          state.axes[0] = v[0].toDouble()
+          if (percent == 50) assertEquals(.45, state.axes[0], .001)
+          f.session.sendInput(force = true)
+          val raw = f.peer.inputs.last()[6].toInt()
+          assertTrue(raw > previous && raw < 127)
+          val report = BluetoothGamepadReport.encode(state.axes,state.buttons)[0].toInt() and 255
+          assertTrue(report > bluetooth && report < 255)
+          bluetooth = report
+          previous = raw
+        }
+        f.session.neutral()
+        assertEquals(0, f.peer.inputs.last()[3].toInt() and 1)
+      }
+    } finally { f.session.close() }
+  }
+
   @Test fun liveHoldRefreshesButReleaseBecomesSilentWithoutNewButtonRevisions() {
     val f = fixture(); val session = f.session
     try {

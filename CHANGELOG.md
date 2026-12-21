@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.7 (2026-12-22)
+
+Touch sticks use the whole circle. Push a little to aim, halfway for a steady pace and out to the rim for full speed. The same response applies to a game QR and a computer acting as a virtual gamepad.
+
 ## 1.22.6 (2026-12-22)
 
 Repeated short game impacts no longer restart the motor continuously. Stronger hits, stop commands and sustained virtual gamepad rumble remain available.

@@ -134,9 +134,15 @@ class PartsInstrumentation : Instrumentation() {
             touch(p, MotionEvent.ACTION_UP, xy[0], xy[1])
           }
           "stick" -> {
-            val i = if (c.sends == "stick.right") 1 else 0; val xy = at(c.center); val reach = (if (l.compact) c.radius!! - c.cap!! * .92 else c.radius!! * .72) * (p.drawnRect.width() / p.layout.width)
+            val i = if (c.sends == "stick.right") 1 else 0; val xy = at(c.center); val reach = c.radius!! * (p.drawnRect.width() / p.layout.width)
             val down = SystemClock.uptimeMillis()
-            touch(p, MotionEvent.ACTION_DOWN, xy[0], xy[1], down); touch(p, MotionEvent.ACTION_MOVE, xy[0] + reach.toFloat() * 1.2f, xy[1], down)
+            touch(p, MotionEvent.ACTION_DOWN, xy[0], xy[1], down)
+            for ((fraction, expected) in listOf(.25f to .193, .5f to .45, .75f to .737)) {
+              touch(p, MotionEvent.ACTION_MOVE, xy[0] + reach.toFloat() * fraction, xy[1], down)
+              val value = pressed().axes[i * 2]
+              if (abs(value - expected) > .01) fail("touch $where ${c.id}", "stick at $fraction gave $value")
+            }
+            touch(p, MotionEvent.ACTION_MOVE, xy[0] + reach.toFloat() * 1.2f, xy[1], down)
             val now = pressed()
             if (now.axes[i * 2] < .99 || abs(now.axes[i * 2 + 1]) > .01 || now.axes[(1 - i) * 2] != 0.0) fail("touch $where ${c.id}", "stick ${c.sends}: ${now.axes.toList()}")
             touch(p, MotionEvent.ACTION_UP, xy[0] + reach.toFloat() * 1.2f, xy[1], down)

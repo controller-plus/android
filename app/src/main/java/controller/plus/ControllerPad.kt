@@ -42,6 +42,16 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
+// The thumb uses the whole well, independently of the painted cap travel.
+// Match the radial response of the iOS and browser controllers.
+internal fun touchStickVector(dx: Float, dy: Float, radius: Float): FloatArray {
+  val length = hypot(dx, dy)
+  if (!radius.isFinite() || radius <= 0f || !length.isFinite() || length <= radius * .04f) return floatArrayOf(0f, 0f)
+  val t = min(1f, (length / radius - .04f) / .92f)
+  val gain = t * (.8f + .2f * t) / length
+  return floatArrayOf(dx * gain, dy * gain)
+}
+
 /**
  * The controller, drawn natively: body, D-pad, face buttons, shoulders, sticks, Select, Start, a
  * MENU key and an LCD built into the body. Pro finishes add animated effects. A port of the iOS
@@ -1484,12 +1494,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   /** A stick's centre and how far a thumb moves it to full push: the built-in one or a part's. */
   private fun stickGeometry(i: Int): Pair<P, Float>? {
-    partStick(i)?.let { s ->
-      val well = s.radius!!.toFloat(); val cap = s.cap!!.toFloat()
-      return s.center.p() to if (layout.kind == PadLayout.Kind.COMPACT) well - cap * .92f else well * .72f
-    }
+    partStick(i)?.let { return it.center.p() to it.radius!!.toFloat() }
     val c = (if (i == 0) layout.leftStick else layout.rightStick) ?: return null
-    return c to if (layout.compact != null) layout.stickWell - layout.stickCap * .92f else layout.stickWell * .72f
+    return c to layout.stickWell
   }
   /** Whether a stick clicks (L3 or R3) when tapped. */
   private fun stickClicks(i: Int) = layout.parts?.let { partStick(i)?.control?.press != null } ?: (layout.compact == null)
@@ -1500,13 +1507,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     return dpadDirections(Pen.angleDeg(dx, dy), console)
   }
   private fun stick(i: Int, x: Float, y: Float): FloatArray {
-    val (c, reach) = stickGeometry(i) ?: return floatArrayOf(0f, 0f)
+    val (c, radius) = stickGeometry(i) ?: return floatArrayOf(0f, 0f)
     val p = design(x, y)
-    var vx = (p.x - c.x) / reach
-    var vy = (p.y - c.y) / reach
-    val length = hypot(vx, vy)
-    if (length > 1) { vx /= length; vy /= length }
-    return floatArrayOf(vx, vy)
+    return touchStickVector(p.x - c.x, p.y - c.y, radius)
   }
 
   private fun screenTouch(action: Int, x: Float, y: Float) = screen.touch(action, x - screen.left, y - screen.top)
