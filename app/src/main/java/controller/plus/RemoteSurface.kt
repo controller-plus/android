@@ -200,6 +200,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     val pen=Pen(mapping,scale)
     super.onDraw(c)
     drawSprite(c,sprite("remote-fittings",RectF(0f,0f,canvasW,canvasH),0f) { cv,p -> paintBodyFittings(cv,p) })
+    drawPressLight(c)
     drawScanRing(c)
     val lamp=RectF(glass.right-4,glass.top+3,glass.right+1,glass.top+10)
     Kit.lamp(c,pen,lamp,light.color,light!=ControllerPad.Light.OFF,false)

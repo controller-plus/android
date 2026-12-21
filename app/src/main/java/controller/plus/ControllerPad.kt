@@ -110,13 +110,13 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   /** Re-reads the trigger placement setting. */
   fun refreshLayout() { reset(); rebuild() }
   var look = ControllerLook.matched("classic")
-    set(value) { if(field==value)return;field=value;theme=value.theme;screen.style=LCDScreen.Style(theme.lcdBack,theme.lcdInk,theme.lcdGlow);clearSprites();invalidate();mirror?.theme=theme }
+    set(value) { if(field==value)return;val wasShiny=shiny;field=value;theme=value.theme;screen.style=LCDScreen.Style(theme.lcdBack,theme.lcdInk,theme.lcdGlow);clearSprites();invalidate();mirror?.theme=theme;if(wasShiny!=shiny)onShinyChange?.invoke() }
   var skinName: String
     get()=look.finish
     set(value) {look=ControllerLook.matched(value)}
   /** Pro effects on or off (and always off when the system removes animations). */
   var animation = true
-    set(value) { if (field != value) { field = value; clearSprites(); invalidate() }; mirror?.effects = value }
+    set(value) { if (field != value) { field = value; clearSprites(); invalidate(); onShinyChange?.invoke() }; mirror?.effects = value }
   /** Before a game is joined the face buttons light up in turn, like an arcade attract loop. */
   var attract = false
     set(value) { if (field != value) { field = value; attractStart = now(); invalidate() }; mirror?.attract = value }
@@ -233,6 +233,19 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     setOnClickListener {val c=Controls();c.buttons[8]=1.0;onInput(c)}
   }
   var theme = PadTheme.classic; private set
+  /** The phone's tilt for a shiny look (LookTilt.kt): the metal's light, the sheen and gold keys follow it. */
+  var shine = LookLight.REST; private set
+  /** The look's light follows the phone's tilt. */
+  val shiny get() = LookTilt.reacts(theme)
+  /** Called when the look or the effects switch changes whether the light follows the tilt. */
+  var onShinyChange: (() -> Unit)? = null
+  fun setShine(next: LookLight) {
+    if (next == shine) return
+    shine = next
+    // Gold keys are drawn with their glint: their sprites go, and are drawn again with the new light.
+    if (theme.keyMetal != null) sprites.keys.removeAll { it.startsWith("dpad:") || it.startsWith("face:") }
+    invalidate()
+  }
   var layout = PadLayout.make(complete = false, twoButtons = false, analog = false); private set
 
   private val haptics = Haptics.get(context)
@@ -494,6 +507,13 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     // the band's inner half, so it reads as a thin pipe at the well's edge, glowing outward.
     if (attract && scanRingShown) drawScanRing(c, direct)
     part(c, direct, "fittings", RectF(0f, 0f, l.width, l.height), 0f) { cv, pen -> paintFittings(cv, pen) }
+    // A press's light: over the fittings, under every cap and the screen.
+    if (direct == null) drawPressLight(c) else {
+      c.save()
+      c.concat(Matrix(direct.m).apply { preConcat(inverse) })
+      drawPressLight(c)
+      c.restore()
+    }
     // Inner L2 / R2 sit in the body beside the screen.
     if (l.innerTriggers) for (left in listOf(true, false)) {
       val down = pressed.buttons[if (left) 6 else 7] > 0.5
@@ -952,6 +972,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       if (theme.controlFX != PadTheme.FX.NONE && animation && glow != null) pen.radial(c, path, intArrayOf(Colors.alpha(glow, 0.5f), Color.TRANSPARENT), tip.x, tip.y, a * 0.8f)
     }
     if (theme.controlFX == PadTheme.FX.NEON) pen.stroke(c, path, Colors.alpha(theme.controlAccent[0], 0.85f), 2.5f, theme.controlAccent[0], 8f)
+    LookPattern.keyGlint(c, pen, path, cen.x, cen.y, a, theme.keyMetal, shine)
     theme.dpadRim?.let {pen.stroke(c,path,it,2.5f)}
     // A held direction lights its own arm: nothing at the hub, full from the arm's root to its tip.
     for ((i, x, y) in listOf(Triple(12, 0f, -1f), Triple(13, 0f, 1f), Triple(14, -1f, 0f), Triple(15, 1f, 0f))) {
@@ -1039,6 +1060,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       val gloss = Path().apply { addOval(RectF(cpos.x - r * 0.62f, cpos.y - r * 0.86f, cpos.x + r * 0.62f, cpos.y - r * 0.14f), Path.Direction.CW) }
       pen.linear(c, gloss, intArrayOf(Colors.alpha(Color.WHITE, if (down) 0.25f else 0.55f), Colors.alpha(Color.WHITE, 0f)), cpos.x, cpos.y - r * 0.86f, cpos.x, cpos.y - r * 0.14f)
     }
+    if (icon == null && !neon) LookPattern.keyGlint(c, pen, circle, cpos.x, cpos.y, r, theme.keyMetal, shine)
     // A mixed look rims its caps in their ink: a menu key's is white, as its mark is.
     theme.buttonRims[position]?.let {pen.stroke(c,circle,if (icon != null) Color.WHITE else it,2.5f)}
     // The held light is part of the cap, so a check that hides the legend still sees it.
@@ -1242,13 +1264,37 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val pass = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
     c.clipPath(shell)
     var animating = false
+    // Polished metal's light, still or following the tilt, above the body and beneath every fitting.
+    if (theme.texture == PadTheme.Texture.METAL) { c.save(); c.concat(mapping); LookPattern.metal(c, RectF(0f, 0f, layout.width, layout.height), layout.bodyPath(), theme, shine); c.restore() }
     if (effectsOn) {
       FinishPaint.body(c, shell, theme, width.toFloat(), height.toFloat(), time / 1000f)
-      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), time, density)
+      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), time, density, LookTilt.sheenShift(shine) * bounds(shell).width())
       animating = true
     }
     // Before a game the one light is SCAN QR's ([drawScanRing]); otherwise the face buttons light in turn.
     if (attract && !scanRingShown && ValueAnimator.areAnimatorsEnabled()) { drawAttract(c, time); animating = true }
+    c.restoreToCount(pass)
+    if (animating && isShown) postInvalidateOnAnimation()
+  }
+
+  /** The shell and its flaps in view pixels, with the layout and mapping it was made for. */
+  private var pressOutline: Triple<PadLayout, String, Path>? = null
+  /**
+   * A press's light (sparks and pixel bits), as iPhone's PadStack.pressLight (Kaan, 21 Dec 2026:
+   * "when I press a button - the effects should radiate from under the buttons - over the
+   * controller - ... includin the buttonpad"): it starts under the pressed cap and spreads over
+   * the wells, the button pad and the shell, inside the shell and its flaps; every cap and the
+   * screen are drawn over it.
+   */
+  private fun drawPressLight(c: Canvas) {
+    if (bursts.isEmpty() && pixelBursts.count == 0) return
+    val time = now()
+    val placed = mapping.toShortString()
+    val outline = pressOutline?.takeIf { it.first === layout && it.second == placed }?.third
+      ?: glowSilhouette().fold(Path()) { all, part -> all.apply { op(part, Path.Op.UNION) } }.apply { transform(mapping) }.also { pressOutline = Triple(layout, placed, it) }
+    val pass = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+    c.clipPath(outline)
+    var animating = false
     if (bursts.isNotEmpty()) { drawBursts(c, time); animating = true }
     if (pixelBursts.draw(c, time)) animating = true
     c.restoreToCount(pass)

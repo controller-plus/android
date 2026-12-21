@@ -343,6 +343,7 @@ class LCDScreen(context: Context) : View(context) {
     set(value) { if(field!=value) {field=value;invalidate()} }
 
   var message: String? = null; private set
+  private var messageOverMenu = false
   internal val noticeReader = NoticeReader()
   private var messageDeadline = 0L
   private val pageNotice = Runnable { invalidate() }
@@ -422,14 +423,17 @@ class LCDScreen(context: Context) : View(context) {
   }
 
   /** Shows a message for a moment, over whatever the screen was showing. A game's or computer's
-   *  own words ([fromGame]) keep English capitals; the app's take its language's. */
-  fun say(value: String, seconds: Double = 2.6, fromGame: Boolean = false) =
-    sayCapitals(if (fromGame) L10n.englishCapitals(value) else L10n.upper(value), seconds)
+   *  own words ([fromGame]) keep English capitals; the app's take its language's. [overMenu]: the
+   *  open menu's own row answers a press with it (a choice it cannot make yet), so it shows over
+   *  the menu at once, as on iPhone; other messages wait for the menu to close. */
+  fun say(value: String, seconds: Double = 2.6, fromGame: Boolean = false, overMenu: Boolean = false) =
+    sayCapitals(if (fromGame) L10n.englishCapitals(value) else L10n.upper(value), seconds, overMenu)
   /** As [say], for the app's line with a computer's or player's name in it ("Forgot {0}"): each
    *  part in its capitals, the name by the name rule ([L10n.formatParts] with an [L10n.Name]). */
   fun say(parts: List<L10n.Part>, seconds: Double = 2.6) = sayCapitals(L10n.upper(parts), seconds)
-  private fun sayCapitals(capitals: String, seconds: Double) {
+  private fun sayCapitals(capitals: String, seconds: Double, overMenu: Boolean = false) {
     message = capitals
+    messageOverMenu = overMenu && menu != null
     noticeReader.reset()
     messageDeadline = SystemClock.uptimeMillis() + (seconds * 1000).toLong()
     handler.removeCallbacks(expireMessage)
@@ -441,6 +445,7 @@ class LCDScreen(context: Context) : View(context) {
   fun clearMessage() {
     handler.removeCallbacks(expireMessage)
     message = null
+    messageOverMenu = false
     invalidate()
     announce()
   }
@@ -761,6 +766,7 @@ class LCDScreen(context: Context) : View(context) {
         // and a computer's name in them follows the name rule.
         drawMessage(c, L10n.upper(StatusCatalog.lcdParts(s, remote = keepsConnectionHeader)), s.code)
       }
+      msg != null && messageOverMenu -> drawMessage(c, msg)
       m != null && m.key == "Menu" -> drawMenu(c, m)
       msg != null -> drawMessage(c, msg)
       m != null -> drawMenu(c, m)

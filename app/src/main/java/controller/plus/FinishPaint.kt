@@ -8,7 +8,8 @@ import kotlin.math.*
 internal object FinishPaint {
   private val fxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   /** Shell light is above the body and below every control, including the LCD. */
-  fun shell(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, density: Float) {
+  /** [shift] moves a glossy sweep across by that many pixels while the phone moves (LookTilt.sheenShift). */
+  fun shell(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, density: Float, shift: Float = 0f) {
     when (theme.fx) {
       PadTheme.FX.NEON -> drawNeon(c, out, theme, time, density)
       PadTheme.FX.RAINBOW -> {
@@ -18,7 +19,7 @@ internal object FinishPaint {
         }
         c.drawPath(out,fxPaint);fxPaint.shader=null
       }
-      PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO, PadTheme.FX.SHEEN -> drawSheen(c,out,theme,width,height,time)
+      PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO, PadTheme.FX.SHEEN -> drawSheen(c,out,theme,width,height,time,shift)
       else -> {}
     }
   }
@@ -67,7 +68,7 @@ internal object FinishPaint {
     glowStroke(c, segment, Color.WHITE, 5f * density, 8f * density)
   }
 
-  private fun drawSheen(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long) {
+  private fun drawSheen(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, shift: Float = 0f) {
     val w = width.toFloat()
     val h = height.toFloat()
     c.save()
@@ -77,7 +78,7 @@ internal object FinishPaint {
     val f = (time % duration) / duration.toFloat()
     val l0 = -0.6f + 1.8f * f
     val l2 = -0.2f + 1.8f * f
-    val x0 = 0f
+    val x0 = shift
     val y0 = 0.2f * h
     val dx = w
     val dy = 0.6f * h
@@ -136,15 +137,9 @@ internal object FinishPaint {
           y+=6;row++
         }
       }
-      PadTheme.Texture.CAMO -> {
-        val colors=listOf("#3b4529","#8a7a4f","#2c2a1e","#56603d").map(Colors::hex)
-        repeat(70) {
-          val x=rand()*layout.width;val y=rand()*layout.height;val r=18+rand()*46
-          val blob=Path()
-          repeat(9) { k ->val a=k/9f*PI.toFloat()*2;val rr=r*(.6f+rand()*.6f);val px=x+cos(a)*rr;val py=y+sin(a)*rr*.7f;if(k==0)blob.moveTo(px,py)else blob.lineTo(px,py) }
-          blob.close();pen.fillPath(c,blob,Colors.alpha(colors[(rand()*4).toInt()%4],.85f))
-        }
-      }
+      PadTheme.Texture.CAMO -> LookPattern.camo(c, pen, RectF(0f, 0f, layout.width, layout.height), theme.pattern)
+      PadTheme.Texture.DIGITAL -> LookPattern.pixels(c, pen, RectF(0f, 0f, layout.width, layout.height), theme.pattern)
+      // Metal's light is drawn in the pad's effect pass (LookPattern.metal), so it can follow the tilt.
       else -> {}
     }
     c.restore()

@@ -444,6 +444,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
       val area = RectF(if (isGas) gasRect else brakeRect).apply { inset(-30f, -16f) }
       drawSprite(c, sprite("pedal:$isGas:$v", area, 10f, slot = "pedal:$isGas", keep = 6) { cv, pen -> paintPedal(cv, pen, isGas, v) })
     }
+    drawPressLight(c)
     val shift = instruments.shift
     val lit = if (shift) { if ((now() / 120) % 2 == 0L) 10 else 0 } else ((instruments.rpm ?: gas) * 10).roundToInt()
     // Before a game the shift lights rest: the ring round SCAN QR is the light to follow.

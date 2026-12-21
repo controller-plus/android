@@ -21,8 +21,8 @@ import kotlin.math.roundToLong
 
 // App health for the first-party analytics (README › App health). Every collector keeps a few
 // counters in fixed space and hands a finished summary to Analytics.perf, which builds, saves and
-// sends it on its own worker. Nothing here runs while usage data is off, and nothing is recorded
-// per frame, input or packet.
+// sends it on its own worker. Nothing here runs unless Settings › Crash reports is on (off until
+// the player turns it on, and only with Usage data), and nothing is recorded per frame, input or packet.
 
 /** The screen a health record was taken on, as the event contract names it. */
 object PerfScreen {
@@ -330,8 +330,8 @@ object ProcessHealth {
 
 /**
  * Smoothness and the launch time of one activity window, from Android's frame metrics, counted on
- * a background thread. The listener is attached only while the window is visible and usage data
- * is on, and removed when it stops; the thread is started the first time it is needed.
+ * a background thread. The listener is attached only while the window is visible and Crash
+ * reports is on, and removed when it stops; the thread is started the first time it is needed.
  */
 class FrameWatch(private val window: Window, created: Long = SystemClock.uptimeMillis()) {
   companion object {
@@ -386,7 +386,7 @@ class FrameWatch(private val window: Window, created: Long = SystemClock.uptimeM
 
   /** Main thread, when the window becomes visible. */
   fun start() {
-    if (attached || !Analytics.active) return
+    if (attached || !Analytics.healthActive) return
     val hz = runCatching { window.decorView.display?.refreshRate }.getOrNull() ?: 60f
     val interval = (1e9 / hz.coerceIn(24f, 240f)).toLong()
     val h = handler ?: handler().also { handler = it }
@@ -413,7 +413,7 @@ class FrameWatch(private val window: Window, created: Long = SystemClock.uptimeM
     }
   }
 
-  /** Usage data went off: stop and forget everything counted. */
+  /** Crash reports (or Usage data) went off: stop and forget everything counted. */
   fun reset() {
     detach()
     handler?.post { running = false; launchPending = false; counter.reset(); elapsed = 0 }
@@ -448,7 +448,7 @@ object Perf {
   private val visit = VisitMeter { SystemClock.elapsedRealtime() }
   private val link = LinkMeter { SystemClock.elapsedRealtime() }
 
-  fun visitStart() { if (Analytics.active) visit.start() }
+  fun visitStart() { if (Analytics.healthActive) visit.start() }
 
   fun visitTick() { visit.tick()?.let { send("perf_visit", mapOf("activeMs" to it, "reason" to "interval")) } }
 
@@ -459,17 +459,17 @@ object Perf {
 
   /** One round trip from the connection's ping probe. */
   fun ping(route: String, ms: Double) {
-    if (!Analytics.active) return
+    if (!Analytics.healthActive) return
     link.sample(route, ms)?.let { send("perf_link", it) }
   }
 
-  fun reconnect() { if (Analytics.active) link.reconnect() }
+  fun reconnect() { if (Analytics.healthActive) link.reconnect() }
 
   fun linkTick() { link.tick()?.let { send("perf_link", it) } }
 
   fun linkFlush() { link.flush()?.let { send("perf_link", it) } }
 
-  /** Usage data went off: nothing measured before is reported later. */
+  /** Crash reports (or Usage data) went off: nothing measured before is reported later. */
   fun reset() { visit.reset(); link.reset() }
 
   private fun send(name: String, fields: Map<String, Any>) = Analytics.perf(name, fields)

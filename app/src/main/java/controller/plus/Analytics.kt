@@ -160,7 +160,7 @@ class EventQueue(private val max: Int = 300, private val batch: Int = 50, privat
     }
   }
 
-  private class Entry(val seq: Long, val json: String, val size: Int, val version: String, val session: String?)
+  private class Entry(val seq: Long, val json: String, val size: Int, val version: String, val session: String?, val health: Boolean)
   private val entries = ArrayDeque<Entry>()
   private var seq = 0L
   val size get() = entries.size
@@ -173,7 +173,7 @@ class EventQueue(private val max: Int = 300, private val batch: Int = 50, privat
     val size = utf8(json)
     // The batch fields take about 140 bytes; an event that cannot fit a batch alone is never kept.
     if (size > MAX_EVENT || !AppVersion.valid(version)) return false
-    entries.addLast(Entry(++seq, json, size, version, session?.takeIf { SESSION.matches(it) }))
+    entries.addLast(Entry(++seq, json, size, version, session?.takeIf { SESSION.matches(it) }, clean.optString("n").startsWith("perf_")))
     while (entries.size > max) entries.removeFirst()
     return true
   }
@@ -202,6 +202,9 @@ class EventQueue(private val max: Int = 300, private val batch: Int = 50, privat
   }
 
   fun clear() = entries.clear()
+
+  /** Removes the app health records (perf_*); true when there were any. */
+  fun dropHealth(): Boolean = entries.removeAll { it.health }
 
   /** Saved form: {"v":2,"q":[{"a":version,"s":session,"e":event}, …]}, built from the stored text. */
   fun save(): String {
@@ -374,7 +377,8 @@ class MinuteMeter(private val periodMs: Long, private val clock: () -> Long) {
  * batches. Attribution: the Play install referrer's campaign labels, with no device or click
  * identifiers, read only once the age question has said 13 or over (Sharing: Google Play's
  * Families rules; before that, usage counts serve only to keep the app working). Settings › Usage
- * data turns all of it off, health reports included, and drops what was waiting. Capture and test
+ * data turns all of it off, health reports included, and drops what was waiting. Health reports
+ * (perf_*) also need Settings › Crash reports, which is off until the player turns it on. Capture and test
  * runs send nothing, and builds without an endpoint (self-built copies, debug, or -PanalyticsUrl=)
  * record and send nothing (UsageBuild, docs/usage-data-builds.md).
  */
@@ -400,6 +404,8 @@ object Analytics {
   @Volatile private var generation = 0L
   @Volatile private var request: Call? = null
   @Volatile private var on = false
+  /** Settings › Crash reports, as saved ("health"); it counts only while [on]. */
+  @Volatile private var healthOn = false
   private val playMeter = MinuteMeter(120_000) { SystemClock.elapsedRealtime() }
   private val practiceMeter = MinuteMeter(120_000) { SystemClock.elapsedRealtime() }
   private var practiceMode = ""
@@ -411,10 +417,10 @@ object Analytics {
   @Volatile var language = "en"
   /** The screen in front (a [PerfScreen] value), set by the activity at its checkpoints. */
   @Volatile var screen = "unknown"
-  /** Called on the main thread when recording turns on or off; performance collectors follow it. */
+  /** Called on the main thread when recording or health reports turn on or off; performance collectors follow it. */
   var onActiveChanged: (() -> Unit)? = null
 
-  /** Settings › Usage data. Off: nothing is recorded or sent, attribution and health included. */
+  /** Settings › Usage data. Off: nothing is recorded or sent, attribution and health included, and Crash reports goes off too. */
   var enabled: Boolean
     get() = on
     set(value) {
@@ -422,7 +428,10 @@ object Analytics {
       val edit = p.edit().putBoolean("enabled", value)
       // Exits that happened while it was off are never reported later.
       if (value && !on) edit.putLong(ProcessHealth.CUTOFF, System.currentTimeMillis())
+      // Usage data back on later leaves Crash reports off until the player turns it on.
+      if (!value) edit.putBoolean("health", false)
       edit.apply()
+      if (!value) healthOn = false
       if (on == value) return
       on = value
       if (!value) {
@@ -432,6 +441,32 @@ object Analytics {
       }
       onActiveChanged?.invoke()
     }
+
+  /**
+   * Settings › Crash reports: the app health records (perf_launch, perf_frames, perf_visit, perf_link,
+   * perf_exit). Off until the player turns it on, on every install: no release before 1.22.0 saved
+   * "health", so an upgrade starts with it off too. It needs Usage data, and Usage data off turns it
+   * off. Off: health records waiting to be sent are deleted.
+   */
+  var health: Boolean
+    get() = on && healthOn
+    set(value) {
+      val p = prefs ?: return
+      if (value && !on) return
+      val was = on && healthOn
+      val edit = p.edit().putBoolean("health", value)
+      // Exits from before this moment are never reported.
+      if (value && !was) edit.putLong(ProcessHealth.CUTOFF, System.currentTimeMillis())
+      edit.apply()
+      healthOn = value
+      if (was == value) return
+      // A batch already on its way is left to finish; nothing waiting is sent any more.
+      if (!value) io.execute { if (queue.dropHealth()) persistNow() }
+      onActiveChanged?.invoke()
+    }
+
+  /** Health records are measured: recording, and Crash reports is on. */
+  val healthActive get() = active && healthOn
 
   /** Whether the install's campaign labels may be read and sent: once the age question says 13 or over. */
   var attributionAllowed: () -> Boolean = { false }
@@ -449,6 +484,7 @@ object Analytics {
     val p = c.getSharedPreferences(TAG_PREFS, Context.MODE_PRIVATE)
     prefs = p
     on = p.getBoolean("enabled", true)
+    healthOn = on && p.getBoolean("health", false)
     if (capture) {
       endpoint = null
       return
@@ -480,7 +516,11 @@ object Analytics {
     } else {
       queue.load(s.read())
       // An older release's queue (after an upgrade, or a downgrade and upgrade again) joins the end.
-      if (legacy != null) { queue.load(legacy, append = true); persistNow() }
+      if (legacy != null) queue.load(legacy, append = true)
+      // Health records queued while Crash reports was on, or by a release before it had its own
+      // switch, are deleted unless it is on now.
+      val dropped = !healthOn && queue.dropHealth()
+      if (legacy != null || dropped) persistNow()
     }
     // Moved to the file first, so a crash here keeps the events in one place or the other.
     if (legacy != null) p.edit().remove("queue").apply()
@@ -490,10 +530,10 @@ object Analytics {
   private fun reportExits(context: Context, p: SharedPreferences, gen: Long) {
     if (Build.VERSION.SDK_INT < 30) return
     ProcessHealth.mark(context)
-    if (gen != generation || !active) return
+    if (gen != generation || !healthActive) return
     val cutoff = p.getLong(ProcessHealth.CUTOFF, 0L)
     val (exits, latest) = ProcessHealth.recent(context, cutoff)
-    if (gen != generation || !on) return
+    if (gen != generation || !on || !healthOn) return
     for (fields in exits) add("perf_exit", fields, true, language, screen, System.currentTimeMillis())
     // Saved before the cutoff moves, so a crash between the two repeats a report (same rid) instead of losing it.
     if (exits.isNotEmpty()) persistNow()
@@ -520,7 +560,7 @@ object Analytics {
    * A health record (perf_*) from any thread, with the build, environment, OS, device class,
    * interface language and [screen]. [fields] must already follow the event contract.
    */
-  fun perf(name: String, fields: Map<String, Any>, screen: String = this.screen) = record(name, fields, true, screen)
+  fun perf(name: String, fields: Map<String, Any>, screen: String = this.screen) { if (healthOn) record(name, fields, true, screen) }
 
   private fun record(name: String, props: Map<String, Any>, common: Boolean, screen: String) {
     if (!active) return
@@ -528,7 +568,7 @@ object Analytics {
     val gen = generation
     val lang = language
     io.execute {
-      if (gen != generation || !on) return@execute
+      if (gen != generation || !on || name.startsWith("perf_") && !healthOn) return@execute
       if (!add(name, props, common, lang, screen, t)) return@execute
       schedulePersist()
       if (queue.size >= 20) send(gen)

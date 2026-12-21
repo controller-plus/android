@@ -44,7 +44,7 @@ class AnalyticsPrivacyTest {
 
   @Before fun prepare() {
     drain()
-    set("prefs", null); set("app", null); set("install", ""); set("sending", false); set("store", null)
+    set("prefs", null); set("app", null); set("install", ""); set("sending", false); set("store", null); set("healthOn", false)
     set("endpoint", "http://127.0.0.1:49989/api/events")
     (field("backoff").get(Analytics) as Backoff).reset()
     queue.clear()
@@ -117,6 +117,7 @@ class AnalyticsPrivacyTest {
 
   @Test fun switchingOffDropsWorkAlreadyOnItsWayToTheWorker() {
     Analytics.start(context, false)
+    Analytics.health = true
     drain()
     queue.clear()
     val release = CountDownLatch(1)
@@ -136,6 +137,7 @@ class AnalyticsPrivacyTest {
 
   @Test fun healthRecordsCarryOnlyContractFieldsAndTheCommonOnes() {
     Analytics.start(context, false)
+    Analytics.health = true
     Analytics.language = "zh-Hant-HK"
     Analytics.perf("perf_frames", mapOf("frames" to 120, "late" to 4, "slow" to 1, "frozen" to 0, "maxMs" to 61,
       "url" to "https://example.com/join?code=ABCD", "code" to "ABCD", "error" to "java.lang.IllegalStateException: boom"), "wheel")

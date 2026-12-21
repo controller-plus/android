@@ -31,11 +31,11 @@ class PortFeaturesTest {
     assertFalse(key(JSONObject().put("gestures",JSONArray(listOf("wrong",false)))).has("gestures"))
   }
   @Test fun catalogMatchesIosIdsAndFreeBoundary(){
-    val expected="classic brick graphite snow sand slate olive cherry tangerine sunflower lagoon cobalt grape-soda flamingo lime-soda mint bubblegum lavender peach super-purple eight-bit cube spice robot-white midnight-six red-visor arcade swirl indigo crystal atomic ice smoke gold chrome woodgrain carbon camo neon afterglow galaxy lava synthwave aurora rainbow split-neon fire jungle".split(" ")
+    val expected="classic brick graphite snow sand slate olive camo blue-camo desert-camo snow-camo urban-camo pixel-camo pixel-blue night-camo pink-camo gold chrome solid-gold rose-gold black-gold gunmetal cube-camo gold-camo pixel-cube royal pop-camo super-purple eight-bit cube spice robot-white midnight-six red-visor arcade swirl indigo cherry tangerine sunflower lagoon cobalt grape-soda flamingo lime-soda teal-pop plum-mustard forest coral mint bubblegum lavender peach woodgrain carbon crystal atomic ice smoke neon afterglow galaxy lava synthwave aurora rainbow split-neon fire jungle".split(" ")
     assertEquals(expected,PadTheme.all.map {it.id})
     assertEquals(expected.take(7),PadTheme.all.filter {!it.pro}.map {it.id})
     val report=ControllerSetting("finish","Finish","Look",PadTheme.all.map {it.id to it.name},{"classic"}){}.report()!!
-    assertEquals(48,report.getJSONArray("options").length())
+    assertEquals(69,report.getJSONArray("options").length())
     assertEquals("▲︎▼︎ MOVE   ◀︎▶︎ SHELF   ✓ CHOOSE   ↩ BACK",FinishCatalog.menu({"classic"},{},{}).navigationHint)
   }
   @Test fun everyPackHasBoundedDeterministicPcmForEachKeyKind(){

@@ -748,12 +748,17 @@ data class PadTheme(
   val buttonRims: List<Int?> = List(4) { null },
   val dpadRim: Int? = null,
   val stickRim: Int? = null,
+  /** Camo: the patches' colours (their alpha included). Metal: its light and its shadow. */
+  val pattern: List<Int>? = null,
+  /** Gold keys: the buttons and D-pad glint in this colour as the phone tilts (null: plain keys). */
+  val keyMetal: Int? = null,
 ) {
   val controlFX get() = buttonFX ?: fx
   val controlAccent get() = buttonAccent ?: accent
   val materialFX get() = bodyFX ?: fx
   enum class FX { NONE, NEON, CRYSTAL, AFTERGLOW, INDIGO, SHEEN, GALAXY, LAVA, SYNTHWAVE, AURORA, RAINBOW }
-  enum class Texture { NONE, WOOD, CARBON, CAMO }
+  /** Wood, carbon weave, camo patches, camo in square pixels (DIGITAL), or polished metal (its light is drawn in the effect pass, and follows the tilt). */
+  enum class Texture { NONE, WOOD, CARBON, CAMO, DIGITAL, METAL }
 
   companion object {
     private fun h(s: String) = Colors.hex(s)

@@ -24,10 +24,9 @@ internal object LookMaterial {
       }
       PadTheme.Texture.CARBON->{var y=box.top;while(y<box.bottom){var x=box.left;while(x<box.right){
         p.fillPath(c,Kit.rect(RectF(x,y,x+6,y+6),0f),Colors.alpha(Color.WHITE,.05f));p.fillPath(c,Kit.rect(RectF(x+6,y,x+12,y+6),0f),Colors.alpha(Color.BLACK,.18f));x+=12};y+=6}}
-      PadTheme.Texture.CAMO->{val colours=listOf("#3b4529","#8a7a4f","#2c2a1e","#56603d").map(Colors::hex)
-        repeat(70){val x=box.left+random()*box.width();val y=box.top+random()*box.height();val r=18+random()*46;val shape=Path()
-          repeat(9){i->val a=i/9f*PI.toFloat()*2;val rr=r*(.6f+random()*.6f);val xx=x+cos(a)*rr;val yy=y+sin(a)*rr*.7f;if(i==0)shape.moveTo(xx,yy)else shape.lineTo(xx,yy)}
-          shape.close();p.fillPath(c,shape,Colors.alpha(colours[(random()*4).toInt()%4],.85f))}}
+      PadTheme.Texture.CAMO->LookPattern.camo(c,p,box,t.pattern)
+      PadTheme.Texture.DIGITAL->LookPattern.pixels(c,p,box,t.pattern)
+      PadTheme.Texture.METAL->{c.save();c.concat(p.m);LookPattern.metal(c,box,path,t,LookLight.REST);c.restore()}
       else->{}
     }
     if(Color.alpha(t.bodyTop)<255)Kit.circuit(c,p,path)

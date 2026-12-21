@@ -518,9 +518,21 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       FinishPaint.body(c, shell, theme, width.toFloat(), height.toFloat(), now()/1000f)
       FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), now(), density)
     }
+    c.restoreToCount(pass)
+    if (effectsOn && isShown) postInvalidateOnAnimation()
+  }
+  /**
+   * A press's pixel bits, as the gamepad's press light: over the deck, the plates and the pedals,
+   * under the keys, the glass and the screen, inside the shells. Each surface calls it between
+   * those parts.
+   */
+  protected fun drawPressLight(c: Canvas) {
+    if (pixelBursts.count == 0) return
+    val shell = Path().apply { bodyPaths.forEach { addPath(it) }; transform(mapping) }
+    val pass = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null); c.clipPath(shell)
     val pixels = pixelBursts.draw(c, now())
     c.restoreToCount(pass)
-    if ((effectsOn || pixels) && isShown) postInvalidateOnAnimation()
+    if (pixels && isShown) postInvalidateOnAnimation()
   }
   /** A well in one of this surface's shells (see [Kit.recess]). */
   protected fun recess(c: Canvas, pen: Pen, path: Path, color: Int, depth: Float = 1f) =

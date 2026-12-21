@@ -7,6 +7,8 @@ object Finishes {
   private fun ink(color: Int, dark: Int = Colors.hex("#26222e")): Int =
     if ((.299 * Color.red(color) + .587 * Color.green(color) + .114 * Color.blue(color)) / 255 > .62) dark else Color.WHITE
 
+  /** A catalogue colour: #rrggbb, or #rrggbbaa with the alpha last (Color.parseColor puts it first). */
+  internal fun css(s: String): Int = if (s.length == 9) Color.argb(s.substring(7, 9).toInt(16), s.substring(1, 3).toInt(16), s.substring(3, 5).toInt(16), s.substring(5, 7).toInt(16)) else Colors.hex(s)
   internal fun finish(
     id: String, name: String, pro: Boolean = true, fx: PadTheme.FX = PadTheme.FX.SHEEN,
     body: Pair<String, String>, alpha: Pair<Float, Float> = 1f to 1f,
@@ -16,6 +18,7 @@ object Finishes {
     lcd: Pair<String, String> = "#a9b88d" to "#1f3020", lcdGlow: Boolean = false,
     rim: String = "#ffffff", rimAlpha: Float = .6f, accent: List<String> = emptyList(),
     split: List<String>? = null, texture: PadTheme.Texture = PadTheme.Texture.NONE,
+    pattern: List<String>? = null, keyMetal: String? = null,
   ): PadTheme {
     val top = Colors.hex(body.first); val bottom = Colors.hex(body.second)
     val mid = Colors.mix(top, bottom, .5f); val face = buttons.map(Colors::hex)
@@ -27,7 +30,7 @@ object Finishes {
       print?.let(Colors::hex) ?: ink(mid, Colors.shade(mid, -.55f)),
       bumper?.let(Colors::hex) ?: Colors.alpha(Colors.shade(top, .05f), alpha.first),
       Colors.hex(stick), Colors.hex(bezel), Colors.hex(lcd.first), Colors.hex(lcd.second), lcdGlow,
-      accent.map(Colors::hex), split?.map(Colors::hex), texture)
+      accent.map(Colors::hex), split?.map(Colors::hex), texture, pattern = pattern?.map(::css), keyMetal = keyMetal?.let(::css))
   }
 
   private fun clear(id: String, name: String, top: String, bottom: String, lcdInk: String, ink: String) =
@@ -104,13 +107,8 @@ object Finishes {
   val peach = finish("peach", "Peach", body = "#ffdcbd" to "#f4b087",
     buttons = listOf("#118ab2", "#ff8fab", "#ffd166", "#06d6a0"), dpad = "#8a4b3a", print = "#8a4b3a")
 
-  val gold = finish("gold", "Gold", body = "#f7da7d" to "#b5832a",
-    buttons = listOf("#1c1c1f", "#1c1c1f", "#1c1c1f", "#1c1c1f"), labels = listOf("#f7da7d", "#f7da7d", "#f7da7d", "#f7da7d"),
-    dpad = "#1c1c1f", dish = "#9a6e1f", print = "#5a3d08", bumper = "#ecca66", rim = "#fff6d0", rimAlpha = 0.9f, accent = listOf("#fff1b8"))
+  // Gold and Chrome are written from the shared table, polished, in FinishCatalog.kt.
 
-  val chrome = finish("chrome", "Chrome", body = "#eef0f3" to "#959ca7",
-    buttons = listOf("#2b2f36", "#2b2f36", "#2b2f36", "#2b2f36"), labels = listOf("#f2c12e", "#ff5a52", "#4cd47a", "#58a6ff"),
-    dpad = "#2b2f36", dish = "#7b828d", print = "#3b4049", rim = "#ffffff", rimAlpha = 0.95f, accent = listOf("#ffffff"))
 
   val splitNeon = finish("split-neon", "Split Neon", body = "#22c6f0" to "#0a96bd",
     buttons = listOf("#2b2b30", "#2b2b30", "#2b2b30", "#2b2b30"), labels = listOf("#ffffff", "#ffffff", "#ffffff", "#ffffff"),

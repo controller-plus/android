@@ -1,0 +1,129 @@
+package controller.plus
+
+import android.content.res.AssetManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * The Controller+ desktop app's own words, in the phone's language (as DesktopWords on iOS).
+ *
+ * The desktop app (macOS, Windows and Linux) writes its deck, trackpad and keyboard surfaces, its
+ * hints and its built-in deck names and key labels in English. assets/Localization/desktop-words.json
+ * lists them, generated from the three desktop runtimes, each with the catalog key that holds its
+ * translation. A string in a view from the desktop app that is exactly one of them is shown in the
+ * phone's language. A template's value is too when it is itself one of them (a built-in preset:
+ * "Arrows and Space: ready to play."); any other value (an app's name, a person's own preset) stays
+ * as sent. Everything else stays exactly as sent: a game's words, a person's own deck names and
+ * labels, and words from a desktop version this list does not know. English shows what was sent.
+ */
+object DesktopWords {
+  /** "{0} in front": the literal parts must match exactly; each placeholder takes the rest. */
+  class Template(val english: String, val key: String) {
+    private val slots = mutableListOf<Int>()
+    private val pattern: Regex? = run {
+      val out = StringBuilder("^")
+      var at = 0
+      for (m in Regex("\\{(\\d+)\\}").findAll(english)) {
+        out.append(Regex.escape(english.substring(at, m.range.first))).append("(.+?)")
+        slots.add(m.groupValues[1].toInt()); at = m.range.last + 1
+      }
+      out.append(Regex.escape(english.substring(at))).append("$")
+      if (slots.isEmpty()) null else Regex(out.toString(), RegexOption.DOT_MATCHES_ALL)
+    }
+    val valid get() = pattern != null
+    /** The values in their placeholder order, when [text] is this template filled in. */
+    fun values(text: String): List<String>? {
+      val m = pattern?.matchEntire(text) ?: return null
+      val values = MutableList((slots.maxOrNull() ?: 0) + 1) { "" }
+      slots.forEachIndexed { i, slot -> values[slot] = m.groupValues[i + 1] }
+      return values
+    }
+  }
+
+  class Listing(val words: Map<String, String>, templates: Map<String, String>) {
+    val templates = templates.map { Template(it.key, it.value) }.filter { it.valid }.sortedBy { it.english }
+    companion object {
+      val EMPTY = Listing(emptyMap(), emptyMap())
+      fun parse(json: String): Listing? = try {
+        val o = JSONObject(json)
+        fun map(name: String): Map<String, String> {
+          val m = o.getJSONObject(name)
+          return m.keys().asSequence().associateWith { m.getString(it) }
+        }
+        Listing(map("words"), map("templates"))
+      } catch (_: Exception) { null }
+    }
+  }
+
+  /** The shipped list, read once at start (empty until then, or when missing or broken). */
+  @Volatile var shipped: Listing = Listing.EMPTY
+  fun configure(assets: AssetManager) {
+    if (shipped !== Listing.EMPTY) return
+    shipped = try { assets.open("Localization/desktop-words.json").bufferedReader(Charsets.UTF_8).use { Listing.parse(it.readText()) } } catch (_: Exception) { null } ?: Listing.EMPTY
+  }
+
+  /** [text] in the phone's language when it is exactly one of the desktop app's own strings, else
+   *  null. [capitals]: drawn in capitals on a surface, so the language's capitals come now (Turkish
+   *  İ) and a template's values keep English ones. */
+  fun translate(text: String, list: Listing = shipped, capitals: Boolean = false): String? {
+    if (L10n.tag == "en" || text.isEmpty()) return null
+    word(text, list)?.let { return if (capitals) L10n.surfaceCapitals(it) else it }
+    for (t in list.templates) {
+      val values = t.values(text) ?: continue
+      if (L10n.text(t.key) == t.key) return null
+      // A value that is itself one of the app's words (a built-in preset's name) takes the
+      // language with the rest; any other value stays as sent, in English capitals.
+      val shown = values.map { value -> word(value, list) ?: if (capitals) value.uppercase(Locale.ROOT) else value }.toTypedArray()
+      return if (capitals) L10n.surfaceCapitals(L10n.format(t.key, shown)) else L10n.format(t.key, shown)
+    }
+    return null
+  }
+  /** The translation of exactly one of the app's words. A key the catalog lacks comes back as
+   *  itself, and a translation that is the English word ("Esc") changes nothing: either way the
+   *  string is shown as sent. */
+  private fun word(text: String, list: Listing): String? {
+    val key = list.words[text] ?: return null
+    val own = L10n.text(key)
+    return if (own == key) null else own
+  }
+  /** The words a phone shows for a moment when the desktop switched its preset for a game: the
+   *  built-in preset's name in the language, the game's name as sent ("Rocket League · Retro"). */
+  fun modeName(text: String, list: Listing = shipped): String? {
+    if (L10n.tag == "en") return null
+    word(text, list)?.let { return it }
+    val cut = text.lastIndexOf(" · ")
+    if (cut < 0) return null
+    val own = word(text.substring(cut + 3), list) ?: return null
+    return text.substring(0, cut + 3) + own
+  }
+
+  class Localized(val view: JSONObject, val ownHint: Boolean)
+  /** A view from the desktop app with its own words in the phone's language: the surface's LCD
+   *  lines, key labels, badges and meter, the view's title, its mode name and its hint
+   *  ([Localized.ownHint]: the hint is now the app's words, in the language's capitals). A game's
+   *  view is returned as it is. */
+  fun localized(view: JSONObject, list: Listing = shipped): Localized {
+    if (L10n.tag == "en" || !(view.optBoolean("desktop") || view.optString("kind") == "desktop")) return Localized(view, false)
+    val next = JSONObject(view.toString())
+    var ownHint = false
+    (next.opt("title") as? String)?.let { title -> translate(title, list)?.let { next.put("title", it) } }
+    (next.opt("hint") as? String)?.let { hint -> translate(hint, list)?.let { next.put("hint", it); ownHint = true } }
+    (next.opt("modeName") as? String)?.let { mode -> modeName(mode, list)?.let { next.put("modeName", it) } }
+    next.optJSONObject("surface")?.let { surfaceWords(it, list) }
+    return Localized(next, ownHint)
+  }
+  /** The fields a surface draws as words. Ids, events and payloads are never words. */
+  private val drawn = setOf("title", "text", "sub", "label", "badge")
+  private fun surfaceWords(value: Any?, list: Listing) {
+    when (value) {
+      is JSONArray -> for (i in 0 until value.length()) surfaceWords(value.opt(i), list)
+      is JSONObject -> for (key in value.keys().asSequence().toList()) {
+        if (key == "payload") continue
+        val v = value.opt(key)
+        if (key in drawn && v is String) translate(v, list, capitals = true)?.let { value.put(key, it) }
+        else if (v is JSONObject || v is JSONArray) surfaceWords(v, list)
+      }
+    }
+  }
+}

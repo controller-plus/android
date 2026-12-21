@@ -47,6 +47,8 @@ data class ControllerLook(val body:String,val buttons:String,val screen:String,v
     val s=screens.firstOrNull {it.id==screen};val retained=PadTheme.named(screen.removePrefix("finish:"))
     t=t.copy(bodyID=body,buttonsID=buttons,screenID=screen,buttonFX=if(own.size==4)PadTheme.FX.NONE else set.fx,buttonAccent=if(own.size==4)emptyList()else set.accent,id="mix",name="Mix",pro=true,mixed=true,buttons=colours,labels=colours.map(LookContrast::ink),
       dpad=if(own.size==4)colours[0]else set.dpad,stick=if(own.size==4)colours[0]else set.stick,
+      // Gold keys glint as the phone tilts wherever their buttons go (look-mix.mjs keyMetal).
+      keyMetal=if(own.size==4)null else set.keyMetal,
       print=LookContrast.ink(Colors.mix(t.bodyTop,t.bodyBottom,.5f)),bodyFX=t.fx,fx=fx,accent=PadTheme.all.firstOrNull {it.fx==fx}?.accent.orEmpty(),
       lcdBack=s?.let {Colors.hex(it.glass)} ?: retained.lcdBack,lcdInk=s?.let {Colors.hex(it.ink)} ?: retained.lcdInk,
       lcdGlow=if(s!=null)false else retained.lcdGlow,bezel=if(s!=null)Colors.hex("#35343e")else retained.bezel)

@@ -7,8 +7,10 @@ Every non-English locale in locales_config.xml needs a cp-<tag>.json in the
 catalog folder. Each catalog must be a flat JSON object with no duplicate keys,
 every value a nonempty string carrying the same {0}, {1}... placeholders (with
 the same counts) as its English key, and all catalogs must share one key set.
-English is the source text in code and has no catalog. Android shows its own
-permission prompts, so there are no localized permission strings to check.
+English is the source text in code and has no catalog. Every literal tr("...")
+in the app's Kotlin sources must be a catalog key, so no word reaches a reader in
+English by mistake. Android shows its own permission prompts, so there are no
+localized permission strings to check.
 Exits 1 and lists each problem when anything fails.
 """
 import json
@@ -54,6 +56,45 @@ def load(path, problems):
     return data
 
 
+SOURCES = ROOT / "app/src/main/java"
+TR_LITERAL = re.compile(r'(?<![A-Za-z0-9_.])tr\(\s*"((?:[^"\\\n]|\\.)*)"\s*[,)]')
+
+
+def kotlin_text(raw):
+    """A Kotlin string literal's text with its escapes read; None when it interpolates a value."""
+    if re.search(r'(?<!\\)\$[A-Za-z_{]', raw):
+        return None
+    out, i = [], 0
+    while i < len(raw):
+        c = raw[i]
+        if c == "\\" and i + 1 < len(raw):
+            n = raw[i + 1]
+            if n == "u":
+                out.append(chr(int(raw[i + 2:i + 6], 16)))
+                i += 6
+                continue
+            out.append({"n": "\n", "t": "\t", "r": "\r", "b": "\b"}.get(n, n))
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def untranslated(sources, keys):
+    """Literal tr("...") texts in the Kotlin sources that no catalog has: {text: [file:line]}."""
+    found = {}
+    for path in sorted(sources.rglob("*.kt")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith(("//", "*", "/*")):
+                continue
+            for match in TR_LITERAL.finditer(line):
+                text = kotlin_text(match.group(1))
+                if text and text not in keys:
+                    found.setdefault(text, []).append(f"{path.relative_to(sources)}:{number}")
+    return found
+
+
 def check(config, folder):
     problems = []
     tags = declared(config)
@@ -76,6 +117,9 @@ def check(config, folder):
             missing = sorted(union - set(data))
             if missing:
                 problems.append(f"cp-{tag}.json: {len(missing)} keys missing, first {missing[0]!r}")
+        if SOURCES.is_dir():
+            for text, places in untranslated(SOURCES, union).items():
+                problems.append(f"{places[0]}: tr({text!r}) has no catalog entry")
     return tags, catalogs, problems
 
 

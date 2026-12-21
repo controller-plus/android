@@ -396,6 +396,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     drawSprite(c, sprite("pods", RectF(0f, 0f, canvasW, canvasH), 0f) { cv, pen -> paintPods(cv, pen) })
     drawSprite(c, sprite("deck", RectF(0f, 0f, canvasW, canvasH), 0f) { cv, pen -> paintDeck(cv, pen) })
     drawSprite(c, sprite("plate", plate, 26f) { cv, pen -> paintPlate(cv, pen) })
+    drawPressLight(c)
     // The ball and the glass over it are parts of their own (see ballPart, glassPart).
     val stall = instruments.stall
     val link = light != ControllerPad.Light.OFF

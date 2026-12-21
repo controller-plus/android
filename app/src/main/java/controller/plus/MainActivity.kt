@@ -69,6 +69,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private lateinit var purchases: Purchases
   private lateinit var session: ControllerSession
   private lateinit var pad: ControllerPad
+  /** The look's light follows the phone (LookTilt.kt), from the gravity sensor. */
+  private val lookTilt by lazy { LookTiltDriver { pad.setShine(it) } }
+  private var lookSensing = false
+  private val lookGravity = object : SensorEventListener {
+    override fun onSensorChanged(e: SensorEvent) { lookTilt.rotation = displayRotation(); lookTilt.feed(DeviceGravity.fromAndroid(e.values)) }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+  }
   private lateinit var bay: PairingBay
   private lateinit var root: Stage
   private lateinit var haptics: Haptics
@@ -138,7 +145,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** A menu on the controller's LCD (settings, computers) while it is open. */
   private var savedThrottle = 0.0
   private var announcedMode = ""
-  /** Smoothness and launch time of this window (app health); attached only while visible and usage data is on. */
+  /** Smoothness and launch time of this window (app health); attached only while visible and Crash reports is on. */
   private var frameWatch: FrameWatch? = null
   private var settingsMenu: LCDMenu? = null
     set(value) { field = value; updateBack() }
@@ -186,6 +193,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // The language first: everything built below reads it. A language change in Android's
     // settings recreates this activity, which picks it up here again.
     L10n.configure(resources.configuration, applicationContext.assets, prefs.getString(LanguageOptions.KEY, null))
+    DesktopWords.configure(applicationContext.assets)
     applyOrientation()
     Fonts.init(assets)
     sharing.let { s -> Analytics.attributionAllowed = { s.age == Sharing.Age.OLDER } }
@@ -216,6 +224,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     purchases.onPurchased = { r -> Analytics.purchased(r.product, r.price, r.currency, r.order, r.token); proView?.celebrate() }
     purchases.accountId = { Analytics.storeAccount }
     pad = ControllerPad(this)
+    pad.onShinyChange = { refreshLookTilt() }
     bay = PairingBay(this, pad.screen)
     motionSettings = MotionSettings(this)
     sensors = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -639,6 +648,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.mirror = next
     root.addView(next, FrameLayout.LayoutParams(-1, -1))
     surface = next
+    refreshLookTilt()
     refreshRemoteLayout()
     if(started) startSurfaceMotion()
   }
@@ -652,6 +662,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     surface = null
     pad.mirror = null
     stopSurfaceMotion()
+    refreshLookTilt()
   }
 
   /**
@@ -779,6 +790,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   private fun showPad(viaBluetooth: Boolean = false) {
+    if (::root.isInitialized) root.post { refreshLookTilt() }
     kind = if (viaBluetooth) "bluetooth-pad" else "gamepad"
     pad.attract = false
     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -1474,7 +1486,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (!(joining && computers > 0)) rows.add(LCDMenu.Row(tr("My computers"), key = "My computers", help = tr("Computers this phone remembers: play or forget them."), value = { "${session.computers.all().size}" }, adjustable = false) { showComputers() })
     rows.add(LCDMenu.Row(tr("Guide"), key = "Guide", help = tr("A quick tour of Controller+, then every setting explained.")) { showGuide() })
     // Usage data off stops every event and attribution, and drops what was waiting.
-    rows.add(LCDMenu.Row(tr("Usage data"), key = "Usage data", help = tr("A random ID links usage, purchases, install source, crashes and performance."), value = { onOff(Analytics.enabled) }) { Analytics.enabled = !Analytics.enabled })
+    rows.add(LCDMenu.Row(tr("Usage data"), key = "Usage data", help = tr("A random ID links usage, purchases and install source."), value = { onOff(Analytics.enabled) }) { Analytics.enabled = !Analytics.enabled })
+    // App health has its own switch: off until the player turns it on, and only with Usage data.
+    rows.add(LCDMenu.Row(tr("Crash reports"), key = "Crash reports", help = tr("Crashes, launch time, smoothness and connection speed. Needs Usage data."), value = { onOff(Analytics.health) }) {
+      if (Analytics.enabled) Analytics.health = !Analytics.health else lcd.say(tr("Turn on Usage data first"), 3.0, overMenu = true)
+    })
     // Google Play's Families rules: an adult manages what a child shares; the policy is a key away.
     if (sharing.age == Sharing.Age.CHILD) rows.add(LCDMenu.Row(tr("Sharing"), key = "Sharing", help = tr("Typed names, words and drawings that other players see. An adult turns this on."), value = { onOff(sharing.adultAllowed) }) {
       if (sharing.adultAllowed) { sharing.setAdultAllowed(false); session.changeName(playerNameSetting()) }
@@ -1491,7 +1507,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         name in listOf("finish","body","buttons","screen","effect","surprise me","save this look","effects","button sparks","lcd","orientation") -> "LOOK"
         name.contains("sound") || name.contains("haptic") || name.contains("rumble") -> "FEEL"
         listOf("scan","disconnect","connection","problem","computer","contact").any { name.contains(it) } || name in listOf("name","mouse & keys") -> "CONNECTION"
-        name.contains("pro") || name in listOf("guide","usage data","sharing","privacy","version","close") -> "ABOUT"
+        name.contains("pro") || name in listOf("guide","usage data","crash reports","sharing","privacy","version","close") -> "ABOUT"
         else -> "PLAY"
       }
     }
@@ -2073,6 +2089,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       focus.clearFocus()
     }
     drawn.theme = pad.theme
+    root.post { refreshLookTilt() }
     // A game not trusted with settings draws below a phone-owned strip: its real origin and a Disconnect it cannot hide.
     val origin = if (session.gameOriginShown) session.gameOrigin else null
     val strip = originStrip.takeIf { origin != null }
@@ -2116,7 +2133,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if(gameSurface!=null)gameSurface?.say(label,2.6,fromGame)else lcd.say(label,2.6,fromGame)
   }
 
-  private fun render(v: JSONObject) {
+  /** The hint on screen is the desktop app's own words, now in the phone's language. */
+  private var desktopOwnHint = false
+  private fun render(incoming: JSONObject) {
+    // The desktop app's own words (its deck, trackpad, keyboard and hints) in the phone's language.
+    val desk = DesktopWords.localized(incoming)
+    val v = desk.view
+    desktopOwnHint = desk.ownHint
     fun supported(view: JSONObject) = when(view.optString("kind")) {
       "surface" -> GameSurfaceModel.normalizeSurface(view.optJSONObject("surface")) != null
       "gamepad", "remote", "waiting", "secret-role", "drawing", "keypad", "choices", "desktop" -> true
@@ -2225,7 +2248,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       // (or the gamepad is new), so local messages on the LCD are not overwritten.
       // The game's own hint as it sent it; READY is the app's word for none.
       val hint = if (!v.has("hint")) tr("READY") else v.optString("hint")
-      if (newPad || hint != lastViewHint) { pad.hintFromGame = v.has("hint"); pad.hint = hint; lastViewHint = hint }
+      if (newPad || hint != lastViewHint) { pad.hintFromGame = v.has("hint") && !desktopOwnHint; pad.hint = hint; lastViewHint = hint }
       return
     }
     val stable = JSONObject(v.toString()).apply { remove("ink"); remove("feedback") }.toString()
@@ -2755,6 +2778,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onStart() {
     super.onStart()
     started = true
+    if (::root.isInitialized) root.post { refreshLookTilt() }
     // At launch and back in front: a saved relay list older than its max age is fetched again.
     session.relays.refreshIfStale()
     if((getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode) {
@@ -2772,7 +2796,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   // App health (Performance.kt): frame counts, foreground time and round trips, summarised every
-  // 45 seconds of visible time at most and when the window stops; nothing while usage data is off.
+  // 45 seconds of visible time at most and when the window stops; nothing unless Crash reports is on.
 
   private fun healthScreen() = PerfScreen.of(appGuide != null, proView != null, settingsMenu != null, practice != null,
     bluetoothMode, kind, currentMode.id)
@@ -2790,7 +2814,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private fun healthStart() {
     root.removeCallbacks(healthTick)
-    if (!started || !Analytics.active) return
+    if (!started || !Analytics.healthActive) return
     Analytics.screen = healthScreen()
     frameWatch?.start()
     Perf.visitStart()
@@ -2808,9 +2832,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private val healthListener: () -> Unit = { healthChanged() }
 
-  /** Usage data was switched on or off. */
+  /** Usage data or Crash reports was switched on or off. */
   private fun healthChanged() {
-    if (Analytics.active) healthStart()
+    if (Analytics.healthActive) healthStart()
     else { root.removeCallbacks(healthTick); frameWatch?.reset(); Perf.reset() }
   }
 
@@ -2843,6 +2867,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** In the background: effects, sensors and the connection stop; coming back resumes them. */
   override fun onStop() {
     started = false
+    refreshLookTilt()
     root.removeCallbacks(motionReport)
     reportMotion()
     stopSurfaceMotion()
@@ -2856,11 +2881,33 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     super.onStop()
   }
 
+  /**
+   * A shiny look on the controller follows the phone while the app is in front, effects are on and the
+   * system keeps its animations; otherwise it rests on its still look and the sensor stays off.
+   */
+  private fun refreshLookTilt() {
+    if (!::pad.isInitialized || !::sensors.isInitialized) return
+    val follow = started && !inputPaused && surface == null && pad.isShown && pad.shiny && pad.animation && android.animation.ValueAnimator.areAnimatorsEnabled()
+    lookTilt.rotation = displayRotation()
+    if (follow == lookSensing) return
+    if (follow) {
+      val sensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+      lookSensing = sensors.registerListener(lookGravity, sensor, 33_333)
+    } else {
+      sensors.unregisterListener(lookGravity)
+      lookSensing = false
+      lookTilt.stop()
+    }
+  }
+
+  private fun displayRotation() = (if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay)?.rotation ?: android.view.Surface.ROTATION_90
+
   /** Input runs only while this window is in front and focused. */
   private fun updateFocus() {
     val paused = !(resumed && focused) || proView!=null || appGuide!=null
     if (paused == inputPaused) return
     inputPaused = paused
+    refreshLookTilt()
     if (paused) { remoteSensors.stop();inactive() }
     else if(started && surface is RemoteSurface && settingsMenu==null)startSurfaceMotion()
     if(::root.isInitialized)refreshStatus()
