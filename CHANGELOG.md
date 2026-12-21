@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.3 (2026-12-21)
+
+- The big Enter key on the keyboard that types on your computer shows its name in the phone's language, as on iPhone. A game's own keyboard keeps the game's label.
+
 ## 1.22.2 (2026-12-21)
 
 - Marathi: ॲ, as in ॲप ("app"), is now written as the one letter Unicode gives it, so Android no longer draws a dotted circle inside the word on every Marathi screen. The catalog check now refuses a vowel sign written directly after an independent vowel in any Indian script.

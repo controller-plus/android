@@ -243,7 +243,7 @@ class GameSurfaceView(context: Context) : View(context) {
     val out=JSONObject().put("disabled",actionsSuspended||!n.optBoolean("enabled",true))
     when(k.kind) {
       "char"->out.put("label",if(n.optString("charset")=="letters") k.text.uppercase(Locale.forLanguageTag(layoutId?:"en")) else k.text)
-      "enter"->out.put("label",if(n.has("input"))"ENTER" else n.getJSONObject("submit").optString("label")).put("color",desc?.optString("accent")?.takeIf{it.isNotEmpty()}?:"#2f9b55")
+      "enter"->out.put("label",SurfaceKeyboard.enterLabel(n)).put("color",desc?.optString("accent")?.takeIf{it.isNotEmpty()}?:"#2f9b55")
       "delete","shift"->out.put("icon",k.kind)
       "language"->out.put("icon","globe")
       "page"->out.put("label",if(page=="letters") {if(n.optString("charset")=="text") "?123" else "\u2192"} else "ABC")

@@ -270,6 +270,9 @@ class SurfaceKeyboard(data: JSONObject) {
      *  i and ı then print İ and I, never two I keys; the English layout's i prints I on a Turkish
      *  phone too. Screen readers keep the key's own letter. */
     fun printedLetters(text: String, layout: String?): String = text.uppercase(Locale.forLanguageTag(layout ?: "en"))
+    /** The big Enter key's word. On a keyboard that types on a computer ("input") it is the phone's own
+     *  word, in the player's language as on iOS; a game's keyboard shows the game's own submit label. */
+    fun enterLabel(part: JSONObject): String = if (part.has("input")) tr("ENTER") else part.getJSONObject("submit").optString("label")
     /** How much of the text before the cursor, [old], a key press leaves as it was at the start of
      *  [new], never cutting a character in two: an editor replaces only the rest, so the marks on
      *  what was already written (a name's or the report's English letter forms) stay. */
