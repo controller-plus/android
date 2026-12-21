@@ -20,6 +20,34 @@ class Controls(
   val neutral get() = axes.all { it == 0.0 } && buttons.all { it == 0.0 } && motion == null
 }
 
+/** Hold local keys under the finger across a connection change. Only a new press
+ *  after release can go to the host. Other simultaneous buttons work normally. */
+internal class LinkPresses {
+  private var down = 0
+  private var local = 0
+  private var partsDown = emptySet<String>()
+  private var localParts = emptySet<String>()
+  fun pause() { local = down; localParts = partsDown }
+
+  fun route(state: Controls, paused: Boolean): Controls? {
+    down = 0
+    for (i in state.buttons.indices) if (state.buttons[i] > 0.0) down = down or (1 shl i)
+    if (paused) { local = down; return null }
+    local = local and down
+    if (local == 0) return state
+    val result = state.copy()
+    for (i in result.buttons.indices) if ((local and (1 shl i)) != 0) result.buttons[i] = 0.0
+    return result
+  }
+
+  fun parts(held: List<String>, paused: Boolean): List<String> {
+    partsDown = held.toSet()
+    if (paused) { localParts = partsDown; return emptyList() }
+    localParts = localParts.intersect(partsDown)
+    return held.filterNot { it in localParts }
+  }
+}
+
 /**
  * Controller+ wire format 1, the same bytes as the SDK's src/wire.mjs: compact binary input, ping
  * and pong. Input is 6 bytes for buttons only, 10 with sticks, 12 with analog triggers.

@@ -13,6 +13,27 @@ import javax.net.ssl.SSLHandshakeException
 
 /** Controller diagnostics and private-screen safety through the real upgrade lifecycle. */
 class AppIntegrationTest {
+  @Test fun pairingPressStaysLocalUntilLiftWithoutBlockingOtherKeys() {
+    val gate = LinkPresses()
+    val touch = Controls()
+    touch.buttons[0] = 1.0
+    assertNull(gate.route(touch, true))
+    assertEquals(1.0, touch.buttons[0], 0.0)
+    gate.pause()
+    assertTrue(gate.parts(listOf("left"), true).isEmpty())
+    touch.buttons[1] = 1.0
+    val sent = checkNotNull(gate.route(touch, false))
+    assertEquals(0.0, sent.buttons[0], 0.0)
+    assertEquals(1.0, sent.buttons[1], 0.0)
+    assertEquals(listOf("right"), gate.parts(listOf("left", "right"), false))
+    gate.pause()
+    assertTrue(checkNotNull(gate.route(touch, false)).neutral)
+    gate.route(Controls(), false)
+    gate.parts(emptyList(), false)
+    assertArrayEquals(touch.buttons, gate.route(touch, false)!!.buttons, 0.0)
+    assertEquals(listOf("left"), gate.parts(listOf("left"), false))
+  }
+
   private fun get(o: Any, key: String): Any? = o.javaClass.getDeclaredField(key).apply { isAccessible = true }.get(o)
   private fun set(o: Any, key: String, value: Any?) { o.javaClass.getDeclaredField(key).apply { isAccessible = true }.set(o, value) }
   private fun call(o: Any, name: String, vararg args: Any?): Any? = o.javaClass.declaredMethods.first {

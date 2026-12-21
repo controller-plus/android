@@ -79,7 +79,37 @@ class ControllerKey(context: Context, label: String, private val accent: Int = C
     pen.stroke(c,face,Colors.alpha(Color.BLACK,.25f),.8f)
     c.save();c.translate(0f,dy*d-1*d);super.onDraw(c);c.restore()
   }
-  override fun performClick():Boolean { if(isEnabled)PressFeedback.press(context,Haptics.Kind.SMALL);return super.performClick() }
+  // A desktop key can still move when its command is blocked. Consume the whole
+  // contact locally, even if the system enables this view before the finger lifts.
+  private var localPress = false
+  private var touchFeedback = false
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      localPress = !isEnabled
+      PressFeedback.press(context, Haptics.Kind.SMALL)
+      touchFeedback = true
+      if (localPress) isPressed = true
+    }
+    if (!localPress) {
+      val handled = super.onTouchEvent(event)
+      // Button may post performClick from ACTION_UP. Let the posted click consume this tap.
+      if (event.actionMasked == MotionEvent.ACTION_UP) post { touchFeedback = false }
+      if (event.actionMasked == MotionEvent.ACTION_CANCEL) touchFeedback = false
+      return handled
+    }
+    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+      isPressed = false
+      localPress = false
+      touchFeedback = false
+    }
+    return true
+  }
+  override fun performClick():Boolean {
+    if (!isEnabled || localPress) return false
+    if (!touchFeedback) PressFeedback.press(context,Haptics.Kind.SMALL)
+    touchFeedback = false
+    return super.performClick()
+  }
   /** A translated word can be longer than the English the key was sized for: outside English the
    *  size set is the largest, and the key's two lines shrink the type until the word fits. English
    *  keeps its exact size. */

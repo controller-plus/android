@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (message != null) { if (bay.active) bay.say(message, 4.0) else { pad.hintFromGame = false; pad.hint = L10n.upper(message) } }
     }
     pad.onInput = { c ->
+      val outbound = linkPresses.route(c, padLinkPaused())
       if (disconnectInput(c)) {
         // SELECT is a local leave key while the relay waits for the game.
       } else if (inputPaused) {
@@ -281,9 +282,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         bluetooth?.input(c.axes,c.buttons)
       } else if (practice != null) {
         practiceInput(c)
-      } else if (!session.surfaceSuspended) {
+      } else if (outbound != null) {
         menuPrevious = c
-        val next = c.copy()
+        val next = outbound.copy()
         if (tilt) next.axes[0] = tiltValue
         session.controls = next
         session.sendInput()
@@ -312,7 +313,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (ready && session.network == "cellular") remindCellular()
         if (ready) reportMotion()
         feedbackPlayer.setActive(ready)
-        if (!ready) { modeReporter.joined();pendingViewResult = null; pad.reset(); surface?.reset(); pad.instruments = GamepadInstruments.NONE }
+        if (!ready) { modeReporter.joined();pendingViewResult = null; pauseInputDelivery(); pad.instruments = GamepadInstruments.NONE }
       }
     }
     session.onPlayer = { id -> if (!bluetoothMode) { showPlayer(GamepadInstruments.playerLabel(privateView)) { playerName(id) }; refreshRemoteLayout() } }
@@ -670,6 +671,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * other row), B goes back; tilt, pedals and throttle never change a value. Otherwise input goes to the game.
    */
   private fun surfaceInput(c: Controls) {
+    val outbound = linkPresses.route(c, padLinkPaused())
     if (disconnectInput(c)) return
     if (inputPaused) return
     if (settingsMenu == null && practice != null) return practiceInput(c)
@@ -685,9 +687,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       return
     }
     if(bluetoothMode){bluetooth?.input(c.axes,c.buttons);return}
-    if(session.surfaceSuspended)return
+    if(outbound == null)return
     menuPrevious = c
-    session.controls = c.copy()
+    session.controls = outbound.copy()
     session.sendInput()
   }
 
@@ -1111,7 +1113,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
   private fun refreshStatus() {
     val primary=session.currentStatus ?: remoteProblem
-    if (session.surfaceSuspended) { pad.reset(); surface?.reset() }
+    if (session.surfaceSuspended) pauseInputDelivery()
     val secondary=session.notice?.takeIf { it != primary }
     val remote=surface as? RemoteSurface
     pad.screen.status=primary
@@ -1613,6 +1615,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     updateFocus();updateBack()
   }
 
+  private val linkPresses = LinkPresses()
+  private fun padLinkPaused() = session.surfaceSuspended || (bay.active && bay.mode == PairingBay.Mode.Pair)
+  private fun pauseInputDelivery() {
+    linkPresses.pause()
+    heldParts = emptyList()
+    root.removeCallbacks(partsRepeat)
+  }
   private var heldParts = emptyList<String>()
   private val partsRepeat = Runnable { repeatParts() }
   /** Whether the pad's input goes to the game now (as pad.onInput decides). */
@@ -1620,10 +1629,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** The held list goes out on every change and again every 400 ms while it is not empty, with
    *  the input frame, so the host's input watchdog sees the phone alive. Letting go always goes
    *  out, also when a menu, a pause or a new view did the letting go. */
-  private fun sendParts(held: List<String>) {
+  private fun sendParts(contacts: List<String>) {
+    val held = linkPresses.parts(contacts, !partsToGame())
     heldParts = held
     root.removeCallbacks(partsRepeat)
-    if (held.isEmpty() || partsToGame()) session.event("part-keys", JSONObject().put("held", JSONArray(held)))
+    if (contacts.isEmpty() || partsToGame()) session.event("part-keys", JSONObject().put("held", JSONArray(held)))
     if (held.isNotEmpty()) root.postDelayed(partsRepeat, 400)
   }
   private fun repeatParts() {
@@ -2603,11 +2613,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun physicalKey(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {
     val i = gameKeys[keyCode] ?: return false
     if(inputPaused)return true
+    if (down && event.repeatCount == 0) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
     if (i == 8 && down && event.repeatCount == 0 && settingsMenu == null && pad.scansOnSelect) { scan(); return true }
     if (i == 8 && down && settingsMenu == null && session.canDisconnect) { leave(); return true }
     if (settingsMenu == null && practice == null && session.surfaceSuspended) return true
     physicalDevices.add(event.deviceId)
-    if (down && event.repeatCount == 0) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
     val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practicePrevious else session.controls).copy()
     c.buttons[i] = if (down) 1.0 else 0.0
     c.at = event.eventTime.toDouble()

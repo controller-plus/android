@@ -38,7 +38,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   private var centerPointer:Int?=null
   private var centerFired=false
   private val centerHold=Runnable {
-    if(centerPointer?.let {held[it]=="center"}==true && !centerFired) {centerFired=true;recenter()}
+    if(centerPointer?.let {held[it]=="center"}==true && !centerFired) {centerFired=true;centerAim()}
   }
   /** The game is gone (its page was closed or reloaded) while the phone is still in its room.
    *  VIEW becomes the way out then, red and reading DISCONNECT, as SELECT does on the other
@@ -262,6 +262,9 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   private fun emit() { controls.at=inputAt ?: SystemClock.uptimeMillis().toDouble(); onInput(controls.copy()); invalidate() }
   override fun recenter() {
     PressFeedback.press(context,Haptics.Kind.SMALL)
+    centerAim()
+  }
+  private fun centerAim() {
     val result=onCenter()
     controls.axes[2]=0.0;controls.axes[3]=0.0;controls.motion=result?.motion
     updateCentre(result)
@@ -286,11 +289,11 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       // A touch anywhere in the corner of a stick that sits apart takes it.
       config.stick && (near(p,layout.rest,layout.stickRadius) || layout.pad?.contains(p)==true) && !held.containsValue("stick") -> held[id]="stick"
       layout.centerKey.contains(p) && centerPointer==null -> {
-        held[id]="center";centerPointer=id;centerFired=false;centerButton.isPressed=true;postDelayed(centerHold,500);return
+        PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="center";centerPointer=id;centerFired=false;centerButton.isPressed=true;postDelayed(centerHold,500);return
       }
-      layout.pageKey.contains(p) -> {held[id]="page";pageBegan=disconnects;pageButton.isPressed=true;return}
-      layout.motionKey.contains(p) -> {held[id]="motion";motionButton.isPressed=true;return}
-      layout.menuKey.contains(p) -> {held[id]="menu";menuButton.isPressed=true;return}
+      layout.pageKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="page";pageBegan=disconnects;pageButton.isPressed=true;return}
+      layout.motionKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="motion";motionButton.isPressed=true;return}
+      layout.menuKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="menu";menuButton.isPressed=true;return}
       !receiving && layout.aim.contains(p) && !held.containsValue("aim") -> held[id]="aim"
       else -> return // No touch begins on the body: palm rejection.
     }
@@ -327,15 +330,15 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       "stick"->{controls.axes[0]=0.0;controls.axes[1]=0.0}
       "center"->{
         removeCallbacks(centerHold);centerPointer=null;centerButton.isPressed=false
-        if(!cancelled&&!centerFired&&layout.centerKey.contains(p)) recenter()
+        if(!cancelled&&!centerFired&&layout.centerKey.contains(p)) centerAim()
         centerFired=false
       }
-      "menu"->{menuButton.isPressed=false;if(!cancelled&&layout.menuKey.contains(p)){PressFeedback.press(context,Haptics.Kind.SMALL);onMenu()}}
+      "menu"->{menuButton.isPressed=false;if(!cancelled&&layout.menuKey.contains(p)){onMenu()}}
       "page"->{pageButton.isPressed=false;if(!cancelled&&layout.pageKey.contains(p)) when(exitKeyPress(pageBegan,disconnects)) {
-        "leave"->{PressFeedback.press(context,Haptics.Kind.SMALL);onDisconnect()}
-        "page"->{PressFeedback.press(context,Haptics.Kind.SMALL);if(scanning)onScan() else nextPage()}
+        "leave"->{onDisconnect()}
+        "page"->{if(scanning)onScan() else nextPage()}
       }}
-      "motion"->{motionButton.isPressed=false;if(!cancelled&&layout.motionKey.contains(p)){PressFeedback.press(context,Haptics.Kind.SMALL);onMotion()}}
+      "motion"->{motionButton.isPressed=false;if(!cancelled&&layout.motionKey.contains(p)){onMotion()}}
     }
     updateButtons();emit()
   }

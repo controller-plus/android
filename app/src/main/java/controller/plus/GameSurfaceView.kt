@@ -31,7 +31,13 @@ class GameSurfaceView(context: Context) : View(context) {
     set(value) {
       if (field == value) return
       field = value
-      if (value) { drawing = null; cancelTouches(); removeCallbacks(tick) }
+      if (value) {
+        val down = pointers.filterValues { it.isCap }.mapValues { it.value.id }
+        drawing = null
+        cancelTouches()
+        localPresses.putAll(down)
+        removeCallbacks(tick)
+      }
       rebuildTargets(); invalidate(); notifyAccessibility()
     }
   var message: String? = null; private set
@@ -99,6 +105,9 @@ class GameSurfaceView(context: Context) : View(context) {
     fun typed(choice: SurfaceKeyboard.Key? = null) = copy(kind = "board", board = choice ?: board)
   }
   private val pointers = mutableMapOf<Int,Target>()
+  // Keep a paused key down until lift without owning an action, timer or text gesture.
+  private val localPresses = mutableMapOf<Int, String>()
+  private val Target.isCap get() = kind == "key" || kind == "board" || kind == "quick"
   private data class Accent(val source:Target,val pointer:Int?,var selected:String?=null)
   private var accent:Accent?=null
   // The round MENU and quick keys beside each LCD stay clear of the accent chooser.
@@ -324,7 +333,7 @@ class GameSurfaceView(context: Context) : View(context) {
     val turn=d.optJSONObject("turn");var delay=Long.MAX_VALUE
     noticeInk.clear()
     if(!actionsSuspended && turn?.optBoolean("you")==true) {painter.turnGlow(fit,turn.optString("color"),(captureElapsed?:now)/380f);delay=33}
-    val pressed=pointers.values.map{it.id}.toSet();val keyboardNode=l.parts.firstOrNull{it.node.optString("type")=="keyboard"}?.node
+    val pressed=pointers.values.mapTo(mutableSetOf()){it.id}.apply { addAll(localPresses.values) };val keyboardNode=l.parts.firstOrNull{it.node.optString("type")=="keyboard"}?.node
     if(flash!=null&&now-flashAt>1400)flash=null
     for((n,r,path,menu) in l.parts) when(n.optString("type")) {
       "lcd"->{
@@ -382,10 +391,14 @@ class GameSurfaceView(context: Context) : View(context) {
     }
     if(delay!=Long.MAX_VALUE&&isShown&&hasWindowFocus()&&(status!=null||message!=null||actionsSuspended||captureElapsed==null))postDelayed(tick,max(16,delay))
   }
-  private fun target(p:P):Target? {
+  private fun target(p:P, includePausedKeys:Boolean=false):Target? {
     if(!actionsSuspended)targets.firstOrNull{it.kind=="alternate"&&it.rect.inside(p)}?.let{return it}
     for(part in layout?.parts.orEmpty()) {
-      val candidates=targets.filter {it.node===part.node&&it.enabled}
+      val candidates=targets.filter {
+        it.node===part.node && (it.enabled || includePausedKeys && actionsSuspended && it.isCap &&
+          it.key?.optBoolean("disabled") != true && it.node.optBoolean("enabled",true) &&
+          (it.key?.has("send") != true || toggles.containsKey(it.key.optString("send"))))
+      }
       when(part.node.optString("type")) {
         "lcd"->{candidates.firstOrNull{it.kind=="disconnect"&&it.rect.inside(p)}?.let{return it};candidates.firstOrNull{it.kind in listOf("menu","quick") && (if(it.node.has("quick"))it.hit.inside(p)else hypot(p.x-it.rect.cx,p.y-it.rect.cy)<=it.hit.w/2)}?.let{return it};candidates.firstOrNull{it.kind in listOf("lcd","reveal")&&clickable(it)&&it.rect.inside(p,4f)}?.let{return it}}
         "keys"->if(part.rect.inside(p,6f))candidates.filter{it.hit.inside(p)}.minByOrNull{hypot(p.x-it.rect.cx,p.y-it.rect.cy)}?.let{return it}
@@ -407,7 +420,13 @@ class GameSurfaceView(context: Context) : View(context) {
       for(i in 0 until e.pointerCount)if(pointers[e.getPointerId(i)]?.kind=="pad")trackpad.move(e.getPointerId(i),design(e.getX(i),e.getY(i)))
     }
     when(e.actionMasked) {
-      MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{val i=e.actionIndex;val p=design(e.getX(i),e.getY(i));val t=target(p)?:return true;val id=e.getPointerId(i)
+      MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{val i=e.actionIndex;val p=design(e.getX(i),e.getY(i));val t=target(p,includePausedKeys=true)?:return true;val id=e.getPointerId(i)
+        if (!t.enabled) {
+          localPresses[id] = t.id
+          PressFeedback.press(context, if (t.kind == "board") Haptics.Kind.SMALL else Haptics.Kind.BUTTON)
+          invalidate()
+          return true
+        }
         if((t.kind=="draw"||t.kind=="board")&&!sharingAllowed()){sharingBlocked();return true}
         if(t.kind=="pad") {pointers[id]=t;trackpad.down(id,t.node,p);invalidate();return true}
         if(t.kind=="draw") {if(drawingPointer!=null)return true;drawingPointer=id;drawing=SurfaceStroke(mutableListOf(norm(p,t.rect)),toolValue("color") as? String?:"#292d37",(toolValue("width") as? Number)?.toFloat()?:4f,++strokeId)}
@@ -443,7 +462,9 @@ class GameSurfaceView(context: Context) : View(context) {
         for(h in 0 until e.historySize)point(e.getHistoricalX(i,h),e.getHistoricalY(i,h))
         point(e.getX(i),e.getY(i));if(stroke.points.size-stroke.sentUpTo>=16)sendStroke(t.node,false)
       };invalidate()}
-      MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{val i=e.actionIndex;val id=e.getPointerId(i);val t=pointers.remove(id)?:return true
+      MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{val i=e.actionIndex;val id=e.getPointerId(i)
+        if (localPresses.remove(id)!=null) {invalidate();return true}
+        val t=pointers.remove(id)?:return true
         repeaters.remove(id)?.let{removeCallbacks(it)}
         if(accent?.pointer==id){val chosen=accent?.selected;accent=null;activate(t.typed(chosen?.let{SurfaceKeyboard.Key("char",it)}));rebuildTargets();invalidate();return true}
         if(firedOnPress.remove(id)){rebuildTargets();invalidate();return true}
@@ -462,7 +483,7 @@ class GameSurfaceView(context: Context) : View(context) {
     val old=pointers.values.toList();val releases=accessibleReleases.toMap()
     repeaters.values.forEach{removeCallbacks(it)};repeaters.clear();firedOnPress.clear()
     releases.values.forEach{removeCallbacks(it)};accessibleReleases.clear()
-    accent=null;revealed.clear();pointers.clear();drawingPointer=null
+    accent=null;revealed.clear();pointers.clear();localPresses.clear();drawingPointer=null
     SurfaceSteps.run(listOf({gestures.cancel()},{trackpad.cancel()}, {old.firstOrNull{it.kind=="draw"}?.let{finishStroke(it.node)};Unit}) +
       (old.mapNotNull{it.key?.takeIf{it.has("button")}?.optInt("button")}+releases.keys).distinct().map{button->{onButton(button,false)}})
     rebuildTargets();invalidate()
