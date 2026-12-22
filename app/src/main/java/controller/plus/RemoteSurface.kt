@@ -252,7 +252,10 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     if(result!=null) {
       controls.axes[2]=result.pointer[0]; controls.axes[3]=result.pointer[1]; controls.at=result.t
       aim.pointer=doubleArrayOf(controls.axes[2],controls.axes[3]);aim.invalidate(); onInput(controls.copy())
-    } else { aim.invalidate();controls.at=SystemClock.uptimeMillis().toDouble();onInput(controls.copy()) }
+    } else {
+      if (held.containsValue("aim")) return
+      controls.axes[2]=0.0;controls.axes[3]=0.0;aim.pointer=DoubleArray(2)
+      aim.invalidate();controls.at=SystemClock.uptimeMillis().toDouble();onInput(controls.copy()) }
   }
   fun gesture(event:RemoteMotion.Event) {
     if(event.name!="swing")return
@@ -312,8 +315,8 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       }
       "page","menu","motion" -> return
       "stick" -> {
-        val x=(p.x-layout.rest.x)/(layout.stickRadius*.64); val y=(p.y-layout.rest.y)/(layout.stickRadius*.64)
-        val length=max(1.0,hypot(x,y));controls.axes[0]=x/length;controls.axes[1]=y/length
+        val v = touchStickVector(p.x-layout.rest.x,p.y-layout.rest.y,layout.stickRadius)
+        controls.axes[0]=v[0].toDouble();controls.axes[1]=v[1].toDouble()
       }
       "aim" -> if(!receiving) {
         controls.axes[2]=((p.x-layout.aim.left)/layout.aim.width()*2-1).toDouble().coerceIn(-1.0,1.0)

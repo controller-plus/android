@@ -180,7 +180,11 @@ class PadPractice(private val legend: (Int) -> FaceLegend, private val buzz: () 
       if (shown.shape != null) Pix.fillPath(c, FaceShapePaths.outline(shown.shape, cell.centerX(), cell.centerY(), s * 0.5f, max(d, s * 0.08f)), mark)
       else Pix.text(c, shown.text.orEmpty(), cell, s * 0.55f, mark, false, d, Paint.Align.CENTER)
     }
-    Pix.text(c, tr("SCORE {0}  BEST {1}", score, best), box(r.left, r.top + h * 0.84f, w * 0.62f, h * 0.14f), h * 0.075f, ink, glow, d)
+    val axes = this.c.axes
+    val left = Math.round(kotlin.math.hypot(axes[0],axes[1]).coerceAtMost(1.0)*100)
+    val right = Math.round(kotlin.math.hypot(axes[2],axes[3]).coerceAtMost(1.0)*100)
+    val readout = if (left + right > 0) "L $left%   R $right%" else tr("SCORE {0}  BEST {1}", score, best)
+    Pix.text(c, readout, box(r.left, r.top + h * 0.84f, w * 0.62f, h * 0.14f), h * 0.075f, ink, glow, d)
     Pix.text(c, tr("CLOSE: EXIT"), box(r.left + w * 0.5f, r.top + h * 0.84f, w * 0.5f, h * 0.14f), h * 0.065f, Colors.alpha(ink, 0.7f), false, d, Paint.Align.RIGHT)
   }
 }

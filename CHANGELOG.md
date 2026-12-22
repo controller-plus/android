@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.23.0 (2026-12-22)
+
+Tap near the center of a stick for L3 or R3. Tap and press again to hold the click while moving. The Remote stick now follows the same travel as Gamepad. Left stick, center vibration and trigger drag options let you start a short drag where your thumb lands, feel a return to center or ease off L2 and R2 with a slide.
+
+Wheel pedals reach zero at the bottom and full at the top. Tilt follows screen rotation and releases when readings stop. The Flight lever stays in place and can send throttle to R2 as well as the right stick. Stick releases and reversals now go out immediately, even while another button is held.
+
 ## 1.22.8 (2026-12-22)
 
 The controller opens with your saved Pro look while Google Play connects. A slow store check no longer replaces your button sound with Click.

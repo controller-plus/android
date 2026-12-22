@@ -291,8 +291,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     data class PartButton(val id: String) : Target()
     data class PartDpad(val id: String) : Target()
   }
-  private class Touch(var target: Target, var x: Float, var y: Float, val began: Long, var travelled: Float, var vertical: Boolean = false)
+  private class Touch(var target: Target, var x: Float, var y: Float, val began: Long, var vertical: Boolean = false, var landing: P? = null, var slop: Float = 0f, var held: Boolean = false, var sector: Int? = null, var origin: P? = null, var triggerY: Float? = null, var away: Boolean = false, var tick: Boolean = false)
+  private val feel = MotionSettings(context)
   private val touches = HashMap<Int, Touch>()
+  private val lastTap = mutableMapOf<Int,Long>()
   private val pulses = HashMap<Int, Long>()
 
   private class Burst(val x: Float, val y: Float, val color: Int, val radius: Float, val start: Long, val long: Boolean, val sparks: List<FloatArray>)
@@ -1484,12 +1486,17 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     touch.vertical = vertical
     return out
   }
-  private fun dpadSet(x: Float, y: Float): Set<Int> {
-    val p = design(x, y)
-    val dx = p.x - layout.dpad.x
-    val dy = p.y - layout.dpad.y
-    if (hypot(dx, dy) <= layout.dpadArm * if (layout.compact != null) .2f else .16f) return emptySet()
-    return dpadDirections(Pen.angleDeg(dx, dy), console)
+  private fun directions(touch: Touch, center: P, arm: Float): Set<Int> {
+    val p = design(touch.x,touch.y)
+    val dx = p.x-center.x; val dy = p.y-center.y
+    val previous = touch.sector
+    val threshold = if (previous != null) .14f else if (layout.compact != null) .2f else .16f
+    if (hypot(dx,dy) <= arm * threshold) { touch.sector = null; return emptySet() }
+    val angle = Pen.angleDeg(dx,dy)
+    if (console) return dpadDirections(angle,true)
+    if (previous != null && abs(Motion.wrapDegrees(angle.toDouble() - previous*45)) <= 26) return dpadDirections(previous*45f,false)
+    touch.sector = (angle/45f).roundToInt()
+    return dpadDirections(angle,false)
   }
 
   /** A stick's centre and how far a thumb moves it to full push: the built-in one or a part's. */
@@ -1500,18 +1507,17 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   }
   /** Whether a stick clicks (L3 or R3) when tapped. */
   private fun stickClicks(i: Int) = layout.parts?.let { partStick(i)?.control?.press != null } ?: (layout.compact == null)
-  /** The directions a touch presses on a part's D-pad. */
-  private fun partDpadSet(c: GamepadParts.Placed, x: Float, y: Float): Set<Int> {
-    val p = design(x, y); val dx = p.x - c.center.x.toFloat(); val dy = p.y - c.center.y.toFloat()
-    if (hypot(dx, dy) <= c.arm!!.toFloat() * if (layout.kind == PadLayout.Kind.COMPACT) .2f else .16f) return emptySet()
-    return dpadDirections(Pen.angleDeg(dx, dy), console)
-  }
   private fun stick(i: Int, x: Float, y: Float): FloatArray {
     val (c, radius) = stickGeometry(i) ?: return floatArrayOf(0f, 0f)
     val p = design(x, y)
     return touchStickVector(p.x - c.x, p.y - c.y, radius)
   }
 
+  private fun Touch.quiet(x:Float,y:Float):Boolean {
+    val start=landing ?: return false
+    val point=design(x,y)
+    return hypot(point.x-start.x,point.y-start.y) <= slop
+  }
   private fun screenTouch(action: Int, x: Float, y: Float) = screen.touch(action, x - screen.left, y - screen.top)
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -1531,7 +1537,26 @@ class ControllerPad(context: Context) : FrameLayout(context) {
           if (t == Target.Website || t == Target.Share) { if (t == Target.Website) websiteDown = true else shareDown = true; PressFeedback.press(context,Haptics.Kind.BUTTON) }
           if (t == Target.Contact) PressFeedback.press(context, Haptics.Kind.SMALL)
           if (t == Target.Screen) screenTouch(0, x, y)
-          touches[e.getPointerId(i)] = Touch(t, x, y, now(), 0f)
+          val touch = Touch(t,x,y,e.eventTime)
+          if (t is Target.Button && t.index in 6..7 && feel.analogTrigger) touch.triggerY = design(x,y).y
+          if (t is Target.Stick) {
+            touch.tick = feel.centerTick
+            if (t.index == 0 && layout.parts == null && feel.relativeStick) layout.leftStick?.let { c ->
+              val at = design(x,y)
+              if (hypot(at.x-c.x,at.y-c.y) <= layout.stickWell * .35f) touch.origin = at
+            }
+            if (touches.values.any { (it.target as? Target.Stick)?.index == t.index }) return true
+            val previous = lastTap.remove(t.index)
+            if (stickClicks(t.index)) stickGeometry(t.index)?.let { (center,radius) ->
+              val start=design(x,y)
+              if (touch.origin!=null || hypot(start.x-center.x,start.y-center.y)<=radius*.20f) {
+                touch.landing=start;touch.slop=radius*.04f
+                touch.held = previous != null && e.eventTime - previous <= 300
+              }
+            }
+            if (touch.held) pulses.remove(10+t.index)
+          }
+          touches[e.getPointerId(i)] = touch
         }
       }
       MotionEvent.ACTION_MOVE -> {
@@ -1540,7 +1565,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
           val touch = touches[id] ?: continue
           val x = e.getX(i)
           val y = e.getY(i)
-          touch.travelled = max(touch.travelled, hypot(x - touch.x, y - touch.y))
+          if (touch.landing != null && (!touch.quiet(x,y) || (0 until e.historySize).any { h ->
+              !touch.quiet(e.getHistoricalX(i,h),e.getHistoricalY(i,h))
+          })) touch.landing = null
           when (val tg = touch.target) {
             is Target.Button -> if (tg.index < 4) {
               // Roll across the face buttons; slide off to let go.
@@ -1580,7 +1607,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         val i = e.actionIndex
         val x = e.getX(i)
         val y = e.getY(i)
-        touches.remove(e.getPointerId(i))?.let { touch -> release(touch, x, y) }
+        touches.remove(e.getPointerId(i))?.let { touch -> release(touch, x, y, e.eventTime) }
       }
       MotionEvent.ACTION_CANCEL -> {
         for (touch in touches.values) cancelTouch(touch)
@@ -1600,7 +1627,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (touch.target == Target.Share) shareDown = false
   }
 
-  private fun release(touch: Touch, x: Float, y: Float) {
+  private fun release(touch: Touch, x: Float, y: Float, end: Long) {
     val tg = touch.target
     if (tg == Target.Menu) {
       menuDown = false
@@ -1613,7 +1640,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (tg == Target.Contact && target(x, y) == Target.Contact) post { onContact() }
     if (tg == Target.Screen) screenTouch(2, x, y)
     // A quick tap on a stick clicks it (L3 / R3).
-    if (tg is Target.Stick && stickClicks(tg.index) && now() - touch.began < 220 && touch.travelled < 12 * scale) {
+    if (tg is Target.Stick && !touch.held && end - touch.began < 220 && touch.quiet(x,y)) {
+      lastTap[tg.index] = end
       pulses[10 + tg.index] = now() + 90
       postDelayed({ update() }, 100)
     }
@@ -1633,20 +1661,31 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     var pushX = 0f; var pushY = 0f
     for (touch in touches.values) {
       when (val tg = touch.target) {
-        is Target.Button -> c.buttons[tg.index] = 1.0
+        is Target.Button -> {
+          val value = touch.triggerY?.let { (1.0 - (design(touch.x,touch.y).y-it)/100).coerceIn(0.0,1.0) } ?: 1.0
+          c.buttons[tg.index] = max(c.buttons[tg.index],value)
+        }
         is Target.PartButton -> { val i = GamepadParts.buttonIndex(partControl(tg.id)?.sends); if (i >= 0) c.buttons[i] = 1.0 else extrasNow += tg.id }
         is Target.PartDpad -> partControl(tg.id)?.let { pad ->
-          val set = partDpadSet(pad, touch.x, touch.y)
+          val set = directions(touch, pad.center.p(), pad.arm!!.toFloat())
           dirsNow.getOrPut(pad.id) { HashSet() }.addAll(set)
           if (pad.sends == "stick.right") for (d in set) when (d) { 12 -> pushY -= 1; 13 -> pushY += 1; 14 -> pushX -= 1; 15 -> pushX += 1 }
           else dirs.addAll(set)
         }
         Target.Dpad -> {
-          val set = dpadSet(touch.x, touch.y)
+          val set = directions(touch, layout.dpad, layout.dpadArm)
           dirs.addAll(if (console) menuDirections(set, touch) else set)
         }
         is Target.Stick -> {
-          val v = stick(tg.index, touch.x, touch.y)
+          if (touch.held) c.buttons[10+tg.index] = 1.0
+          val v = if (touch.landing != null) floatArrayOf(0f,0f) else touch.origin?.let { c ->
+            val at = design(touch.x,touch.y)
+            touchStickVector(at.x-c.x,at.y-c.y,layout.stickWell)
+          } ?: stick(tg.index, touch.x, touch.y)
+          if (touch.tick) {
+            if (hypot(v[0],v[1]) > .5f) touch.away = true
+            if (touch.away && v[0]==0f && v[1]==0f) { touch.away = false; haptics.tick() }
+          }
           sticksNow[tg.index] = v
           c.axes[tg.index * 2] = v[0].toDouble()
           c.axes[tg.index * 2 + 1] = v[1].toDouble()
@@ -1659,6 +1698,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     for (i in pulses.keys) c.buttons[i] = 1.0
     for (i in dirs) c.buttons[i] = 1.0
     for (i in pulses.keys.filter { it >= 12 }) dirs.add(i)
+    for (i in listOf(12,14)) if (c.buttons[i] > 0 && c.buttons[i+1] > 0) {
+      c.buttons[i] = 0.0; c.buttons[i+1] = 0.0; dirs.remove(i); dirs.remove(i+1)
+    }
     partPulses.entries.removeAll { it.value <= time }
     extrasNow += partPulses.keys
     if (pushX != 0f || pushY != 0f) { val m = max(1f, hypot(pushX, pushY)); c.axes[2] = (pushX / m).toDouble(); c.axes[3] = (pushY / m).toDouble() }
@@ -1783,7 +1825,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private fun pressPartDirection(pad: GamepadParts.Placed, d: GamepadParts.Direction, slot: Int) {
     val point = floatArrayOf(d.center.x.toFloat(), d.center.y.toFloat()).also { mapping.mapPoints(it) }
     val key = -(70 + slot)
-    touches[key] = Touch(Target.PartDpad(pad.id), point[0], point[1], now(), 0f); update()
+    touches[key] = Touch(Target.PartDpad(pad.id), point[0], point[1], now()); update()
     postDelayed({ touches.remove(key); update() }, 160)
   }
   /** Presses and releases a button (accessibility and tests). */
@@ -1795,7 +1837,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   fun reset() {
     touches.clear()
-    pulses.clear()
+    pulses.clear(); lastTap.clear()
     partPulses.clear()
     partDirs = emptyMap()
     shownParts = emptySet()
@@ -1978,7 +2020,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
           val i=virtualViewId-50;val center=stickGeometry(i)?.first?:return false
           val p=center.at(listOf(-90f,90f,180f,0f)[action-0x01030000],stickWell(i))
           val point=floatArrayOf(p.x,p.y);mapping.mapPoints(point)
-          touches[-50-i]=Touch(Target.Stick(i),point[0],point[1],now(),0f);update()
+          touches[-50-i]=Touch(Target.Stick(i),point[0],point[1],now());update()
           postDelayed({touches.remove(-50-i);update()},160)
         }
         AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {

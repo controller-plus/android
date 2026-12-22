@@ -110,7 +110,6 @@ class FeedbackPlayer(private val context:Context) {
     if(tokens<1||!rumbleGate.allow(now,ms,power)){report("rate_limited");return}
     tokens--
     warnings.cue(true,false,vibration,sound)?.let(notice)
-    vibrator.cancel()
     val played=haptic(JSONArray().put(JSONObject().put("atMs",0).put("durationMs",ms).put("intensity",power)))
     report(if(played)"played" else "unavailable")
     return

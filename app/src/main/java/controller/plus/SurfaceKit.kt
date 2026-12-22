@@ -876,6 +876,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   protected abstract fun touchCancelAll()
 
   /** Gravity in iOS's convention (see [DeviceGravity]); time in seconds, for the tilt filter. */
+  open fun loseMotion() {}
   abstract fun motion(g: DeviceGravity, time: Double)
   abstract fun recenter()
   abstract fun reset()

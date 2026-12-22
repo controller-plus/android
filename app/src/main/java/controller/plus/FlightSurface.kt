@@ -451,8 +451,8 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   // Attitude
 
   override fun motion(g: DeviceGravity, time: Double) {
-    if (!settings.tiltFlight) return
-    val r = Motion.screenAngle(g) ?: return
+    if (!settings.tiltFlight || held != null) return
+    val r = Motion.screenAngle(g) ?: return loseMotion()
     val p = Motion.faceUpAngle(g)
     last = r to p
     // Roll is measured from the horizon; the pitch hold is taken once (the first reading after
@@ -477,8 +477,14 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     update(redraw = false)
   }
 
+  override fun loseMotion() {
+    if (last == null) return
+    last = null; rollFilter = settings.filter(); pitchFilter = settings.filter()
+    tiltRoll = 0.0; tiltPitch = 0.0
+    if (held == null) { roll = 0.0; pitch = 0.0; update() }
+  }
   override fun recenter() {
-    last?.let { (r, p) -> MotionSettings.flightLevel = Motion.centreOffset(r, level) to p }
+    if (settings.tiltFlight) last?.let { (r, p) -> MotionSettings.flightLevel = Motion.centreOffset(r, level) to p }
     rollFilter = settings.filter()
     pitchFilter = settings.filter()
     tiltRoll = 0.0
@@ -500,7 +506,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     startDown = false
     held = null
     targets.clear()
-    if (!settings.tiltFlight) { roll = 0.0; pitch = 0.0 }
+    roll = 0.0; pitch = 0.0; tiltRoll = 0.0; tiltPitch = 0.0; last = null; rollFilter = settings.filter(); pitchFilter = settings.filter()
     update()
   }
 
@@ -511,7 +517,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   private fun update(redraw: Boolean = true) {
     fun q(v: Double) = Math.round(v * 20) / 20.0
     screen.gauges = listOf(LCDScreen.Gauge(tr("ROLL"), q(roll), true), LCDScreen.Gauge(tr("PTCH"), q(-pitch), true), LCDScreen.Gauge(tr("THR"), q(throttle)))
-    screen.gaugeTag = if (throttle >= 0.9) "AB" else if (settings.tiltFlight) tr("TILT") else tr("DRAG")
+    screen.gaugeTag = if (throttle >= 0.9) "AB" else if (settings.tiltFlight && last != null) tr("TILT") else tr("DRAG")
     applyAttitude()
     if (redraw) redraw()
     emit()
@@ -522,7 +528,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     c.axes[0] = roll
     c.axes[1] = pitch
     c.axes[3] = -throttle // Full throttle is the right stick pushed up.
-    c.buttons[7] = throttle
+    c.buttons[7] = if (settings.triggerThrottle) throttle else 0.0
     c.buttons[0] = if (fireDown) 1.0 else 0.0
     keys.forEachIndexed { i, k -> c.buttons[k.second] = if (keyDown[i]) 1.0 else 0.0 }
     c.buttons[8] = if (selectDown) 1.0 else 0.0
@@ -542,21 +548,22 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     if (dashHits[1].contains(p)) return Target.Select
     if (dashHits[2].contains(p)) return Target.Start
     if (RectF(track.left - 90, track.top - 50, track.left + 140, track.bottom + 50).contains(p.x, p.y)) return Target.Throttle
-    if (!settings.tiltFlight && hypot(p.x - centre.x, p.y - centre.y) < ball + 16) return Target.Instrument
+    if ((!settings.tiltFlight || last == null) && hypot(p.x - centre.x, p.y - centre.y) < ball + 16) return Target.Instrument
     return null
   }
 
   private fun setThrottle(y: Float) {
     val v = ((track.bottom - y) / track.height()).coerceIn(0f, 1f).toDouble()
-    val step = (v * 10).toInt()
-    if (step != lastStep) haptics.tick()
+    val step = (v*10 + if (v*10 < lastStep) .15 else 0.0).toInt()
     if (lastStep < 9 && step >= 9) haptics.play(Haptics.Kind.EDGE)
+    else if (step != lastStep) haptics.tick()
     lastStep = step
     throttle = v
   }
 
   override fun touchDown(id: Int, p: P) {
     val t = target(p) ?: return
+    if (targets.containsValue(t)) return
     targets[id] = t
     when (t) {
       Target.Fire -> { fireDown = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(fireC,if(theme.controlFX==PadTheme.FX.NONE)Colors.hex("#d93a3f") else theme.buttons[1]) }

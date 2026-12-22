@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InputStreamTest {
+  @Test fun partialReleaseAndFastReversalDoNotWait() {
+    val clock = Clock()
+    val pacer = InputPacer(clock) { clock.now }
+    pacer.pacing = InputPacer.Pacing.TURN
+    val state = Controls()
+    state.axes[0]=.6; state.axes[2]=.2
+    state.buttons[0]=1.0; state.buttons[7]=.25
+    assertTrue(pacer.update(state))
+    state.axes[0]=-.6; assertTrue(pacer.update(state))
+    state.axes[0]=0.0; assertTrue(pacer.update(state))
+    state.buttons[7]=0.0; assertTrue(pacer.update(state))
+    assertEquals(1.0,pacer.snapshot.buttons[0],0.0)
+    assertEquals(.2,pacer.snapshot.axes[2],0.0)
+    pacer.stop()
+  }
+
   private fun get(value: Any, key: String): Any? = value.javaClass.getDeclaredField(key).apply { isAccessible = true }.get(value)
   private fun set(value: Any, key: String, next: Any?) = value.javaClass.getDeclaredField(key).apply { isAccessible = true }.set(value, next)
   private fun call(value: Any, key: String, vararg args: Any?): Any? = value.javaClass.declaredMethods

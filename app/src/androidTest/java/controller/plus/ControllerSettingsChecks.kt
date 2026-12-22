@@ -85,7 +85,11 @@ class ControllerSettingsChecks(private val test: Instrumentation) {
     val checks = mutableListOf<String>()
     try {
       val defaults = mapOf("mode" to "gamepad", "layout" to "auto", "finish" to "classic", "effects" to "on", "labels" to "auto",
-        "button-sound" to "click", "button-haptics" to "2", "game-rumble" to "on", "game-sounds" to "on", "steering" to "off", "pixel-fx" to "off")
+        "button-sound" to "click", "button-haptics" to "2", "game-rumble" to "on", "game-sounds" to "on", "steering" to "off", "pixel-fx" to "off",
+        "stick-origin" to "fixed", "trigger-drag" to "off", "stick-tick" to "off",
+        "part-left" to "dpad", "part-right" to "buttons-4", "part-shoulders" to "lr",
+        "look-body" to "classic", "look-buttons" to "classic", "look-screen" to "finish:classic", "look-effect" to "none",
+        "look-save" to "save", "look-surprise" to "random")
       check(rows().mapValues { it.value.getString("value") } == defaults) { "Wrong defaults: ${rows()}" }
       val defaultRows = rows()
       main {

@@ -536,8 +536,8 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   private val wheelDegrees get() = steer * halfRange
 
   override fun motion(g: DeviceGravity, time: Double) {
-    if (!settings.tiltSteering) return
-    val angle = Motion.screenAngle(g) ?: return
+    if (!settings.tiltSteering || rimDrag != null) return
+    val angle = Motion.screenAngle(g) ?: return loseMotion()
     lastAngle = angle
     if (filterLevel != settings.smoothing) {
       filterLevel = settings.smoothing
@@ -552,6 +552,12 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     // Steering by tilt, touches never take over the wheel (the rim and hub ignore them).
     steer = tiltSteer
     update(redraw = false)
+  }
+
+  override fun loseMotion() {
+    if (lastAngle == null) return
+    lastAngle = null; filter = settings.filter(); tiltSteer = 0.0
+    if (rimDrag == null) { steer = 0.0; clicks.update(0.0); update() }
   }
 
   override fun recenter() {
@@ -580,7 +586,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     centreDown = false
     targets.clear()
     rimDrag = null
-    if (!settings.tiltSteering) steer = 0.0
+    steer = 0.0; tiltSteer = 0.0; lastAngle = null; filter = settings.filter(); pedalLocked.fill(false)
     update()
   }
 
@@ -596,7 +602,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     }
     fun q(v: Double) = Math.round(v * 20) / 20.0
     screen.gauges = listOf(LCDScreen.Gauge(tr("STR"), q(steer), true), LCDScreen.Gauge(tr("BRK"), q(brake)), LCDScreen.Gauge(tr("GAS"), q(gas)))
-    screen.gaugeTag = if (settings.tiltSteering) tr("TILT") else tr("DRAG")
+    screen.gaugeTag = if (settings.tiltSteering && lastAngle != null) tr("TILT") else tr("DRAG")
     spinner.rotation = wheelDegrees.toFloat()
     if (redraw) redraw()
     emit()
@@ -646,7 +652,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     }
     // Steering by tilt, the wheel ignores touches: a thumb resting on the rim must never freeze
     // the steering, and a brush of the hub must never move straight ahead.
-    if (!settings.tiltSteering) {
+    if (!settings.tiltSteering || lastAngle == null) {
       val d = hypot(w.x - hub.x, w.y - hub.y)
       if (d < hubR + 10) return Target.Hub
       if (d > innerR - 30 && d < outer + 22 && w.y < outerFlatY + 18) return Target.Rim
@@ -658,7 +664,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
 
   private fun pedalValue(p: P, rect: RectF): Double {
     val f = ((p.y - rect.top) / rect.height()).coerceIn(0f, 1f).toDouble()
-    return (1.15 - f * 0.85).coerceIn(0.3, 1.0)
+    return 1.0 - f
   }
 
   private fun burstPaddle(i: Int) {
@@ -669,6 +675,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
 
   override fun touchDown(id: Int, p: P) {
     val t = target(p) ?: return
+    if (targets.containsValue(t)) return
     targets[id] = t
     when (t) {
       is Target.Key -> { keyDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(keys[t.i].first,theme.buttons[colourPosition(keys[t.i].second)]) }
@@ -723,11 +730,17 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     for (id in targets.keys.toList()) touchUp(id, hub, cancelled = true)
   }
 
+  private val pedalLocked = BooleanArray(2)
   private fun setPedal(isGas: Boolean, value: Double) {
     val old = if (isGas) gas else brake
     if (isGas) gas = value else brake = value
     if ((old == 0.0) != (value == 0.0)) { if (value == 0.0) haptics.play(Haptics.Kind.RELEASE) else PressFeedback.press(context, Haptics.Kind.SHOULDER) }
-    if (old < 0.99 && value >= 0.99) haptics.play(Haptics.Kind.EDGE)
+    val i = if (isGas) 1 else 0
+    if (value < .94) pedalLocked[i] = false
+    if (!pedalLocked[i] && value >= .99) {
+      if (old > 0) haptics.play(Haptics.Kind.EDGE)
+      pedalLocked[i] = true
+    }
   }
 
   /** Presses a key, paddle, pedal or Start for a moment (accessibility and tests). */

@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private var previewPixels = false
   private var previewSound: PressFeedback.Sound? = null
   private var tilt = false
-  private var tiltBase: Float? = null
+  private var tiltReady = false
   private var tiltValue = 0.0
   /** The wheel or flight surface when that mode is chosen; the pad otherwise. */
   private var surface: DrawnSurface? = null
@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       } else if (outbound != null) {
         menuPrevious = c
         val next = outbound.copy()
-        if (tilt) next.axes[0] = tiltValue
+        if (tilt && tiltReady) next.axes[0] = tiltValue
         session.controls = next
         session.sendInput()
       }
@@ -744,6 +744,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         return
       }
       val reading = newestGravity ?: return
+      if (SystemClock.elapsedRealtimeNanos()-reading.nanos >= 400_000_000L) { s.loseMotion(); return }
       if (reading === usedGravity) return
       usedGravity = reading
       s.motion(reading.g, reading.nanos / 1e9)
@@ -1445,6 +1446,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           MotionSettings.flightRanges.mapIndexed { i, range -> "${range.toInt()}" to MotionSettings.flightRangeNames[i] },
           { "${motionSettings.flightRange.toInt()}" }) { motionSettings.flightRange = it.toDouble() })
         rows.add(smoothingRow())
+        rows.add(choice("flight-trigger", tr("Throttle")+" R2", "R2", onOffOptions,
+          { boolValue(motionSettings.triggerThrottle) }) { motionSettings.triggerThrottle = it == "on" })
       }
       ControllerMode.REMOTE -> {
         rows.add(choice("remote-hand", "Hand", "Mirrors the thumb controls and top keys for the hand holding the phone.",
@@ -1460,8 +1463,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           onOffOptions, { boolValue(remotePreferences.motion) }) { setRemoteMotion(it=="on") })
         rows.add(LCDMenu.Row(tr("Motion help"), key = "Motion help", help = tr("Motion units, retry and Android's Sensors off tile.")){showRemoteMotionHelp()})
       }
-      ControllerMode.GAMEPAD -> rows.add(choice("steering", "Tilt steering", "Tilt the phone to move the left stick.",
-        onOffOptions, { boolValue(tilt) }) { if ((it == "on") != tilt) toggleTilt() })
+      ControllerMode.GAMEPAD -> {
+        rows.add(choice("stick-origin","Left stick","Left stick",listOf("fixed" to "Normal","relative" to "Drag"),
+          { if(motionSettings.relativeStick) "relative" else "fixed" }) { motionSettings.relativeStick = it == "relative" })
+        rows.add(choice("stick-tick",tr("Center")+" · "+tr("Button vibration"),"Center",onOffOptions,
+          { boolValue(motionSettings.centerTick) }) { motionSettings.centerTick = it == "on" })
+        rows.add(choice("trigger-drag","L2 / R2 · "+tr("Drag"),"L2 / R2",onOffOptions,
+          { boolValue(motionSettings.analogTrigger) }) { motionSettings.analogTrigger = it == "on" })
+        rows.add(choice("steering", "Tilt steering", "Tilt the phone to move the left stick.",
+          onOffOptions, { boolValue(tilt) }) { if ((it == "on") != tilt) toggleTilt() })
+      }
     }
     rows.add(LCDMenu.Row(tr("Name"), key = "Name", help = tr("Shown to the game and the other players."), value = { playerNameSetting() }, adjustable = false) { askName() }
       .apply { valueIsPlayerName = true })
@@ -1541,6 +1552,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val setting = ControllerSetting(id, title, help, options, value, offered, reportedValue, custom, looks) { next ->
       change(next)
       if(id=="wheel-turn")surface?.refreshGeometry()
+      if (id=="steering" || id=="flying") surface?.loseMotion()
+      if (id=="flight-trigger") (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
       gameSurface?.theme = pad.theme
       settingsMenu?.takeIf { it.key == "Menu" }?.let { it.rows = settingRows() }
       lcd.invalidate()
@@ -2534,13 +2547,23 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       ControllerMode.REMOTE -> remotePreferences.motion
     }
     val receiving = enabled && started && !inputPaused && settingsMenu == null &&
-      lastMotionSample > 0 && SystemClock.elapsedRealtime() - lastMotionSample < 1200
+      lastMotionSample > 0 && SystemClock.elapsedRealtime() - lastMotionSample < 400 &&
+      (if (mode == ControllerMode.GAMEPAD) tiltReady else newestGravity?.let { Motion.screenAngle(it.g) != null } == true)
+    if (surface == null && tiltReady && !receiving) releaseTilt()
     session.reportMotion(if(sensor == null) "unavailable" else if(enabled) "on" else "off", receiving)
+  }
+
+  private fun releaseTilt() {
+    if (!tiltReady) return
+    tiltReady = false; tiltValue = 0.0
+    if (surface == null && !bluetoothMode && !inputPaused && settingsMenu == null && !bay.active && !session.surfaceSuspended) {
+      val next = session.controls.copy(); next.axes[0] = 0.0; session.controls = next; session.sendInput()
+    }
   }
 
   private fun toggleTilt() {
     tilt = !tilt
-    tiltBase = null
+    tiltReady = false
     tiltValue = 0.0
     prefs.edit().putBoolean("controller-tilt", tilt).apply()
     if (tilt) {
@@ -2568,12 +2591,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (!tilt || inputPaused || bluetoothMode || session.surfaceSuspended || surface != null || e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
     lastMotionSample = SystemClock.elapsedRealtime()
     val matrix = FloatArray(9)
-    val angles = FloatArray(3)
     SensorManager.getRotationMatrixFromVector(matrix, e.values)
-    SensorManager.getOrientation(matrix, angles)
-    if (tiltBase == null) tiltBase = angles[2]
-    // The surface turns tilt into a stick value; raw sensor readings are not sent.
-    tiltValue = ((angles[2] - (tiltBase ?: 0f)) / .6).coerceIn(-1.0, 1.0)
+    // The third row is world up in device axes. The wheel uses gravity (down).
+    val g = DeviceGravity(-matrix[6].toDouble(),-matrix[7].toDouble(),-matrix[8].toDouble())
+    val angle = Motion.screenAngle(g) ?: return releaseTilt()
+    val turn = Motion.wrapDegrees(angle - Motion.levelAngle(displayRotation()) - motionSettings.wheelCentre)
+    tiltValue = Motion.deadzone((turn / (motionSettings.wheelRange/2)).coerceIn(-1.0,1.0),motionSettings.deadzone)
+    tiltReady = true
     if (settingsMenu == null && !bay.active) {
       val c = session.controls.copy()
       c.axes[0] = tiltValue

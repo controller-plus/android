@@ -105,6 +105,18 @@ class MotionSettings(private val d: SharedPreferences) {
   var tiltFlight: Boolean
     get() = d.getBoolean("flight.tilt", true)
     set(v) = d.edit().putBoolean("flight.tilt", v).apply()
+  var relativeStick: Boolean
+    get() = d.getBoolean("stick.relative",false)
+    set(v) = d.edit().putBoolean("stick.relative",v).apply()
+  var centerTick: Boolean
+    get() = d.getBoolean("stick.tick",false)
+    set(v) = d.edit().putBoolean("stick.tick",v).apply()
+  var analogTrigger: Boolean
+    get() = d.getBoolean("trigger.drag",false)
+    set(v) = d.edit().putBoolean("trigger.drag",v).apply()
+  var triggerThrottle: Boolean
+    get() = d.getBoolean("flight.trigger",true)
+    set(v) = d.edit().putBoolean("flight.trigger",v).apply()
   var invertPitch: Boolean
     get() = d.getBoolean("flight.invert", false)
     set(v) = d.edit().putBoolean("flight.invert", v).apply()
@@ -228,7 +240,7 @@ object Motion {
 
   /** Rotation of the phone in its screen plane (wheel / roll), in degrees; null within ~7° of flat. */
   fun screenAngle(g: DeviceGravity): Double? {
-    if (hypot(g.x, g.y) <= 0.12) return null
+    if (!g.x.isFinite() || !g.y.isFinite() || !g.z.isFinite() || hypot(g.x, g.y) <= 0.12) return null
     return Math.toDegrees(atan2(g.y, g.x))
   }
 

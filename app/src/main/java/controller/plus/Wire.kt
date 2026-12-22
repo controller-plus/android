@@ -263,7 +263,16 @@ class InputPacer(private val timers: PacerTimers = HandlerTimers(), private val 
     val buttonsChanged = last == null || probe[4] != last[4] || probe[5] != last[5]
     val now = clock()
     val wait = (if (Wire.jitterOnly(probe, last)) pacing.settleMs else pacing.minIntervalMs) - (now - lastSentAt)
-    if (buttonsChanged || wait <= 0) {
+    // Release a stick or pedal independently of other held controls.
+    val urgent = (snapshot.motion != null && controls.motion == null) ||
+      (0..2 step 2).any { i -> controls.axes[i] == 0.0 && controls.axes[i+1] == 0.0 &&
+        (snapshot.axes[i] != 0.0 || snapshot.axes[i+1] != 0.0) } ||
+      (6..7).any { controls.buttons[it] == 0.0 && snapshot.buttons[it] > 0 } ||
+      (0..3).any { i ->
+        val a = controls.axes[i]; val b = snapshot.axes[i]
+        a*b < 0 && minOf(kotlin.math.abs(a),kotlin.math.abs(b)) >= .08
+      }
+    if (buttonsChanged || urgent || wait <= 0) {
       sendNow()
       return true
     }
