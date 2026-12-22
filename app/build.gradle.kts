@@ -28,6 +28,7 @@ android {
   compileSdk = 36
   ndkVersion = "27.1.12297006"
   defaultConfig {
+    buildConfigField("boolean", "PLAY_REVIEWS", firstPartyBuild.toString())
     // Relays besides controller.plus that may carry entitlement proofs and the desktop fallback
     // (comma-separated origins), e.g. -PtrustedRelayOrigins=https://relay.example
     buildConfigField("String", "TRUSTED_RELAY_ORIGINS", "\"" + (project.findProperty("trustedRelayOrigins") ?: "") + "\"")
@@ -38,8 +39,8 @@ android {
     applicationId = "controller.plus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 61
-    versionName = "1.24.1"
+    versionCode = 62
+    versionName = "1.25.0"
     testInstrumentationRunner = (project.findProperty("testRunner") as String?) ?: "controller.plus.ControllerSmokeTest"
     ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     externalNativeBuild {
@@ -90,6 +91,7 @@ dependencies {
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   implementation("com.google.zxing:core:3.5.3")
   implementation("com.android.billingclient:billing:8.3.0")
+  implementation("com.google.android.play:review:2.0.2")
   // System Back through OnBackPressedDispatcher (predictive back on Android 13+).
   implementation("androidx.activity:activity:1.9.0")
   // Campaign labels from Play; the app never reads device advertising identifiers.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0 (2026-12-23)
+
+After ten minutes of active play in the same session, disconnecting can give Google Play a chance to show a review card. The game keeps running without interruptions. The phone keeps only the date and app version of the latest request. A rating or game result never affects the decision. The app skips the request when the player’s age is unknown or marked as a child.
+
 ## 1.24.1 (2026-12-23)
 
 Gamepad, Wheel and Flight open in landscape without a separate controller image. Remote still works upright. Tablets keep the orientation you chose.

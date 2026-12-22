@@ -19,6 +19,7 @@ internal data class SurfaceStroke(val points: MutableList<P>, val color: String,
 
 /** A full-screen native surface. Only the live layer is invalidated; shell and key sprites persist. */
 class GameSurfaceView(context: Context) : View(context) {
+  var onGameAction: () -> Unit = {}
   var onEvent: (String, Any) -> Unit = { _, _ -> }
   var onMenu: () -> Unit = {}
   var onDisconnect: () -> Unit = {}
@@ -436,6 +437,8 @@ class GameSurfaceView(context: Context) : View(context) {
           val values=t.key!!.optJSONArray("gestures")!!
           gestures.down(t.id,(0 until values.length()).map { values.getString(it) }.toSet()) { gesture -> activate(t,gesture) }
         }
+        // One intentional press or stroke, independent of move samples or key repeat.
+        if ((t.kind=="key" || t.kind=="draw") && !actionsSuspended) onGameAction()
         pointers[id]=t
         if(t.kind=="board" && t.board?.alt?.isNotEmpty()==true) {
           val timer=Runnable{if(pointers[id]?.id==t.id)openAlternates(t,id)};repeaters[id]=timer;postDelayed(timer,450)

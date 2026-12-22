@@ -115,6 +115,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private var cellularHinted = false
   /** Connected to a game (for play time and the join event). */
   private var playing = false
+  private val playReview = PlayReview()
+  private var touchingController = false
+  private fun liveGameControls(): Boolean {
+    if (!playing || inputPaused || session.hostAvailable == false || session.surfaceSuspended || bluetoothMode || practice != null ||
+        settingsMenu != null || bay.active || !focused || !resumed) return false
+    return kind == "gamepad" || (kind == "surface" && !session.isComputer)
+  }
+  private fun played(input: Controls) {
+    if (liveGameControls()) playReview.game.controls(input, SystemClock.elapsedRealtime())
+  }
   /** Practice on the controller's own screen (no computer); its mode, controls and frame clock. */
   private var practice: PracticeGame? = null
     set(value) { field = value; updateBack() }
@@ -255,7 +265,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.journal.add("Controller+ Android opened. Waiting for a game or computer code.")
 
     bay.onScan = { scan() }
-    bay.onLeave = { leave() }
+    bay.onLeave = { leave(byPlayer = true) }
     pad.onMenu = { menuKey() }
     pad.onPro = { showPro() }
     pad.onWebsite = { DesktopLink.open(this, "settings") }
@@ -284,6 +294,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         practiceInput(c)
       } else if (outbound != null) {
         menuPrevious = c
+        played(outbound)
         val next = outbound.copy()
         if (tilt && tiltReady) next.axes[0] = tiltValue
         session.controls = next
@@ -305,6 +316,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     feedbackPlayer.result = { session.event("feedback-result", it) }
     session.onReady = { ready ->
+      playReview.pause()
       if (!bluetoothMode) {
         playing = ready
         refreshScanKey()
@@ -371,6 +383,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   private fun joinFromLink(link: String) {
+    playReview.reset()
     if (isFinishing || isDestroyed) return
     closeForLink()
     session.neutral()
@@ -530,7 +543,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     scroll.addView(stack)
     val page=ControllerLegacyPage(this).apply {
-      onMenu={options()};onDisconnect={leave()}
+      onMenu={options()};onDisconnect={leave(byPlayer = true)}
       screen.player=title
       screen.onStatusTap={showConnectionDetails()}
       addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -634,7 +647,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           session.event("remote-center",JSONObject(remoteSensors.center().payload))
           remoteSensors.fresh()
         }
-        onDisconnect = { leave() }
+        onDisconnect = { leave(byPlayer = true) }
         disconnects = session.canDisconnect
       }
       ControllerMode.WHEEL -> WheelSurface(this)
@@ -690,6 +703,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if(bluetoothMode){bluetooth?.input(c.axes,c.buttons);return}
     if(outbound == null)return
     menuPrevious = c
+    // Wheel and flight sensor callbacks have no touch stamp.
+    if (touchingController || (c.at != null && (surface as? RemoteSurface)?.handlingTouch != false)) played(outbound)
     session.controls = outbound.copy()
     session.sendInput()
   }
@@ -1012,6 +1027,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   /** One tap back to a computer this phone remembers. */
   private fun connect(computer: RememberedComputer, named: Boolean = false) {
+    playReview.reset()
     if (!named && nameNeedsAge()) { askAge({ connect(computer, true) }, { connect(computer, true) }); return }
     try {
       session.computers.secret(computer.id)?.let { feedbackPlayer.connect(Pairing.remembered(computer, it)) }
@@ -1038,7 +1054,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     showController(if (bay.active) bay.mode else null)
   }
 
-  private fun leave() {
+  private fun leave(byPlayer: Boolean = false) {
+    val eligible = byPlayer && liveGameControls() && playReview.game.qualifies(SystemClock.elapsedRealtime()) &&
+      sharing.age == Sharing.Age.OLDER
+    playReview.reset()
     Perf.linkFlush()
     feedbackPlayer.setActive(false)
     root.clearNotice()
@@ -1054,6 +1073,26 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     legacyView = null
     applyPadStyle()
     showEntry()
+    if (eligible) playReview.afterLeaving(this) {
+      resumed && focused && !inputPaused && !isFinishing && !isDestroyed && hasWindowFocus() &&
+        kind == "entry" && !playing && !bluetoothMode && bay.active && bay.mode == PairingBay.Mode.Pair &&
+        settingsMenu == null && practice == null && scanner?.isShowing != true && codePanel?.isShowing != true &&
+        controllerPanel?.dialog?.isShowing != true && updateDialog?.isShowing != true &&
+        sharing.age == Sharing.Age.OLDER
+    }
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> { playReview.cancel(); touchingController = true }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchingController = false
+    }
+    return super.dispatchTouchEvent(event)
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) playReview.cancel()
+    return super.dispatchKeyEvent(event)
   }
 
   private var selectWasDown = false
@@ -1066,7 +1105,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (inputPaused || settingsMenu != null) return false
     if (pad.scansOnSelect && fresh) { scan(); return true }
     if (!session.canDisconnect || !down) return false
-    leave()
+    leave(byPlayer = true)
     return true
   }
 
@@ -1285,6 +1324,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   private fun options() {
+    playReview.game.pause()
+    playReview.cancel()
     if (bluetoothMode) {
       pad.reset()
       bluetooth?.neutral()
@@ -1320,7 +1361,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (practice != null) top.add(LCDMenu.Row(tr("End practice"), key = "End practice", help = tr("Stop the practice game and go back."), tone = LCDMenu.Tone.DANGER) { closeSettings(); stopPractice() })
     // The computer's or game's name by the name rule; without one, the app's "Game".
     val leaving = connectedName("")
-    if (kind != "entry" || playing) top.add(LCDMenu.Row(tr("Disconnect from {0}", leaving.ifEmpty { tr("Game") }), key = "Disconnect", help = tr("Leave this game or computer and go back to pairing."), tone = LCDMenu.Tone.DANGER, adjustable = false) { closeSettings(); leave() }
+    if (kind != "entry" || playing) top.add(LCDMenu.Row(tr("Disconnect from {0}", leaving.ifEmpty { tr("Game") }), key = "Disconnect", help = tr("Leave this game or computer and go back to pairing."), tone = LCDMenu.Tone.DANGER, adjustable = false) { closeSettings(); leave(byPlayer = true) }
       .apply { titleParts = L10n.formatParts("Disconnect from {0}", arrayOf(if (leaving.isEmpty()) tr("Game") else L10n.Name(leaving)), valuesOwn = true) })
     // A host offering its settings panel asks here, never on its own screen: only the player's Allow grants it.
     if (session.settingsOffered) top.add(LCDMenu.Row(tr("Settings"), key = SettingsConsent.MENU_KEY, help = SettingsConsent.question(session.gameOrigin, connectedName(tr("Game"))),
@@ -1996,6 +2037,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   // Joining
 
   private fun scan() {
+    playReview.cancel()
     if (bluetoothMode) leaveBluetooth()
     session.neutral()
     pad.reset()
@@ -2019,6 +2061,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** The pairing menu's Enter code (the scanner opens its own ENTER CODE, over the camera). */
   /** BACK goes one step back: to the menu's Enter code row when the panel was opened from there. */
   private fun enterCode(backToMenu: Boolean = false) {
+    playReview.cancel()
     if (bluetoothMode) leaveBluetooth()
     session.neutral()
     pad.reset()
@@ -2033,6 +2076,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
 
   private fun join(raw: String, method: String = "link", named: Boolean = false) {
+    playReview.reset()
     if (bluetoothMode) leaveBluetooth()
     try {
       val pairing = Pairing.parse(raw)
@@ -2090,6 +2134,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       "feedback" -> feedbackPlayer.play(f)
       "feedback-catalog" -> feedbackPlayer.register(f.optJSONArray("entries"))
       "state" -> {
+        if (session.hostAvailable == false) playReview.pause()
         latest = f.optJSONObject("game") ?: JSONObject()
         if(surface is RemoteSurface && session.targetName!=null)refreshRemoteLayout()
         gameSurface?.sharedState(latest)
@@ -2132,7 +2177,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (strip != null) root.addView(strip, FrameLayout.LayoutParams(-1, top, android.view.Gravity.TOP))
     }
   }
-  private val originStrip by lazy { GameOriginStrip(this).apply { onDisconnect = { leave() } } }
+  private val originStrip by lazy { GameOriginStrip(this).apply { onDisconnect = { leave(byPlayer = true) } } }
 
   private fun secureSurface() {
     if (gameSurface?.hasSecret == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -2224,8 +2269,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       kind = "surface"
       val drawn = gameSurface ?: GameSurfaceView(this).also {
         it.onEvent = { name, payload -> surfaceEvent(name,payload) }
+        it.onGameAction = { if (liveGameControls()) playReview.game.action(SystemClock.elapsedRealtime()) }
         it.onMenu = { options() }
-        it.onDisconnect = { leave() }
+        it.onDisconnect = { leave(byPlayer = true) }
         it.onDetails = { showConnectionDetails() }
         it.sharingAllowed = { sharing.allowed }
         it.sharingBlocked = {
@@ -2233,7 +2279,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           else gameSurface?.say(tr("Typing and drawing are off. An adult can turn them on in Settings, Sharing."), 5.0)
         }
         it.onButton = { button, down ->
-          if(button==8 && down && session.canDisconnect) { leave() }
+          if(button==8 && down && session.canDisconnect) { leave(byPlayer = true) }
           else if ((!inputPaused && settingsMenu == null && !session.surfaceSuspended) || !down) {
             session.controls = session.controls.copy().also { controls ->
               controls.buttons[button] = if(down) 1.0 else 0.0
@@ -2300,7 +2346,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       immersive(true)
       window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
       val page=ControllerLegacyPage(this).apply {
-        onMenu={options()};onDisconnect={leave()}
+        onMenu={options()};onDisconnect={leave(byPlayer = true)}
         showDesktop(v) {name,payload->if(!inputPaused || payload.opt("down")==false)session.event(name,payload)}
         screen.onStatusTap={showConnectionDetails()}
       }
@@ -2607,6 +2653,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (settingsMenu == null && !bay.active) {
       val c = session.controls.copy()
       c.axes[0] = tiltValue
+      if (touchingController) played(c)
       c.at = SystemClock.uptimeMillis().toDouble() - (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1e6
       session.controls = c
       session.sendInput()
@@ -2626,6 +2673,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       c.axes[2] = e.getAxisValue(MotionEvent.AXIS_Z).toDouble()
       c.axes[3] = e.getAxisValue(MotionEvent.AXIS_RZ).toDouble()
       c.at = e.eventTime.toDouble()
+      if (kind == "entry" && c.axes.any { kotlin.math.abs(it) > .25 }) playReview.cancel()
+      played(c)
       session.controls = c
       session.sendInput()
       return true
@@ -2645,7 +2694,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if(inputPaused)return true
     if (down && event.repeatCount == 0) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
     if (i == 8 && down && event.repeatCount == 0 && settingsMenu == null && pad.scansOnSelect) { scan(); return true }
-    if (i == 8 && down && settingsMenu == null && session.canDisconnect) { leave(); return true }
+    if (i == 8 && down && settingsMenu == null && session.canDisconnect) { leave(byPlayer = true); return true }
     if (settingsMenu == null && practice == null && session.surfaceSuspended) return true
     physicalDevices.add(event.deviceId)
     val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practicePrevious else session.controls).copy()
@@ -2654,6 +2703,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (settingsMenu != null) { menuInput(c); return true }
     if (bay.active && bay.mode == PairingBay.Mode.Pair) { homeInput(c); return true }
     if (practice != null) { practiceInput(c); return true }
+    played(c)
     session.controls = c
     session.sendInput()
     return true
@@ -2756,6 +2806,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * needed. CLOSE (or Back) leaves; a real game takes over when one is joined.
    */
   private fun startPractice() {
+    playReview.cancel()
     if (!padScreen || bluetoothMode) return
     val mode = currentMode
     val buzz = { haptics.play(Haptics.Kind.EDGE) }
@@ -2893,11 +2944,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
+    if (!hasFocus) { touchingController = false; playReview.pause() }
     focused = hasFocus
     updateFocus()
   }
 
   override fun onPause() {
+    touchingController = false
+    playReview.pause()
     resumed = false
     KeySounds.get(this).stop()
     bluetooth?.pause()
@@ -2907,6 +2961,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   /** In the background: effects, sensors and the connection stop; coming back resumes them. */
   override fun onStop() {
+    playReview.reset()
     started = false
     refreshLookTilt()
     root.removeCallbacks(motionReport)
@@ -2973,6 +3028,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   override fun onDestroy() {
+    playReview.reset()
     languagePicker?.dismiss()
     root.removeCallbacks(endLookPreview)
     root.removeCallbacks(healthTick)

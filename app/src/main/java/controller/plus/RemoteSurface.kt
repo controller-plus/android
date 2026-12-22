@@ -243,6 +243,8 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   private fun drawKey(c:Canvas,pen:Pen,at:P,r:Float,index:Int,label:String,shape:FaceShape?,down:Boolean) {
     RemoteFacePaint.face(c,pen,at,r,layout.scale,index,label,down,palette,shape,legendsHidden)
   }
+  val handlingTouch get() = inputAt != null
+
   fun sample(result: RemoteMotion.Result?) {
     val active=result!=null
     if(active!=receiving) { receiving=active;updateReadout(); invalidate() }
