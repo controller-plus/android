@@ -1168,6 +1168,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // The address in sight from connection trouble: a plain email, or the report with details.
     panel.note(tr("Contact"),tr("Email {0}.",ProblemReport.EMAIL))
     panel.actions(*buildList {
+      if (session.canRetryDirect) add(ControllerPanel.Action(tr("Retry")) {
+        panel.close()
+        session.retryDirect()
+      })
       add(ControllerPanel.Action(tr("Copy details")) {
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Connection details",text))
         panel.note(tr("Details copied"),tr("Paste them into your message."))

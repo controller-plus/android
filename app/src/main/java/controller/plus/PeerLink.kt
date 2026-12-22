@@ -44,17 +44,17 @@ object RtcNative {
  * changes on paid relays). Every callback arrives on the main thread and finds its link by id, so
  * a closed link simply stops hearing anything.
  */
-class PeerLink(iceServers: JSONArray, timeoutMs: Long = 7000) : SessionPeer {
+class PeerLink(iceServers: JSONArray, timeoutMs: Long = 7000) : NegotiatingPeer {
   enum class State { CONNECTING, OPEN, INTERRUPTED, FAILED, CLOSED }
 
-  var state = State.CONNECTING; private set
+  override var state = State.CONNECTING; private set
   /** "lan", "p2p" or "turn" once open. */
   override var route: String? = null; private set
   override val id: String = (1..6).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
-  var onSignal: (JSONObject) -> Unit = {}
-  var onInput: (ByteArray) -> Unit = {}
-  var onControl: (JSONObject) -> Unit = {}
-  var onState: (State) -> Unit = {}
+  override var onSignal: (JSONObject) -> Unit = {}
+  override var onInput: (ByteArray) -> Unit = {}
+  override var onControl: (JSONObject) -> Unit = {}
+  override var onState: (State) -> Unit = {}
 
   private var pc = -1
   private var input = -1
@@ -78,7 +78,7 @@ class PeerLink(iceServers: JSONArray, timeoutMs: Long = 7000) : SessionPeer {
     }
   }
 
-  fun start() {
+  override fun start() {
     if (pc >= 0) RtcNative.setLocalDescription(pc, "offer")
   }
 

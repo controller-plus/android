@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0 (2026-12-23)
+
+When a direct connection fails, the phone keeps sending controls through the server and tries again during play. Tap the ping and choose Retry to check sooner. A slow connection turns the light amber at 120 ms. Connection details now show whether the game answered.
+
 ## 1.23.1 (2026-12-22)
 
 The README and phone guides now show steering, flight, drawing and keypad controls, with links to the games.

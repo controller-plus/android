@@ -212,6 +212,15 @@ interface SessionPeer {
   fun close(notify: Boolean)
 }
 
+interface NegotiatingPeer : SessionPeer {
+  val state: PeerLink.State
+  var onSignal: (JSONObject) -> Unit
+  var onInput: (ByteArray) -> Unit
+  var onControl: (JSONObject) -> Unit
+  var onState: (PeerLink.State) -> Unit
+  fun start()
+}
+
 class ControllerSession(context: Context, val computers: ComputerStore = ComputerStore(context),
   /** Which relays this phone may use, learned from controller.plus (RelayDirectory). */
   internal val relays: RelayDirectory = RelayDirectory.shared(context)) {
@@ -486,6 +495,15 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   private var retiringFence: RetiringFence? = null
   private var inputOnPeer = false
   private var relayAsked = false
+  internal var peerFactory: (JSONArray) -> NegotiatingPeer = { PeerLink(it) }
+  // Only the host's original offer is reusable. A paid relay response belongs to one attempt.
+  private var peerOffer: JSONArray? = null
+  private var awaitingIce = false
+  private var peerRetryAt = Double.POSITIVE_INFINITY
+  private var peerDeadline = Double.POSITIVE_INFINITY
+  private var peerFailures = 0
+  private var lastPeerStart = Double.NEGATIVE_INFINITY
+  private var slowReplies = 0
   private var jsonMotion = false
   private val peerPings = HashMap<Int, Double>()
   private var nextPeerPing = 0
@@ -516,6 +534,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     suspended = next == ConnectionState.SUSPENDED
     ready = false
     if (next == ConnectionState.CONNECTING || next == ConnectionState.RETRYING) pauseDirectUpgrade() else stopDirectUpgrade()
+    clearPeerOffer()
     stopPeer(notify = false)
     pacer.reset()
     controls = Controls()
@@ -545,6 +564,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     pings.clear(); peerPings.clear()
     lastHeard = 0.0; lastPeerHeard = 0.0; lastPing = 0.0
     roundTrip = null
+    slowReplies = 0
     seq = 0; lastRelaySequence = 0
     submittedProof = null; keyChallengeNonce = null
     authenticatedComputer = null; computerProved = null
@@ -943,7 +963,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         updateConnection()
         statusShown = null; onStatus(tr("Connected") + " · " + playerId.uppercase())
         coded(if (admissionWaiting) "J1" else "G1")
-        f.optJSONObject("peer")?.let { startPeer(it.optJSONArray("ice") ?: JSONArray()) }
+        f.optJSONObject("peer")?.let { offerPeer(it) }
         if (freshPairing) {
           freshPairing = false
           onJoined()
@@ -1018,7 +1038,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         return
       }
       "peer" -> {
-        if (f.has("available") && !f.optBoolean("available")) stopPeer(notify = false) else startPeer(f.optJSONArray("ice") ?: JSONArray())
+        offerPeer(f)
         return
       }
       "signal" -> {
@@ -1028,8 +1048,10 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
       }
       "ice" -> {
         // The service picked a relay for a link that could not connect directly.
+        if (!awaitingIce || peerOffer == null) return
+        awaitingIce = false
         val servers = f.optJSONArray("iceServers") ?: JSONArray()
-        if (servers.length() == 0) stopPeer(notify = true) else startPeer(servers)
+        if (servers.length() == 0) schedulePeerRetry() else startPeer(servers)
         return
       }
       "ping" -> send(JSONObject().put("type", "pong").put("at", f.opt("at")))
@@ -1037,7 +1059,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         val at = f.optLong("at", -1)
         pings.remove(at)?.let { start ->
           val sample = max(0.0, now() - start)
-          roundTrip = roundTrip?.let { it * 0.7 + sample * 0.3 } ?: sample
+          samplePing(sample)
           updateIndicator(ConnectionIndicator.State.CONNECTED)
           updateConnection()
           onPing(meterRoute, sample)
@@ -1389,6 +1411,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     onPlayer(playerId)
     fellBack = false
     upgradeSocket = null
+    clearPeerOffer()
     val previousPeer = peer
     peer = null
     inputOnPeer = false
@@ -1398,6 +1421,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     peerPings.clear()
     pings.clear()
     roundTrip = null
+    slowReplies = 0
     lastPing = 0.0
     lastHeard = now()
     resume = frame.optString("resume").takeIf { it.isNotEmpty() }
@@ -1508,10 +1532,11 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     if (!ready || closed) return
     val t = now()
     when (ConnectionWatchdog.decide(t, lastHeard, lastPeerHeard, pacer.pacing.pingMs, inputOnPeer)) {
-      ConnectionWatchdog.Decision.FALL_BACK -> { stopPeer(notify = false); lastHeard = t; return }
+      ConnectionWatchdog.Decision.FALL_BACK -> { failedPeer("Link went quiet."); lastHeard = t; return }
       ConnectionWatchdog.Decision.RECONNECT -> { lost(generation); return }
       ConnectionWatchdog.Decision.HEALTHY -> {}
     }
+    pollPeer(t)
     if (t - lastPing <= pacer.pacing.pingMs) return
     lastPing = t
     val link = peer
@@ -1530,10 +1555,79 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     send(JSONObject().put("type", "ping").put("at", nonce))
   }
 
+  private fun clearPeerOffer() {
+    peerOffer = null
+    peerFailures = 0
+    awaitingIce = false
+    peerRetryAt = Double.POSITIVE_INFINITY
+    peerDeadline = Double.POSITIVE_INFINITY
+    lastPeerStart = Double.NEGATIVE_INFINITY
+  }
+
+  private fun offerPeer(frame: JSONObject) {
+    if (frame.optBoolean("retry")) { retryDirect(); return }
+    clearPeerOffer()
+    if (!frame.optBoolean("available", true)) { stopPeer(notify = false); return }
+    val offer = frame.optJSONArray("ice") ?: JSONArray()
+    peerOffer = offer
+    startPeer(offer)
+  }
+
+  // The WebSocket keeps carrying input during negotiation. Never tear down a working
+  // peer, a saved computer's pinned upgrade or a seat just to try another link.
+  val canRetryDirect: Boolean get() = ready && !closed && !suspended && route == "relay" &&
+    (!inputOnPeer || peer?.route == "turn") && (directUpgrade.address != null || peerOffer != null && !inputOnPeer)
+
+  fun retryDirect() {
+    if (!canRetryDirect) return
+    val t = now()
+    directUpgrade.networkChanged(t)
+    expeditePeer(t)
+  }
+
+  private fun expeditePeer(t: Double) {
+    if (peerOffer != null && !inputOnPeer && peer == null && !awaitingIce)
+      peerRetryAt = max(t, lastPeerStart + 2000)
+  }
+
+  private fun schedulePeerRetry() {
+    awaitingIce = false
+    peerDeadline = Double.POSITIVE_INFINITY
+    if (peerOffer == null || !ready || route != "relay") return
+    val delay = when (peerFailures) { 0 -> 2000; 1 -> 6000; 2 -> 15000; else -> 30000 }
+    peerFailures = minOf(peerFailures + 1, 3)
+    peerRetryAt = now() + delay
+  }
+
+  private fun failedPeer(reason: String, ask: Boolean = false) {
+    journal.add("Peer: " + reason)
+    stopPeer(notify = true)
+    if (ask && !relayAsked && route == "relay" && peerOffer != null) {
+      relayAsked = true
+      awaitingIce = true
+      peerDeadline = now() + 5000
+      send(JSONObject().put("type", "ice"))
+    } else schedulePeerRetry()
+  }
+
+  private fun pollPeer(t: Double) {
+    val offer = peerOffer ?: return
+    if (inputOnPeer || suspended || route != "relay") return
+    if (t >= peerDeadline) {
+      if (awaitingIce) schedulePeerRetry() else failedPeer("Handshake timed out.", ask = true)
+    }
+    if (t >= peerRetryAt && peer == null && !awaitingIce && directUpgrade.attempt == null)
+      startPeer(offer)
+  }
+
   private fun startPeer(ice: JSONArray) {
-    if (!ready || closed) return
+    if (!ready || closed || suspended) return
     stopPeer(notify = false)
-    val link = PeerLink(ice)
+    lastPeerStart = now()
+    peerRetryAt = Double.POSITIVE_INFINITY
+    peerDeadline = lastPeerStart + 10000
+    journal.add(if (peerFailures == 0) "Peer: trying a connection." else "Peer: retrying a direct connection.")
+    val link = peerFactory(ice)
     peer = link
     link.onSignal = { data ->
       if (data.has("description")) data.put("extensions", JSONArray(listOf("peer-drain"))).put("peerDrain", JSONObject().put("epoch", peerDrain.epoch))
@@ -1548,7 +1642,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         if (pong != null) {
           peerPings.remove(pong)?.let { start ->
             val sample = max(0.0, now() - start)
-            roundTrip = roundTrip?.let { it * 0.7 + sample * 0.3 } ?: sample
+            samplePing(sample)
             updateIndicator(ConnectionIndicator.State.CONNECTED)
             updateConnection()
             onPing(meterRoute, sample)
@@ -1572,24 +1666,16 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         if (state in listOf(PeerLink.State.INTERRUPTED, PeerLink.State.FAILED, PeerLink.State.CLOSED)) retryRetiringFence(failed = true)
       } else if (link === peer) when (state) {
         PeerLink.State.OPEN -> usePeer(true)
-        PeerLink.State.INTERRUPTED, PeerLink.State.CONNECTING -> usePeer(false)
-        PeerLink.State.FAILED -> {
+        PeerLink.State.INTERRUPTED, PeerLink.State.CONNECTING -> {
           usePeer(false)
-          // Ask the service once which relay should carry the link; it may say none.
-          if (!relayAsked && route == "relay") {
-            relayAsked = true
-            send(JSONObject().put("type", "ice"))
-          } else stopPeer(notify = true)
+          if (!peerDeadline.isFinite()) peerDeadline = now() + 3000
         }
-        PeerLink.State.CLOSED -> {
-          usePeer(false)
-          peer = null
-        }
+        PeerLink.State.FAILED -> failedPeer(if (answeredPeerId == link.id) "No working path after answer." else "No answer from game.", ask = true)
+        PeerLink.State.CLOSED -> failedPeer("Link closed.")
       }
     }
     if (link.state == PeerLink.State.FAILED) {
-      // No native WebRTC on this build: the socket carries everything.
-      peer = null
+      failedPeer("Transport unavailable.")
       return
     }
     link.start()
@@ -1619,6 +1705,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
       // A replacement link retains the socket's contract and numbered history.
       // A downgrade requires a new socket incarnation, which resets both ends.
       if (peerDrain.negotiated && !numbered) return
+      if (answeredPeerId != link.id) journal.add("Peer: game answered.")
       answeredPeerId = link.id; answeredPeerNumbered = numbered
       peerDrain.negotiated = numbered
       if (numbered && !peerDrain.activated) send(JSONObject().put("type", "event").put("event", "peer-buttons").put("payload",
@@ -1630,12 +1717,18 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   private fun usePeer(on: Boolean, replay: Boolean) {
     val wanted = on && peer?.isOpen == true && (!peerDrain.negotiated || peerDrain.activated)
     if (inputOnPeer == wanted) return
+    if (wanted) {
+      peerDeadline = Double.POSITIVE_INFINITY
+      peerFailures = 0
+      journal.add(if (peer?.route == "turn") "Peer: connected through TURN." else "Peer: direct connection active.")
+    } else if (peer != null) peerDeadline = now() + 3000
     inputOnPeer = wanted
     lastPeerHeard = now()
     lastHeard = max(lastHeard, lastPeerHeard)
     peerPings.clear()
     pings.clear()
     roundTrip = null
+    slowReplies = 0
     if (ready) updateIndicator(ConnectionIndicator.State.CONNECTED)
     lastPing = 0.0
     pacer.pacing = if (wanted) InputPacer.Pacing.route(peer?.route, tier == "premium") else if (tier == "premium") InputPacer.Pacing.SOCKET_PRO else InputPacer.Pacing.SOCKET
@@ -1712,10 +1805,15 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     send(f)
   }
 
+  private fun samplePing(sample: Double) {
+    roundTrip = roundTrip?.let { it * 0.7 + sample * 0.3 } ?: sample
+    slowReplies = if (sample >= ConnectionIndicator.SLOW_MS) minOf(2, slowReplies + 1) else 0
+  }
+
   private fun updateConnection() {
     updateIndicator()
-    if(network != "unknown" && !admissionWaiting && !awaitingView && linkStatus?.code !in setOf("G1", "V3") && roundTrip?.let { it >= 250 } == true) coded("N4")
-    else if(linkStatus?.code == "N4") connectedStatus()
+    if(network != "unknown" && !admissionWaiting && !awaitingView && linkStatus?.code !in setOf("G1", "V3") && slowReplies >= 2 && (roundTrip ?: 0.0) >= ConnectionIndicator.SLOW_MS) coded("N4")
+    else if(linkStatus?.code == "N4" && (roundTrip ?: 0.0) < 100) connectedStatus()
     val p = pairing ?: return
     val host = runCatching { java.net.URI(p.endpoint).host }.getOrNull()?.trim('[', ']') ?: ""
     val parts = host.split('.').mapNotNull { it.toIntOrNull() }
@@ -1793,6 +1891,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   fun networkChanged(kind: String) {
     if (kind == network) return
     directUpgrade.networkChanged(now())
+    if (kind != "unknown") expeditePeer(now())
     network = kind
     journal.add("Network changed to ${mapOf("wifi" to "Wi-Fi", "cellular" to "mobile data", "ethernet" to "Ethernet", "other" to "other", "unknown" to "none or unknown")[kind] ?: "unknown"}.")
     if (!closed && !suspended) {

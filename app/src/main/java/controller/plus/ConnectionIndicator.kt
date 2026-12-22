@@ -15,6 +15,7 @@ data class ConnectionIndicator(val light: Light, val dots: Int) {
     }
   }
   companion object {
+    const val SLOW_MS = 120.0
     fun of(state: State, roundTripMs: Double? = null): ConnectionIndicator {
       val ms = roundTripMs?.takeIf { it.isFinite() && it >= 0 }
       return when (state) {
@@ -23,7 +24,7 @@ data class ConnectionIndicator(val light: Light, val dots: Int) {
         State.LOST -> ConnectionIndicator(Light.LOST, 0)
         State.DEGRADED -> ConnectionIndicator(Light.SLOW, 1)
         State.CONNECTED -> ConnectionIndicator(
-          if (ms != null && ms >= 250) Light.SLOW else Light.CONNECTED,
+          if (ms != null && ms >= SLOW_MS) Light.SLOW else Light.CONNECTED,
           when { ms == null -> 2; ms <= 40 -> 3; ms <= 100 -> 2; else -> 1 })
       }
     }

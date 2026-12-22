@@ -17,10 +17,10 @@ class ConnectionIndicatorTest {
     }
   }
   @Test fun roundTripThresholdsAndUnknownPing() {
-    for ((ms, dots) in listOf(null to 2, 0.0 to 3, 40.0 to 3, 40.01 to 2, 70.0 to 2, 100.0 to 2, 100.01 to 1, 249.99 to 1)) {
+    for ((ms, dots) in listOf(null to 2, 0.0 to 3, 40.0 to 3, 40.01 to 2, 70.0 to 2, 100.0 to 2, 100.01 to 1, 119.99 to 1)) {
       assertEquals(ConnectionIndicator(ConnectionIndicator.Light.CONNECTED, dots), ConnectionIndicator.of(ConnectionIndicator.State.CONNECTED, ms))
     }
-    for (ms in listOf(250.0, 300.0, 10000.0))
+    for (ms in listOf(120.0, 137.0, 200.0, 250.0, 300.0, 10000.0))
       assertEquals(ConnectionIndicator(SLOW, 1), ConnectionIndicator.of(ConnectionIndicator.State.CONNECTED, ms))
   }
   @Test fun degradedOverridesFastAndMissingMeasurements() {

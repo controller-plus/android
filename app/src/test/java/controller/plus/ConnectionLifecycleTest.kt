@@ -210,4 +210,75 @@ class ConnectionLifecycleTest {
       } finally { s.close() }
     }
   }
+  private class Trial(override val id: String) : NegotiatingPeer {
+    override var state = PeerLink.State.CONNECTING
+    override var onSignal: (JSONObject)->Unit = {}
+    override var onControl: (JSONObject)->Unit = {}
+    override var onInput: (ByteArray)->Unit = {}
+    override var onState: (PeerLink.State)->Unit = {}
+    override val isOpen get() = state == PeerLink.State.OPEN
+    override val route get() = if (isOpen) "lan" else null
+    override fun start() {}
+    override fun receive(data: JSONObject) {}
+    override fun sendInput(bytes: ByteArray) = isOpen
+    override fun sendReliable(bytes: ByteArray) = isOpen
+    fun signal(value: PeerLink.State) { state = value; onState(value) }
+    override fun close(notify: Boolean) { signal(PeerLink.State.CLOSED) }
+  }
+
+  @Test fun gameRecoversOnTheSameSeatEvenWhenItsRelayIsHealthy() {
+    val f = fixture()
+    val s = f.session
+    val socket = Socket()
+    val peers = mutableListOf<Trial>()
+    s.peerFactory = { check(it.length() == 0); Trial("test" + peers.size).also(peers::add) }
+    set(s, "pairing", Pairing("ws://127.0.0.1:49801/relay/ws","sample-room","mock","http://127.0.0.1:49801"))
+    set(s, "computerId", null); set(s,"fellBack",false)
+    set(s,"closed",false); set(s,"socket",socket)
+    f.clock.now = 10000.0
+    s.clock = { f.clock.now }
+    fun incoming(data: String) {
+      set(s,"lastHeard",f.clock.now)
+      call(s,"receive",JSONObject(data).put("v",1).toString())
+    }
+    fun tick(elapsed: Double) {
+      f.clock.advance(elapsed)
+      incoming("""{"type":"ping","at":1}""")
+      call(s,"tick")
+    }
+    incoming("""{"type":"welcome","role":"player","playerId":"p1","wire":1,"status":1,"connection":{"route":"relay"},"peer":{"ice":[]}}""")
+    incoming("""{"type":"view","view":{"kind":"gamepad","playerId":"p1"}}""")
+    s.networkChanged("wifi")
+    tick(7000.0)
+    peers.single().signal(PeerLink.State.FAILED)
+    incoming("""{"type":"ice","relay":"none","iceServers":[]}""")
+    tick(1999.0); check(peers.size == 1)
+    s.controls.buttons[0] = 1.0; s.sendInput(force = true)
+    tick(1.0); check(peers.size == 2)
+    s.controls.buttons[0] = 0.0; s.sendInput(force = true)
+    check(socket.frames.filterIsInstance<ByteString>().size >= 2)
+    s.retryDirect(); tick(100.0); check(peers.size == 2)
+    peers.last().signal(PeerLink.State.FAILED)
+    tick(2300.0); check(peers.size == 2)
+    s.networkChanged("cellular"); s.networkChanged("wifi"); tick(1.0)
+    check(peers.size == 3)
+    peers.last().signal(PeerLink.State.OPEN)
+    peers.first().signal(PeerLink.State.CLOSED)
+    incoming("""{"type":"ice","iceServers":[{"urls":["turn:unused.example"]}]}""")
+    incoming("""{"type":"peer","retry":true}""")
+    check(!s.canRetryDirect && get(s,"inputOnPeer")==true && peers.size == 3)
+    peers.last().signal(PeerLink.State.INTERRUPTED)
+    tick(3001.0); tick(2001.0)
+    check(peers.size == 4 && s.canRetryDirect)
+    peers.last().signal(PeerLink.State.FAILED)
+    tick(2000.0); s.retryDirect(); tick(1.0)
+    check(peers.size == 5 && s.playerId=="p1" && !socket.cancelled)
+    check(socket.frames.filterIsInstance<String>().map(::JSONObject).count { it.optString("type")=="ice" } == 1)
+    incoming("""{"type":"peer","available":false}""")
+    tick(60000.0); check(!s.canRetryDirect && peers.size == 5)
+    incoming("""{"type":"peer","ice":[]}""")
+    check(peers.size == 6)
+    s.suspend(); f.clock.advance(60000.0); call(s,"tick")
+    check(!s.canRetryDirect && peers.size == 6)
+  }
 }
