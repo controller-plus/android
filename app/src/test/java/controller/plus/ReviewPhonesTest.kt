@@ -203,6 +203,16 @@ class ReviewPhonesTest {
 }
 
 class OrientationGateSourceTest {
+  @org.junit.Test fun systemLaunchHasLandscapeBoundsAndNoSecondController() {
+    fun read(path: String) = java.io.File("src/main/" + path).readText()
+    val main = read("AndroidManifest.xml").substringAfter("android:name=\".MainActivity\"").substringBefore(">")
+    org.junit.Assert.assertTrue(main.contains("android:screenOrientation=\"sensorLandscape\""))
+    org.junit.Assert.assertTrue(read("res/values/styles.xml").contains("android:windowBackground\">@android:color/black"))
+    org.junit.Assert.assertTrue(read("res/values-v31/styles.xml").contains("android:windowSplashScreenAnimatedIcon\">@android:color/transparent"))
+    val onCreate = read("java/controller/plus/MainActivity.kt").substringAfter("override fun onCreate(")
+    org.junit.Assert.assertTrue(onCreate.indexOf("applyOrientation()") in 0 until onCreate.indexOf("L10n.configure"))
+  }
+
   /** The first frame may wait for the final orientation, but a window the system will not turn is drawn anyway. */
   @org.junit.Test fun firstDrawNeverWaitsForever() {
     val source = java.io.File("src/main/java/controller/plus/MainActivity.kt").readText()

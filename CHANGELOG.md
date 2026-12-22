@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.1 (2026-12-23)
+
+Gamepad, Wheel and Flight open in landscape without a separate controller image. Remote still works upright. Tablets keep the orientation you chose.
+
 ## 1.24.0 (2026-12-23)
 
 When a direct connection fails, the phone keeps sending controls through the server and tries again during play. Tap the ping and choose Retry to check sooner. A slow connection turns the light amber at 120 ms. Connection details now show whether the game answered.

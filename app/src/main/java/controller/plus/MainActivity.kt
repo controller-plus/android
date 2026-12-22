@@ -190,11 +190,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
+    // Match the saved controller before loading catalogs, fonts or views.
+    applyOrientation()
     // The language first: everything built below reads it. A language change in Android's
     // settings recreates this activity, which picks it up here again.
     L10n.configure(resources.configuration, applicationContext.assets, prefs.getString(LanguageOptions.KEY, null))
     DesktopWords.configure(applicationContext.assets)
-    applyOrientation()
     Fonts.init(assets)
     sharing.let { s -> Analytics.attributionAllowed = { s.age == Sharing.Age.OLDER } }
     Analytics.language = L10n.tag
@@ -1687,10 +1688,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private var orientationGate: android.view.ViewTreeObserver.OnPreDrawListener? = null
   private fun applyOrientation() {
-    requestedOrientation = if(currentMode==ControllerMode.REMOTE) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    val target = if(currentMode==ControllerMode.REMOTE) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
     else if (resources.configuration.smallestScreenWidthDp >= 600 && prefs.getBoolean("orientation.device", false))
       ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
     else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    if (requestedOrientation != target) requestedOrientation = target
     val decor=window.decorView
     orientationGate?.let { decor.viewTreeObserver.removeOnPreDrawListener(it) }
     // The first frame waits for the final orientation, but never for long: a window the system
