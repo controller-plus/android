@@ -203,7 +203,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     Analytics.onActiveChanged = healthListener
     onBackPressedDispatcher.addCallback(this, back)
     haptics = Haptics.get(this)
-    KeySounds.get(this).prepare()
     feedbackPlayer = FeedbackPlayer(this)
     feedbackPlayer.notice = { root.welcome(tr(it)) }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -211,11 +210,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     purchases = Purchases(this)
     purchases.onStatus = { message -> runOnUiThread { status = message; proView?.status(message); if (::bay.isInitialized && bay.active) bay.say(message) else if (::pad.isInitialized) lcd.say(message) } }
     session = ControllerSession(this)
+    purchases.onProofChanged = { session.submitEntitlement(it) }
     purchases.onChanged = {
       // Pro gained (bought or restored) while a held menu look waits: that exact look is kept, once.
       if (::pad.isInitialized && proAvailable) menuLooks.unlocked()?.let(::keepUnlockedLook)
       if (::pad.isInitialized) applySavedSkin()
-      session.submitEntitlement(purchases.proof)
       session.settingsChanged()
       pad.proActive = proAvailable
       proView?.refresh()
@@ -336,6 +335,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     networkWatch.start()
     (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager).registerInputDeviceListener(physicalListener, android.os.Handler(mainLooper))
     applySavedSkin()
+    KeySounds.get(this).prepare()
     prepareBluetooth()
     applyPadStyle()
     applyLabels()
@@ -1403,10 +1403,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if(!previewPixels)prefs.edit().putString("controller-pixel-fx",next).apply()
     })
     rows.add(choice("button-sound", "Button sound", "A sound on every press. Silent mode mutes it. Extra sound packs need Pro on this phone.",
-      PressFeedback.Sound.entries.map {it.id to it.title}, {(previewSound?:press.sound).id},
+      PressFeedback.Sound.entries.map {it.id to it.title}, {(previewSound?:press.effectiveSound).id},
       offered={PressFeedback.Sound.entries.filter {!it.pro || proAvailable}.map {it.id to it.title}},
-      reportedValue={press.sound.let {if(it.pro && !proAvailable)"click" else it.id}},
-      display={(previewSound?:press.sound).let {tr(it.title)+if(it.pro && !proAvailable)" *" else ""}}) {next ->
+      reportedValue={press.effectiveSound.id},
+      display={(previewSound?:press.effectiveSound).let {tr(it.title)+if(it.pro && !proAvailable)" *" else ""}}) {next ->
       val pack=PressFeedback.Sound.entries.first {it.id==next}
       if(pack.pro && !proAvailable)previewSound=pack else {previewSound=null;press.sound=pack}
       KeySounds.get(this).play(Haptics.Kind.BUTTON,pack)
@@ -1936,11 +1936,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.proActive=proAvailable
     pad.pixelFX=if(proAvailable)PixelFX.from(prefs.getString("controller-pixel-fx",null)) else PixelFX.OFF
     val press=PressFeedback.get(this)
-    if(press.sound.pro && !proAvailable)press.sound=PressFeedback.Sound.CLICK
+    press.proActive=proAvailable
     if(BuildConfig.DEBUG)intent?.getStringExtra("pixel")?.let {pad.pixelFX=PixelFX.from(it)}
     // A screenshot run's finish wins over the saved one (debug builds only).
     if (BuildConfig.DEBUG) intent?.getStringExtra("skin")?.let { pad.skinName = PadTheme.named(it).id; return }
-    if (!previewingLook) pad.look = keptLook
+    if (!previewingLook) pad.look = if(purchases.checkingSavedLook) lookStore.committed else keptLook
     // The finish list keeps showing its highlighted finish (Pro bought from its own Pro page).
     settingsMenu?.let { it.onHighlight?.invoke(it.cursor) }
   }
@@ -2855,7 +2855,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (bluetoothPermissions()) { bluetooth?.resume(); bluetooth?.probe() }
     if (bluetoothMode) {
       if (bluetooth?.connected != null && kind == "bluetooth") showPad(true) else bluetoothChanged()
-    } else if (!BuildConfig.PRO_PREVIEW) purchases.sync()
+    }
+    if (!BuildConfig.PRO_PREVIEW) purchases.sync()
     if (padScreen) immersive(true)
     updateFocus()
   }

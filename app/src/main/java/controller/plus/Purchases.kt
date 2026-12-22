@@ -19,8 +19,18 @@ class Purchases(private val activity:Activity) {
     fun isNewPurchase(token:String,purchaseTime:Long,reported:Set<String>,pending:Set<String>,startedAt:Long)=
       token !in reported&&(token in pending||(startedAt>0&&purchaseTime>=startedAt-60_000))
   }
-  var entitled=false;private set
-  var entitledProduct:String?=null;private set
+  private val ledger=activity.getSharedPreferences("purchases",Context.MODE_PRIVATE)
+  private var local = LocalProAccess(
+    if (ledger.contains("localLifetime")) ledger.getBoolean("localLifetime",false) else null,
+    ProPlan.from(ledger.getString("localSubscription",null))?.takeIf { it.subscription },
+    ledger.getLong("localSubscriptionChecked",0L)
+  )
+  var entitledProduct:String?=local.planAt(System.currentTimeMillis())?.productId;private set
+  var entitled=entitledProduct!=null;private set
+  // A subscriber may have renewed since our last Play check. Keep the saved finish
+  // visible while checking, without treating a stale subscription as ownership.
+  val checkingSavedLook get()=!entitled && (local.unresolved || local.subscription != null)
+  var onProofChanged:(String)->Unit={}
   var products:Map<String,ProductDetails> = emptyMap();private set
   var proof:String?=null;private set
   val isSubscription get()=entitled && ProPlan.from(entitledProduct)?.subscription==true
@@ -39,13 +49,13 @@ class Purchases(private val activity:Activity) {
   private val waiting=ArrayList<()->Unit>()
   private var connecting=false
   private val main=Handler(Looper.getMainLooper())
-  private val ledger=activity.getSharedPreferences("purchases",Context.MODE_PRIVATE)
   private val billing=BillingClient.newBuilder(activity).setListener {result,purchases -> activity.runOnUiThread {
     if(closed)return@runOnUiThread
     if(result.responseCode==BillingClient.BillingResponseCode.OK&&purchases!=null) {
       // This is a delta, not an inventory. Preserve the other plan/type and ignore older queries.
-      queryGeneration++;inventory.merge(purchases);applyPurchases()
-      onStatus(if(entitled)tr("Pro unlocked. Thank you!") else tr("Purchase pending."))
+      queryGeneration++;inventory.merge(purchases)
+      applyPurchases(local.updated(purchases,System.currentTimeMillis()))
+      onStatus(if(purchases.any(ProPurchaseRules::active))tr("Pro unlocked. Thank you!") else tr("Purchase pending."))
       refresh()
     } else if(result.responseCode!=BillingClient.BillingResponseCode.USER_CANCELED)
       onStatus(tr("The purchase could not be completed. Try again later."))
@@ -104,19 +114,34 @@ class Purchases(private val activity:Activity) {
         if(remaining==0) {
           if(generation!=queryGeneration){done(null);return@runOnUiThread}
           answers.forEach { (t,p) -> inventory.replace(t,p) }
-          applyPurchases()
+          applyPurchases(local.refreshed(answers,System.currentTimeMillis()))
           done(if(answers.size==types.size)entitled else null)
         }
       }}
     }
   }
-  private fun applyPurchases() {
+  private fun updateProof() {
+    val next=ProPurchaseRules.proof(ProPurchaseRules.best(inventory.all),acknowledged)
+    if(proof==next)return
+    proof=next
+    if(next!=null)onProofChanged(next)
+  }
+  private fun applyPurchases(access:LocalProAccess) {
+    val oldPlan=entitledProduct
+    val wasChecking=checkingSavedLook
+    if(local!=access) {
+      val editor=ledger.edit()
+      access.lifetime?.let { editor.putBoolean("localLifetime",it) }
+      editor.putString("localSubscription",access.subscription?.productId)
+        .putLong("localSubscriptionChecked",access.checkedAt).apply()
+      local=access
+    }
+    entitledProduct=local.planAt(System.currentTimeMillis())?.productId
+    entitled=entitledProduct!=null
     val all=inventory.all
     val pending=all.filter {it.purchaseState==Purchase.PurchaseState.PENDING}.map {it.purchaseToken}
     if(pending.isNotEmpty())ledger.edit().putStringSet("pending",pendingTokens()+pending).apply()
-    val owned=ProPurchaseRules.best(all)
-    entitled=owned!=null;entitledProduct=owned?.let {ProPurchaseRules.plan(it)?.productId}
-    proof=ProPurchaseRules.proof(owned,acknowledged)
+    updateProof()
     // Even if lifetime wins, acknowledge and record every newly purchased plan.
     for(p in all.filter(ProPurchaseRules::active)) {
       record(p)
@@ -126,13 +151,12 @@ class Purchases(private val activity:Activity) {
           if(closed)return@runOnUiThread
           if(result.responseCode==BillingClient.BillingResponseCode.OK) {
             acknowledged.add(p.purchaseToken)
-            proof=ProPurchaseRules.proof(ProPurchaseRules.best(inventory.all),acknowledged)
-            onChanged()
+            updateProof()
           } else onStatus(tr("Purchase saved. Store acknowledgement will retry on restore."))
         }}
       }
     }
-    onChanged()
+    if(oldPlan!=entitledProduct || wasChecking!=checkingSavedLook)onChanged()
   }
   private fun reportedTokens():Set<String> = ledger.getStringSet("reported",null)?.toSet() ?: emptySet()
   private fun pendingTokens():Set<String> = ledger.getStringSet("pending",null)?.toSet() ?: emptySet()

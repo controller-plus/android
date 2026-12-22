@@ -95,3 +95,54 @@ class ProPurchaseInventory {
     }
   }
 }
+
+/**
+ * A cold launch needs the previous store decision before Play connects. Remember only the
+ * plan and when Play last confirmed a subscription. No receipts, tokens or prices here.
+ * An unanswered query is different from one that positively reported no purchase.
+ */
+internal data class LocalProAccess(
+  val lifetime: Boolean? = null,
+  val subscription: ProPlan? = null,
+  val checkedAt: Long = 0L
+) {
+  fun planAt(now: Long): ProPlan? = when {
+    lifetime == true -> ProPlan.LIFETIME
+    checkedAt <= 0 || now < checkedAt || now - checkedAt >= SUBSCRIPTION_WINDOW -> null
+    else -> subscription?.takeIf { it.subscription }
+  }
+
+  // During migration, keep an already saved look on screen until Play answers both queries.
+  // This does not unlock the Pro menu or allow another paid look to be saved.
+  val unresolved get() = lifetime == null || checkedAt == 0L
+
+  fun refreshed(answers: Map<String, List<Purchase>>, now: Long): LocalProAccess {
+    var result = this
+    for ((type, purchases) in answers) {
+      val owned = ProPurchaseRules.best(purchases.filter { ProPurchaseRules.plan(it)?.productType == type })
+      when (type) {
+        BillingClient.ProductType.INAPP -> result = result.copy(lifetime = owned != null)
+        BillingClient.ProductType.SUBS -> result = result.copy(subscription = owned?.let(ProPurchaseRules::plan), checkedAt = now)
+      }
+    }
+    return result
+  }
+
+  // A purchase notification only reports the affected purchases. A pending change cannot
+  // undo ownership of another plan or renew the offline window.
+  fun updated(changes: List<Purchase>, now: Long): LocalProAccess {
+    val active = changes.filter(ProPurchaseRules::active)
+    val answer = active.groupBy { ProPurchaseRules.plan(it)!!.productType }
+    val result = refreshed(answer, now)
+    if (BillingClient.ProductType.SUBS !in answer && subscription != null &&
+        changes.any { it.isSuspended && ProPurchaseRules.plan(it) == subscription }) {
+      return result.copy(subscription = null, checkedAt = now)
+    }
+    return result
+  }
+
+  companion object {
+    // Play's client purchase has no renewal end date. A failed check never extends this limit.
+    const val SUBSCRIPTION_WINDOW = 7L * 24 * 60 * 60 * 1000
+  }
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.8 (2026-12-22)
+
+The controller opens with your saved Pro look while Google Play connects. A slow store check no longer replaces your button sound with Click.
+
 ## 1.22.7 (2026-12-22)
 
 Touch sticks use the whole circle. Push a little to aim, halfway for a steady pace and out to the rim for full speed. The same response applies to a game QR and a computer acting as a virtual gamepad.

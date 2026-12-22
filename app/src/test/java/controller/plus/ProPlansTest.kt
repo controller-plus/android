@@ -13,6 +13,51 @@ class ProPlansTest {
     ProPlan.MONTHLY to PlanPrice("$1.99","P1M",1_990_000,"USD"),
     ProPlan.YEARLY to PlanPrice("$14.99","P1Y",14_990_000,"USD"),
     ProPlan.LIFETIME to PlanPrice("$39.99",null,39_990_000,"USD"))
+  @Test fun coldAccessSurvivesAStoreOutageWithoutExtendingTheOfflineWindow() {
+    val start = 1_000_000_000L
+    for (plan in listOf(ProPlan.MONTHLY, ProPlan.YEARLY)) {
+      val local = LocalProAccess().refreshed(mapOf("subs" to listOf(purchase(plan))), start)
+      val missed = local.refreshed(mapOf("inapp" to emptyList()), start + 100)
+      assertEquals(plan, missed.planAt(start + 101))
+      assertEquals(missed, missed.refreshed(emptyMap(), start + 200))
+      assertEquals(start, missed.checkedAt)
+      assertNull(missed.planAt(start - 1))
+      assertNull(missed.planAt(start + LocalProAccess.SUBSCRIPTION_WINDOW))
+      assertFalse(missed.unresolved)
+    }
+  }
+  @Test fun partialInventoryNeverRemovesTheOtherPlanAndConfirmedAbsenceWins() {
+    val now = 123_456_789L
+    val both = LocalProAccess().refreshed(mapOf(
+      "subs" to listOf(purchase(ProPlan.YEARLY)),
+      "inapp" to listOf(purchase(ProPlan.LIFETIME))), now)
+    assertEquals(ProPlan.LIFETIME, both.planAt(now + 2 * LocalProAccess.SUBSCRIPTION_WINDOW))
+    assertEquals(ProPlan.LIFETIME, both.refreshed(mapOf("subs" to emptyList()), now).planAt(now))
+    val sub = both.refreshed(mapOf("inapp" to emptyList()), now)
+    assertEquals(ProPlan.YEARLY, sub.planAt(now))
+    assertNull(sub.refreshed(mapOf("subs" to emptyList()), now).planAt(now))
+    assertNull(sub.refreshed(mapOf("subs" to listOf(purchase(ProPlan.YEARLY, suspended=true))), now).planAt(now))
+    assertNull(sub.updated(listOf(purchase(ProPlan.YEARLY, suspended=true)), now).planAt(now))
+  }
+  @Test fun pendingOrUnrelatedUpdatesNeverCacheAPlanOrResetAValidOne() {
+    val now = 123_456_789L
+    val legacy = LocalProAccess()
+    val pending = purchase(ProPlan.MONTHLY, pending=true)
+    assertNull(legacy.updated(listOf(pending),now).planAt(now))
+    assertNull(legacy.refreshed(mapOf("inapp" to listOf(purchase(ProPlan.MONTHLY))),now).planAt(now))
+    val yearly = legacy.updated(listOf(purchase(ProPlan.YEARLY)),now)
+    assertEquals(yearly, yearly.updated(listOf(pending),now+100))
+    assertEquals(ProPlan.YEARLY,yearly.planAt(now))
+    assertEquals(ProPlan.LIFETIME,yearly.updated(listOf(purchase(ProPlan.LIFETIME)),now).planAt(now))
+  }
+  @Test fun onlyACompleteNegativeInventoryEndsAnUncachedUpgrade() {
+    val partial = LocalProAccess().refreshed(mapOf("inapp" to emptyList()), 1000)
+    assertTrue(partial.unresolved)
+    assertNull(partial.planAt(1000))
+    val complete = partial.refreshed(mapOf("subs" to emptyList()), 1001)
+    assertFalse(complete.unresolved)
+    assertNull(complete.planAt(1001))
+  }
   @Test fun queriesUseTheThreeConfiguredProductsAndOptions() {
     assertEquals(listOf(Purchases.MONTHLY_ID,Purchases.ANNUAL_ID,Purchases.PRODUCT_ID),ProPlan.entries.map {it.productId})
     assertEquals(listOf("subs","subs","inapp"),ProPlan.entries.map {it.productType})

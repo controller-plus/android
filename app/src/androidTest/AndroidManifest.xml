@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <instrumentation android:name="controller.plus.ControllerSmokeTest" android:targetPackage="debug.controller.plus" />
+  <instrumentation android:name="controller.plus.ProLaunchInstrumentation" android:targetPackage="debug.controller.plus" />
   <instrumentation android:name="controller.plus.PlaytestInstrumentation" android:targetPackage="debug.controller.plus" />
   <instrumentation android:name="controller.plus.IntegrationFixesInstrumentation" android:targetPackage="debug.controller.plus" />
   <instrumentation android:name="controller.plus.ReviewerIntegrationInstrumentation" android:targetPackage="debug.controller.plus" />

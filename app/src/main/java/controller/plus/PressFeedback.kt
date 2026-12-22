@@ -26,6 +26,9 @@ class PressFeedback private constructor(context: Context) {
   var sound: Sound
     get() = Sound.entries.firstOrNull { it.name.lowercase() == prefs.getString("press.sound", null) } ?: Sound.CLICK
     set(value) { prefs.edit().putString("press.sound", value.name.lowercase()).apply() }
+  // Falling back to Click must never replace a player's saved pack.
+  var proActive = false
+  val effectiveSound get() = sound.let { if (it.pro && !proActive) Sound.CLICK else it }
   var haptics: Int
     get() = prefs.getInt("press.haptics", 2).coerceIn(0, 3)
     set(value) { prefs.edit().putInt("press.haptics", value.coerceIn(0, 3)).apply() }
@@ -174,7 +177,7 @@ class KeySounds private constructor(private val context: Context) {
         pending.remove(sample)?.let { requested -> if (android.os.SystemClock.uptimeMillis() - requested < 500) playSample(sample) }
       }
     }
-    preparePack(PressFeedback.get(context).sound)
+    preparePack(PressFeedback.get(context).effectiveSound)
   }
 
   private val pending = HashMap<Int, Long>()
@@ -191,7 +194,7 @@ class KeySounds private constructor(private val context: Context) {
     }
   }
 
-  fun play(kind: Haptics.Kind, style: PressFeedback.Sound = PressFeedback.get(context).sound) {
+  fun play(kind: Haptics.Kind, style: PressFeedback.Sound = PressFeedback.get(context).effectiveSound) {
     if (style == PressFeedback.Sound.OFF || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
     if (kind !in listOf(Haptics.Kind.BUTTON, Haptics.Kind.DPAD, Haptics.Kind.SHOULDER, Haptics.Kind.SMALL)) return
     preparePack(style)
