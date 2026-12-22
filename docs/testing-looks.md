@@ -5,6 +5,8 @@ The finish palettes and shelves come from the shared SDK table in
 `node scripts/generate_finish_catalog.mjs`. Use `--check` to verify that the
 Kotlin data still matches. The chooser uses the generated shelf order.
 
+![Three reference finishes in the same layout, Classic, Mint and Atomic](images/finishes.png)
+
 Run the JVM suite with `./gradlew --offline testDebugUnitTest`. Build both debug
 APKs and install them on a disposable, silent emulator. Run:
 

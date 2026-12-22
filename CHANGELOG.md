@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.1 (2026-12-22)
+
+The README and phone guides now show steering, flight, drawing and keypad controls, with links to the games.
+
 ## 1.23.0 (2026-12-22)
 
 Tap near the center of a stick for L3 or R3. Tap and press again to hold the click while moving. The Remote stick now follows the same travel as Gamepad. Left stick, center vibration and trigger drag options let you start a short drag where your thumb lands, feel a return to center or ease off L2 and R2 with a slide.

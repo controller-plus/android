@@ -2,11 +2,16 @@
 
 # Controller+ for Android
 
-Turn your Android phone into a controller. Steer by tilting, play with two sticks, or use the phone as a Bluetooth gamepad with a compatible computer.
+Your friend takes the gamepad. You scan the game’s QR code and play on your Android phone. You can also pair as a Bluetooth gamepad on supported devices.
 
 **[Get the Android app](https://play.google.com/store/apps/details?id=controller.plus)** · [Desktop companion](https://controller.plus/downloads) · [Build your own](#build-your-own) · [Documentation](docs/README.md)
 
 [Source-available under PolyForm Noncommercial 1.0.0](LICENSE.md). You can build and modify the app for personal, noncommercial use.
+
+| **[Draw in Ink Heist](https://controller.plus/play#game=ink-heist)** | **[Crack Signal Vault](https://controller.plus/play#game=signal-vault)** |
+| --- | --- |
+| ![The artist sees the secret word umbrella and sketches it using a private drawing pad](docs/images/draw.webp) | ![Signal Vault has four combination dials, a numeric keypad and an Open button](docs/images/vault.webp) |
+| Only the artist sees the word. Everyone else gets the drawing. | Compare clues with your friends, turn the dials and try the code. |
 
 ## Ways to play
 
@@ -16,9 +21,18 @@ Turn your Android phone into a controller. Steer by tilting, play with two stick
 | **An existing PC game** | Open the [desktop companion](https://controller.plus/downloads), scan its QR, then choose gamepad input or map the keys the game expects. |
 | **Bluetooth without a desktop app** | On supported devices running Android 9 or later, open Bluetooth mode, choose the computer and confirm the pairing. This mode needs no Wi-Fi or desktop app. The host sees a generic gamepad. Compatibility varies by device. |
 
-![The Android racing layout with a wheel, brake and accelerator](docs/images/wheel.webp)
+## Go from the track to the sky
 
-Choose **Wheel** to steer by tilting the phone. The brake and accelerator stay under your thumbs.
+| **[Bumper Circuit](https://controller.plus/play#game=bumper-circuit)** | **[Sky Slalom](https://controller.plus/play#game=sky-slalom)** |
+| --- | --- |
+| ![Steering wheel with a brake on the left and accelerator on the right](docs/images/wheel.webp) | ![Flight controls with a throttle on the left and a horizon indicator in the middle](docs/images/flight.webp) |
+| Tilt to steer and hold the right pedal to accelerate. | Push the throttle up and bank through the rings. |
+
+## Pick a finish
+
+![Classic in gray, Mint in green and Atomic in purple](docs/images/finishes.png)
+
+Start with Classic, one of the free finishes. [See the Pro finishes](https://controller.plus/pro) or [learn how to change layouts](docs/reference.md).
 
 ## Build your own
 

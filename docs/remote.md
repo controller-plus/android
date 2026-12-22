@@ -2,6 +2,10 @@
 
 Remote is a **3DoF motion controller**, like a VR hand controller's rotation tracking, plus a pointer and swing/flick gestures. It tracks rotation 1:1; it does not track or integrate position. Choose **MENU → Mode → Remote**. It works before joining a game too.
 
+![Rally Court on the shared screen with two players at opposite ends of the tennis court](images/tennis.webp)
+
+[Try the Remote in Rally Court](https://controller.plus/play#game=rally-court).
+
 The face has two light olive LCDs and one physical key row: **CENTER · VIEW · MOTION · MENU**. The status LCD says REMOTE and shows the actual game/player and measured connection information. Without a game it says `NO GAME CONNECTED` and `MENU → SCAN QR`. A connection or game notice (a full room, a game that stopped responding, reconnecting, an approval code, the game's own words) covers the status rows with its code and full text, what happened and what to do, as on the other controllers; tap it for the next page or Connection details. Motion problems stay on the motion LCD. Connection details, Scan QR and Disconnect are in MENU; while the game is not responding the notice says MENU → DISCONNECT leaves the room.
 
 **CENTER** sets the current heading as forward and returns the pointer to the middle. Pitch and roll stay visible. A tap fires on release. A 500 ms hold fires once before release, suppresses the following tap and never repeats. Cancellation or sliding off the key cancels a pending action. One short tick plays if button haptics are enabled. CENTER works locally without a game and sends one `remote-center` per connected action. It leaves the current page and measured graph history unchanged.

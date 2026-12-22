@@ -19,6 +19,8 @@ System delivery requires verified App Links. The hosted association lists the Pl
 
 ## Use
 
+![How to choose between a game QR and the desktop app QR](images/two-paths.png)
+
 Open a computer companion or integrated game's host screen, then scan its QR. Without a working camera, press **ENTER CODE** on the scan screen (or choose **Enter code** on the pairing menu) and type the six characters shown under the computer's QR on the controller's own keyboard (digits and capitals on one board; 0, 1, I, L, O, S and Z, which codes never use, are dimmed; a hardware keyboard types too, its S as 5 and its Z as 2). JOIN looks the code up at `https://controller.plus/api/join-codes/<CODE>` (five seconds at most) and uses the join link it returns exactly as a scanned QR code: the same parsing, trust checks and pairing. Only the code is sent, and it is not saved. Read the live connection type and measured ping on the controller's LCD. **Settings → Connection details** shows the last 100 timestamped steps. Status codes explain the current step and what to do. **Report a problem** opens an editable email to hello@controller.plus, with Copy report available without a mail app. See [connection details and privacy](connection-details.md).
 
 **Settings → Mode → Remote** is a one-handed 3DoF controller with 1:1 rotation, a live 3D phone, XYZ motion graphs, pointer aim, swing/flick events, A/B and an optional stick. CENTER always resets heading; VIEW pages the motion LCD. Hand mirrors the controls. Touch aim and buttons keep working without sensors. See [Remote and its motion units](remote.md). Controller+ for Mac, Windows and Linux turns the phone into a controller for any game on the computer; get it at [controller.plus/downloads](https://controller.plus/downloads).
@@ -67,6 +69,14 @@ Switching Crash reports or Usage data off removes the frame listener, discards a
 - **Flight.** An attitude instrument, a throttle lever with an afterburner gate, LINK, AB and STALL lamps, and a guarded FIRE button with B X Y. The dash row has MENU and SELECT on the left, START and LEVEL on the right. Tilt the phone to roll, measured from the horizon, and pitch, measured from the way you held the phone at launch; LEVEL makes the current hold level. With **Flying** set to Drag, drag the instrument instead. The left stick rolls and pitches, the right stick Y and RT are throttle, A is FIRE, and Select and Start are buttons 8 and 9.
 
 The LCD shows live gauges for steering, pedals, attitude and throttle. Tilt reads the gravity sensor at up to 200 Hz on its own thread, and each display frame takes the newest reading: the wheel turns in the frame being drawn and never trails the hands. Steering only turns the wheel's (or the attitude ball's) own render node; the rest of the controller is not re-recorded, and phones with partial screen updates repaint only that region. Raw sensor readings are not sent. While steering or flying by tilt, touches on the rim, hub or instrument do nothing, so a resting thumb never holds the steering. **Smoothing** is Off by default; Light, Normal or Strong apply a one-euro filter that steadies a still hand while keeping fast turns sharp. The wheel has a small **Dead zone** around straight ahead (2% by default, rescaled so full lock is still reached). Its centre and lock clicks have hysteresis, so a steady hand does not make them chatter. Flight **Sensitivity** sets the tilt for full deflection: Low 60°, Normal 40° or High 25° of roll; pitch uses seven-eighths of that.
+
+## Recognize the controls
+
+| Two sticks | Flight |
+| --- | --- |
+| ![The dual-stick layout includes a D-pad and two analog sticks](images/dual-stick.webp) | ![The flight layout places a throttle beside the horizon instrument](images/flight.webp) |
+
+Open **Menu** on your phone to choose a layout. The same screen changes for games with custom controls.
 
 ## Reaching a computer from another network
 

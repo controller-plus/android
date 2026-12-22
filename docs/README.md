@@ -1,5 +1,9 @@
 # Controller+ for Android
 
+Use your Android phone to scan the code on the screen you want to control.
+
+![The game chooses controls for a game QR, while the computer lets you choose a gamepad or keyboard profile for a desktop QR](images/two-paths.png)
+
 [Back to the main page](../README.md)
 
 1. [Build and run a personal copy](build.md)

@@ -5,6 +5,10 @@ settings frame before applying any part. `LookStore` keeps the committed look an
 six named slots in SharedPreferences. A free preview changes only the live look
 and expires after four seconds. Original whole finishes keep their palettes.
 
+![Crystal finish with two sticks, shoulder buttons and a D-pad](images/crystal.webp)
+
+Use the same layout when comparing finishes. Check stick positions, button labels and shoulder keys separately.
+
 Rows are `look-body`, `look-buttons`, `look-screen`, `look-effect`, `look-surprise`
 and `look-save`. Own body colours use lowercase `#rrggbb`. Own buttons use four
 colours separated by commas, in north, east, south, west order. The two colour
