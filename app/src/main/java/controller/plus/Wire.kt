@@ -29,9 +29,11 @@ internal class LinkPresses {
   private var localParts = emptySet<String>()
   fun pause() { local = down; localParts = partsDown }
 
-  fun route(state: Controls, paused: Boolean): Controls? {
+  /** [lever] is a button that repeats a lever's position (the throttle on the right trigger). It
+   *  is no press: it goes out again as soon as the host is back. */
+  fun route(state: Controls, paused: Boolean, lever: Int = -1): Controls? {
     down = 0
-    for (i in state.buttons.indices) if (state.buttons[i] > 0.0) down = down or (1 shl i)
+    for (i in state.buttons.indices) if (state.buttons[i] > 0.0 && i != lever) down = down or (1 shl i)
     if (paused) { local = down; return null }
     local = local and down
     if (local == 0) return state

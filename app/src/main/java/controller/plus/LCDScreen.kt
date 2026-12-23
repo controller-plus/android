@@ -724,8 +724,9 @@ class LCDScreen(context: Context) : View(context) {
       if (piece is LCDPiece.Words) {
         c.save(); c.translate(x, 0f); c.scale(squeeze, 1f); c.drawText(L10n.line(piece.text), 0f, baseline, text); c.restore()
       } else {
-        val d = size * keySpan; val wide = (width - size * keyGap) * squeeze
-        drawKey(c, (piece as LCDPiece.Key).key, x + wide / 2, r.centerY(), d)
+        // The gap is on the side of the key's word.
+        val d = size * keySpan; val gap = size * keyGap * squeeze; val wide = width * squeeze - gap
+        drawKey(c, (piece as LCDPiece.Key).key, x + (if (L10n.rtl) gap else 0f) + wide / 2, r.centerY(), d)
         top = min(top, r.centerY() - d / 2); bottom = max(bottom, r.centerY() + d / 2)
       }
       x += width * squeeze

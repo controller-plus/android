@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.26.2 (2026-12-23)
+
+- The stick and buttons you hold stay held when a game changes their names.
+- The flight throttle is back where you left it after the menu, the notification shade or a lost connection.
+- The Remote keeps its CENTER after a look at the notification shade, and points straight ahead when you return from another app. Before, it could come back turned to one side.
+- The Remote's motion comes back by itself when you left the app with the menu open.
+- Fast typing keeps every letter, also right after Shift.
+- Forgetting the computer you are playing on takes you back to the home screen.
+- The open menu no longer shows the game's key names under its own buttons. TalkBack says those names during play, now also for L, R, SELECT and START.
+- Arabic, Hebrew, Persian and Urdu: the keys at the foot of the menu stand clear of their words.
+
 ## 1.26.1 (2026-12-23)
 
 - Your game goes on when the phone turns on its dark theme, when a keyboard connects, and when you change the language or the display size.

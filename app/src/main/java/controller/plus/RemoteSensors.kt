@@ -10,6 +10,7 @@ class RemoteSensors(private val sensors: SensorManager, private val main: Handle
   val detector = RemoteMotion()
   @Volatile var latest: RemoteMotion.Result? = null; private set
   @Volatile private var epoch = 0
+  @Volatile private var paused = false
   private var q: DoubleArray? = null
   private var gyro: DoubleArray? = null
   private var accel: DoubleArray? = null
@@ -19,6 +20,7 @@ class RemoteSensors(private val sensors: SensorManager, private val main: Handle
   @Synchronized fun start(worker: Handler): Boolean {
     stop()
     if (!available) return false
+    detector.restart()
     val current = epoch
     val next = object : SensorEventListener {
       override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -29,7 +31,7 @@ class RemoteSensors(private val sensors: SensorManager, private val main: Handle
     return true
   }
   @Synchronized private fun consume(current:Int,e:SensorEvent) {
-        if (current != epoch) return
+        if (current != epoch || paused) return
         val index = TYPES.indexOf(e.sensor.type)
         if (index < 0) return
         try {
@@ -50,8 +52,15 @@ class RemoteSensors(private val sensors: SensorManager, private val main: Handle
           for (event in result.events) main.post { if(current == epoch) onEvent(event) }
         } catch (_: IllegalArgumentException) { /* Reject malformed samples, never synthesize zeros. */ }
   }
+  /** Out of focus: nothing is read, but the sensors keep running. Starting them again gives their
+   *  heading a new zero, and the player would have to press CENTER after every look at the
+   *  notification shade. */
+  @Synchronized fun pause() { paused = true; latest = null; detector.pause() }
+  /** Reads again. False when the sensors have to be started. */
+  @Synchronized fun resume(): Boolean { paused = false; return listener != null }
   @Synchronized fun stop() {
     epoch++
+    paused = false
     listener?.let { sensors.unregisterListener(it) }; listener = null
     // The epoch fences callbacks from the old registration. Start resets these on its worker.
     latest = null; detector.pause()

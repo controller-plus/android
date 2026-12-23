@@ -87,7 +87,7 @@ class ProLayoutTest {
     assertEquals("EVERY FINISH", ProLayout.screenLabel(false))
     // Both words are translated in every language the app ships.
     val dir = listOf("src/main/assets/Localization", "app/src/main/assets/Localization").map { java.io.File(it) }.first { it.isDirectory }
-    val files = dir.listFiles()!!.filter { it.name.endsWith(".json") }
+    val files = dir.listFiles()!!.filter { it.name.endsWith(".json") && it.name != "desktop-words.json" }
     assertTrue(files.isNotEmpty())
     for (file in files) {
       val words = org.json.JSONObject(file.readText())

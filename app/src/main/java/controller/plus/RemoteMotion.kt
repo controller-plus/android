@@ -12,6 +12,7 @@ class RemoteMotion(hand: String = "right") {
   var hand = hand; private set
   private var raw: DoubleArray? = null
   private var anchor: DoubleArray? = null
+  private var newHeading = false
   private var pointer = doubleArrayOf(0.0, 0.0)
   private var lastT: Double? = null
   private var blockUntil = Double.NEGATIVE_INFINITY
@@ -27,6 +28,9 @@ class RemoteMotion(hand: String = "right") {
   private fun cancel() { swing = null; flick = null }
   /** Backgrounding and stopped samples require quiet before another gesture. The center stays. */
   @Synchronized fun pause() { cancel(); armed = false; calmSince = null }
+  /** The sensors start again, and their heading with a new, arbitrary zero: the next sample is
+   *  straight ahead. Gravity holds the tilt, so its center stays. */
+  @Synchronized fun restart() { pause(); raw = null; newHeading = anchor != null }
   @Synchronized fun center(t: Double): Event {
     require(t.isFinite() && t >= 0)
     centreState=RemoteCentreState()
@@ -53,6 +57,7 @@ class RemoteMotion(hand: String = "right") {
     raw = pose
     val angles = angles(pose)
     val center = anchor ?: angles.copyOf().also { anchor = it }
+    if (newHeading) { center[0] = angles[0]; centreState = RemoteCentreState(); newHeading = false }
     var q = centeredOrientation()!!
     val correction=RemoteCentre.ease(centreState,mapOf("orientation" to q,"gyro" to gyro,"accel" to accel),t,autoCentre)
     if(correction!=0.0){val yaw=center[0]+correction*PI/180;center[0]=atan2(sin(yaw),cos(yaw));q=centeredOrientation()!!}

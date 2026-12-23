@@ -3,6 +3,7 @@ package controller.plus
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +17,17 @@ import kotlin.math.abs
  * the kit's own output (scripts/generate-parts-vectors.mjs).
  */
 class GamepadPartsTest {
+  /** New names or colours are printed on the pad the player holds. Other controls are another pad. */
+  @Test fun namesAndColoursDoNotMakeAnotherPad() {
+    val jump=CompactPad(false,mapOf("face.south" to "Jump","face.east" to "Dash"),false)
+    assertEquals(jump.controls,jump.copy(buttons=mapOf("face.south" to "Open","face.east" to "Dash")).controls)
+    assertNotEquals(jump.controls,jump.copy(dpad=true).controls)
+    assertNotEquals(jump.controls,jump.copy(buttons=mapOf("face.south" to "Jump")).controls)
+    fun nines(names:Map<String,String>?,colors:Map<String,Int>?=null)=ControllerPad.PartsChoice(GamepadParts.Parts("buttons-9","buttons-9","none",names,colors))
+    assertEquals(nines(mapOf("part.left.5" to "AX")).controls,nines(mapOf("part.left.5" to "BOW"),mapOf("part.left.5" to 2)).controls)
+    // A built-in combination without names is drawn as the built-in pad, with them from parts.
+    assertNotEquals(nines(null).controls,nines(mapOf("part.left.5" to "AX")).controls)
+  }
   private val vectors = JSONObject(javaClass.getResource("/parts-vectors.json")!!.readText())
   private val failures = mutableListOf<String>()
   private var compared = 0

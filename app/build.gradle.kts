@@ -39,8 +39,8 @@ android {
     applicationId = "controller.plus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 64
-    versionName = "1.26.1"
+    versionCode = 65
+    versionName = "1.26.2"
     testInstrumentationRunner = (project.findProperty("testRunner") as String?) ?: "controller.plus.ControllerSmokeTest"
     ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     externalNativeBuild {
@@ -96,6 +96,10 @@ dependencies {
   implementation("androidx.activity:activity:1.9.0")
   // Campaign labels from Play; the app never reads device advertising identifiers.
   implementation("com.android.installreferrer:installreferrer:2.2")
+  constraints {
+    // Google Play services still ask for fragment 1.1.0, which Google Play advises against. The app has no fragments.
+    implementation("androidx.fragment:fragment:1.8.9")
+  }
 }
 
 androidComponents {

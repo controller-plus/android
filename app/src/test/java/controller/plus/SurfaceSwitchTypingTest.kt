@@ -13,6 +13,17 @@ class SurfaceSwitchTypingTest {
       calls.add(4);assertEquals(listOf(0,1,2,3,4),calls)
     }
   }
+  /** Two quick letters after Shift: the first one ends Shift, so the key under the second finger
+   *  has another letter when it lifts. It is the same key, unless the page changed. */
+  @Test fun aKeyThatShiftRenamedUnderAFingerIsStillThatKey() {
+    val node=JSONObject();val rect=GameSurfaceModel.Box(100f,40f,44f,44f)
+    fun key(text:String,kind:String="char",sheet:String="en/letters",at:GameSurfaceModel.Box=rect)=
+      GameSurfaceView.Target("board","root/$kind:$text",at,node,board=SurfaceKeyboard.Key(kind,text),sheet=sheet)
+    assertTrue(key("I").renamed(key("i")))
+    assertFalse("another page",key("i").renamed(key("8",sheet="en/symbols")))
+    assertFalse("another key",key("I").renamed(key("o",at=GameSurfaceModel.Box(150f,40f,44f,44f))))
+    assertFalse("a control key",key("",kind="shift").renamed(key("a")))
+  }
   @Test fun accentChooserStaysInsideAllEdges() {
     val key=SurfaceKeyboard.Key("char","e",listOf("é","è","ê","ë"))
     for(width in listOf(568f,844f,932f))for(x in listOf(8f,width/2,width-50)) {

@@ -61,13 +61,17 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private companion object { const val FLAP_TRAVEL = 3f }
   var ignoreSafeInsets = false
   var compact: CompactPad? = null
-    set(value) { if (field != value) { field = value; reset(); rebuild() } }
+    set(value) { if (field != value) { val renamed = field != null && field?.controls == value?.controls; field = value; rebuild(renamed) } }
   /** A built controller (GamepadParts): the parts the game or the player chose, on the grip or the
    *  compact handheld. Its buttons fill the ordinary input where they have a gamepad button to
    *  send; [onParts] reports the held ones that have none. */
-  data class PartsChoice(val parts: GamepadParts.Parts, val compact: Boolean = false, val start: Boolean = false)
+  data class PartsChoice(val parts: GamepadParts.Parts, val compact: Boolean = false, val start: Boolean = false) {
+    /** The choice without its names and colours. One that has some keeps an empty list of them: a
+     *  built-in combination is drawn from parts only then. */
+    val controls get() = copy(parts = if (parts.names == null && parts.colors == null) parts.plain else parts.plain.copy(names = emptyMap()))
+  }
   var parts: PartsChoice? = null
-    set(value) { if (field != value) { field = value; reset(); rebuild() } }
+    set(value) { if (field != value) { val renamed = field != null && field?.controls == value?.controls; field = value; rebuild(renamed) } }
   /** The part buttons held now that have no gamepad button of their own, in control order: called
    *  every time that list changes (an empty list when they are all let go). */
   var onParts: (List<String>) -> Unit = {}
@@ -325,6 +329,14 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private fun now() = if(BuildConfig.DEBUG) captureTime ?: SystemClock.uptimeMillis() else SystemClock.uptimeMillis()
 
   // Building
+
+  /** Other names or colours on the same controls are printed in place, so a stick or a button the
+   *  player holds stays held. Other controls are another pad, and everything is let go. */
+  private fun rebuild(renamed: Boolean) {
+    if (!renamed) reset()
+    rebuild()
+    if (renamed) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+  }
 
   private fun rebuild() {
     layout = makeLayout()
@@ -807,6 +819,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   internal fun captionBoxes(): Map<String, DesignRect> {
     val l = layout; val out = linkedMapOf<String, DesignRect>()
+    // In the menu the buttons work the menu, so the game's names for them are not printed.
+    if (console) return out
     // A built controller's slots: a game's caption is printed at the part control that sends it.
     l.parts?.let { pl -> GamepadParts.captionBoxes(pl).forEach { (id, b) -> out[id] = b.rect() }; return out }
     fun box(id: String, x: Float, y: Float, w: Float, h: Float) { out[id] = DesignRect(x, y, x + w, y + h) }
@@ -1877,6 +1891,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       val adjustable: Boolean = false, val selected: Boolean = false, val action: () -> Unit)
     private fun items(): List<Item> {
       val out = mutableListOf<Item>()
+      val captions = if (console) emptyMap() else this@ControllerPad.captions
       for (position in 0 until 4) {
         val c = layout.facePositions[position] ?: continue
         val r = layout.faceButtonRadius
@@ -1895,16 +1910,18 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         if (button == 8 && !layout.hasSelect || button == 9 && !layout.hasStart) continue
         val label = if (button == 8) (if (selectDisconnects && !console) tr("Disconnect") else if (selectCloses && !console) tr("Close practice") else if (scansOnSelect && !console) tr("Scan QR code") else tr("Select"))
           else if (scansOnSelect && !console) tr("Enter code") else tr("Start")
-        out.add(Item(30 + button, label, if (button == 8) "controller.select" else "controller.start", layout.menuHit(button,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { tap(button) })
+        val caption = captions[if (button == 8) "menu.select" else "menu.start"]?.takeUnless { scansOnSelect || button == 8 && (selectDisconnects || selectCloses) }
+        out.add(Item(30 + button, label + (caption?.let { ", $it" } ?: ""), if (button == 8) "controller.select" else "controller.start", layout.menuHit(button,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { tap(button) })
       }
       if(compactLeave.visibility==VISIBLE)out.add(Item(38,tr("Disconnect"),"controller.select",RectF(compactLeave.left.toFloat(),compactLeave.top.toFloat(),compactLeave.right.toFloat(),compactLeave.bottom.toFloat())) {compactLeave.performClick()})
       if (!console && layout.hasShoulders) for (button in 4..7) {
         if (button >= 6 && !layout.triggers) continue
         val left = button % 2 == 0
         val label = (if (left) "L" else "R") + if (button >= 6) "2" else ""
+        val caption = captions[(if (button >= 6) "trigger." else "shoulder.") + if (left) "left" else "right"]
         val box = (if (button >= 6 && layout.innerTriggers) bounds(layout.innerTriggerPath(left))
           else layout.shoulderHit(left, button >= 6).rect()).apply { intersect(0f, 0f, layout.width, layout.height) }
-        out.add(Item(30 + button, label, "controller.$label", box.also { mapping.mapRect(it) }) { tap(button) })
+        out.add(Item(30 + button, label + (caption?.let { ", $it" } ?: ""), "controller.$label", box.also { mapping.mapRect(it) }) { tap(button) })
       }
       for (i in 0..1) {
         val caption=captions["stick.${if(i==0)"left"else"right"}"]

@@ -91,7 +91,7 @@ class MenuLookHoldTest {
     // Scan, Disconnect and practice leave without a paywall. Disconnect's row sets its title's
     // parts after its action (the name rule), so it is found by its key.
     for (row in listOf("{ closeSettings(); scan() })", "{ closeSettings(); startPractice() })")) assertTrue(row, activity.contains(row))
-    assertTrue("Disconnect leaves without a paywall", Regex("""key = "Disconnect"[^\n]*\{ closeSettings\(\); leave\(\) \}""").containsMatchIn(activity))
+    assertTrue("Disconnect leaves without a paywall", Regex("""key = "Disconnect"[^\n]*\{ closeSettings\(\); leave\(byPlayer = true\) \}""").containsMatchIn(activity))
     val byPlayer = body("private fun closeSettingsByPlayer()", "private fun keepUnlockedLook")
     assertTrue("Asked before the close drops it", byPlayer.indexOf("menuLooks.ask()") < byPlayer.indexOf("closeSettings()"))
     assertTrue(body("private fun endMenu()", "previewPixels=false").contains("if (menuLooks.drop())"))

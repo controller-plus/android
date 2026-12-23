@@ -32,6 +32,11 @@ class AppIntegrationTest {
     gate.parts(emptyList(), false)
     assertArrayEquals(touch.buttons, gate.route(touch, false)!!.buttons, 0.0)
     assertEquals(listOf("left"), gate.parts(listOf("left"), false))
+    // The throttle's copy on the right trigger is a lever, not a press: it goes out again at once.
+    val flight = Controls().also { it.buttons[0] = 1.0; it.buttons[7] = 0.6 }
+    assertNull(gate.route(flight, true, 7)); gate.pause()
+    val back = checkNotNull(gate.route(flight, false, 7))
+    assertEquals(0.0, back.buttons[0], 0.0); assertEquals(0.6, back.buttons[7], 0.0)
   }
 
   private fun get(o: Any, key: String): Any? = o.javaClass.getDeclaredField(key).apply { isAccessible = true }.get(o)

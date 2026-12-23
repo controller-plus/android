@@ -707,7 +707,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * other row), B goes back; tilt, pedals and throttle never change a value. Otherwise input goes to the game.
    */
   private fun surfaceInput(c: Controls) {
-    val outbound = linkPresses.route(c, padLinkPaused())
+    val outbound = linkPresses.route(c, padLinkPaused(), if (surface is FlightSurface) 7 else -1)
     if (disconnectInput(c)) return
     if (inputPaused) return
     if (settingsMenu == null && practice != null) return practiceInput(c)
@@ -797,7 +797,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       remoteSensors.detector.autoCentre=privateView.optString("kind")=="remote" && privateView.opt("autoCentre")==true
       remoteBegan=SystemClock.uptimeMillis()
       val thread=motionThread ?: HandlerThread("motion",Process.THREAD_PRIORITY_DISPLAY).also { it.start();motionThread=it }
-      if(remotePreferences.motion && !inputPaused && settingsMenu==null) remoteSensors.start(Handler(thread.looper))
+      // Also behind an open menu: the Remote is back the moment it closes.
+      if(remotePreferences.motion && !inputPaused) remoteSensors.start(Handler(thread.looper))
       remoteSensors.detector.setHand(remotePreferences.resolve(privateView).hand)
       motionOn=true
       Choreographer.getInstance().postFrameCallback(motionFrame)
@@ -987,12 +988,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       it.visibility = View.VISIBLE
       root.removeView(pad)
       bay.attach(it.screen)
+      resendThrottle()
     }
     if (bay.active) bay.refresh()
     if (kind == "entry" && practice == null) pad.attract = true
     // Practice follows the controller: the game for the mode now showing, on its screen.
     practice?.let { if (practiceMode != currentMode) startPractice() else lcd.practice = it }
     refreshStatus()
+  }
+
+  /** The throttle lever stays where the player left it while the menu, the notification shade or a
+   *  dropped connection lets go of everything, so the game gets its position again afterwards. */
+  private fun resendThrottle() {
+    if (settingsMenu == null) (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
   }
 
   /** Clears the open menu (and a Pro finish that was only being previewed) from whichever LCD shows it. */
@@ -1033,7 +1041,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     openMenu(LCDMenu(computer.name, listOf(
       LCDMenu.Row(tr("PLAY"), tone = LCDMenu.Tone.PRIMARY) { closeSettings(); connect(computer) },
       LCDMenu.Row(tr("Forget"), tone = LCDMenu.Tone.DANGER) {
+        // Forgetting the computer this phone is on ends that connection: back to the home screen,
+        // not a controller that reaches nothing.
+        val connected = kind != "entry" && session.computerId == computer.id
         session.unpair(computer.id)
+        if (connected) { closeSettings(); leave() }
         refreshBayComputers()
         lcd.say(L10n.formatParts("Forgot {0}", arrayOf(L10n.Name(computer.name))))
         showComputers()
@@ -1174,9 +1186,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       ControllerPanel.Action(tr("Close")){panel.close()})
     controllerPanel=panel.show()
   }
+  private var linkWasPaused=false
   private fun refreshStatus() {
     val primary=session.currentStatus ?: remoteProblem
-    if (session.surfaceSuspended) pauseInputDelivery()
+    val suspended=session.surfaceSuspended
+    if (suspended) pauseInputDelivery() else if (linkWasPaused) resendThrottle()
+    linkWasPaused=suspended
     val secondary=session.notice?.takeIf { it != primary }
     val remote=surface as? RemoteSurface
     pad.screen.status=primary
@@ -3027,8 +3042,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (paused == inputPaused) return
     inputPaused = paused
     refreshLookTilt()
-    if (paused) { remoteSensors.stop();inactive() }
-    else if(started && surface is RemoteSurface && settingsMenu==null)startSurfaceMotion()
+    if (paused) { remoteSensors.pause();inactive() }
+    else {
+      if(started && surface is RemoteSurface) { if(remoteSensors.resume()) remoteBegan=SystemClock.uptimeMillis() else startSurfaceMotion() }
+      resendThrottle()
+    }
     if(::root.isInitialized)refreshStatus()
   }
 

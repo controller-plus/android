@@ -121,7 +121,9 @@ class GameSurfaceView(context: Context) : View(context) {
   internal val strokes = mutableListOf<SurfaceStroke>()
   private var drawing: SurfaceStroke? = null
   private var strokeId = 0
-  internal data class Target(val kind: String, val id: String, val rect: Box, val node: JSONObject, val key: JSONObject? = null, val board: SurfaceKeyboard.Key? = null, val label: String = "", val enabled: Boolean = true, val hit: Box = rect) {
+  internal data class Target(val kind: String, val id: String, val rect: Box, val node: JSONObject, val key: JSONObject? = null, val board: SurfaceKeyboard.Key? = null, val label: String = "", val enabled: Boolean = true, val hit: Box = rect, val sheet: String = "") {
+    /** The same letter key with another letter: Shift turns itself off after one, under a finger that is already on the next. */
+    fun renamed(now: Target) = kind == "board" && now.kind == "board" && board?.kind == "char" && now.board?.kind == "char" && sheet == now.sheet && rect == now.rect
     /** What the accent chooser types: its own key or the chosen alternate, as a board key however the chooser was opened (by holding the key, or through its spoken control). */
     fun typed(choice: SurfaceKeyboard.Key? = null) = copy(kind = "board", board = choice ?: board)
   }
@@ -294,7 +296,7 @@ class GameSurfaceView(context: Context) : View(context) {
       "keys"->GameSurfaceModel.keyGrid(n,r,layout!!.minimumKey).forEach {(k,kr)->val label=k.optString("label").ifEmpty {when(k.optString("tool")){"color"->tr("Ink {0}",k.optString("color"));"width"->tr("Brush width {0}",k.optInt("value"));else->k.optString("icon").ifEmpty{k.optString("id")}}};out.add(Target("key","$path/"+k.optString("id"),kr,n,k,label=label,enabled=(disconnectAvailable&&k.optInt("button",-1)==8)||(!k.optBoolean("disabled")&&(!k.has("send")||toggles.containsKey(k.optString("send"))))))}
       "trackpad"->out.add(Target("pad","$path/trackpad",r,n,label=tr("Trackpad"),enabled=n.optBoolean("enabled",true)))
       "canvas"->out.add(Target("draw","$path/paper",r,n,label=tr("Drawing paper"),enabled=n.optBoolean("enabled",true)&&n.optJSONObject("ink")?.let{it.f("value")<=0}!=true))
-      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->out.add(Target("board","$path/"+k.id,kr,n,board=k,label=when(k.kind){"char"->k.text;"enter"->if(n.has("input"))tr("Enter") else n.getJSONObject("submit").optString("label");"page"->if(page=="letters")tr("Next keyboard page") else tr("Letters");"language"->tr("Language");"shift"->tr("Shift");"delete"->tr("Delete");"space"->tr("Space");else->k.kind.replaceFirstChar {it.uppercase() }},enabled=n.optBoolean("enabled",true)))}
+      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->out.add(Target("board","$path/"+k.id,kr,n,board=k,sheet="$language/$page",label=when(k.kind){"char"->k.text;"enter"->if(n.has("input"))tr("Enter") else n.getJSONObject("submit").optString("label");"page"->if(page=="letters")tr("Next keyboard page") else tr("Letters");"language"->tr("Language");"shift"->tr("Shift");"delete"->tr("Delete");"space"->tr("Space");else->k.kind.replaceFirstChar {it.uppercase() }},enabled=n.optBoolean("enabled",true)))}
     }}
     out.filter{it.kind=="board"&&it.board?.alt?.isNotEmpty()==true}.toList().forEach {out.add(it.copy(kind="alternates",id=it.id+"/alternates",label=tr("Alternates for {0}",it.board!!.text)))}
     accent?.let{a->alternateKeys().forEach{(key,rect)->out.add(Target("alternate","alternate:"+key.text,rect,a.source.node,board=key,label=key.text))}}
@@ -496,7 +498,7 @@ class GameSurfaceView(context: Context) : View(context) {
         else if(t.kind=="key"&&t.key?.has("button")==true){if(pointers.values.none{it.key?.optInt("button",-1)==t.key.optInt("button")})onButton(t.key.optInt("button"),false)}
         else if(gestureKey(t)) { if(pointers.values.none { it.id == t.id }) gestures.up(t.id,target(design(e.getX(i),e.getY(i)))?.id==t.id) }
         // A finger on a secret shows it only while it stays down; the lasting toggle is for TalkBack.
-        else if(t.kind=="draw")finishStroke(t.node) else if(t.kind!="reveal"&&target(design(e.getX(i),e.getY(i)))?.id==t.id)activate(t)
+        else if(t.kind=="draw")finishStroke(t.node) else if(t.kind!="reveal"){val now=target(design(e.getX(i),e.getY(i)));if(now?.id==t.id)activate(t) else if(now!=null&&t.renamed(now))activate(now)}
         rebuildTargets();invalidate()
       }
       MotionEvent.ACTION_CANCEL->cancelTouches()

@@ -51,6 +51,24 @@ class RemoteMotionTest {
     assertArrayEquals(doubleArrayOf(0.0,.5,.8660254),forward,1e-6)
     assertArrayEquals(doubleArrayOf(1.0,-1.0,0.0),RemoteMotion.androidAcceleration(floatArrayOf(9.80665f,-9.80665f,0f)),1e-6)
   }
+  /** The sensors stop in the background and start again with a new heading zero: the first reading
+   *  is straight ahead, and the tilt the player centered stays. A gap alone moves nothing. */
+  @Test fun sensorsThatStartAgainKeepTheTiltAndTakeANewHeading() {
+    fun turned(heading:Double,pitch:Double):DoubleArray {
+      val h=heading*PI/360;val p=pitch*PI/360
+      return RemoteMotion.multiply(doubleArrayOf(0.0,0.0,sin(h),cos(h)),doubleArrayOf(sin(p),0.0,0.0,cos(p)))
+    }
+    val d=RemoteMotion();val still=DoubleArray(3)
+    fun read(t:Double,heading:Double,pitch:Double)=d.sample(t,turned(heading,pitch),still,still)!!.pointer
+    assertArrayEquals(doubleArrayOf(0.0,0.0),read(0.0,30.0,10.0),1e-6)
+    assertEquals("nine degrees up",-.5,read(1000.0,30.0,19.0)[1],1e-6)
+    assertEquals("a gap keeps the center",0.0,read(5000.0,30.0,10.0)[0],1e-6)
+    d.restart()
+    assertArrayEquals("straight ahead, still nine degrees above the center",doubleArrayOf(0.0,-.5),read(9000.0,-140.0,19.0),1e-6)
+    // CENTER before the first reading: that reading is the center, in both directions.
+    d.restart();d.center(9500.0)
+    assertArrayEquals(doubleArrayOf(0.0,0.0),read(9600.0,77.0,40.0),1e-6)
+  }
   @Test fun invalidSamplesAndBackwardsTimesCannotCreateGestures() {
     val d=RemoteMotion();val q=doubleArrayOf(0.0,0.0,0.0,1.0);val zero=DoubleArray(3)
     assertNotNull(d.sample(10.0,q,zero,zero));assertNull(d.sample(10.0,q,zero,zero));assertNull(d.sample(9.0,q,zero,zero))
