@@ -6,12 +6,18 @@ import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Base64
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 object PinnedConnection {
   class IdentityMismatch : CertificateException("The certificate does not match the computer's QR.")
   fun identityMismatch(error: Throwable): Boolean = generateSequence(error) { it.cause }.any { it is IdentityMismatch }
+  /** This phone refused the certificate, so trying again gives the same answer. Every other failure
+   *  of a secure connection is a broken connection: Android also reports a lost network, a reset and
+   *  a server that restarts as an SSLException ("Read error: ... Connection reset by peer"). */
+  fun refused(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any { it is CertificateException || it is SSLPeerUnverifiedException }
   fun client(base: OkHttpClient, fingerprint: String, keyPin: String? = null): OkHttpClient {
     val trust = object : X509TrustManager {
       override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()

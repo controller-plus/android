@@ -20,7 +20,10 @@ import kotlin.math.*
 
 class QRScanner(private val activity:Activity,private val onProblem:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:(()->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
  private val thread=HandlerThread("tap-qr").apply{start()};private val worker=Handler(thread.looper);private val main=Handler(Looper.getMainLooper())
- private var camera:CameraDevice?=null;private var capture:CameraCaptureSession?=null;private var reader:ImageReader?=null;private var found=false;private var lastScan=0L
+ // The camera belongs to the worker thread: opened, configured and closed there.
+ private var camera:CameraDevice?=null;@Volatile private var capture:CameraCaptureSession?=null;private var reader:ImageReader?=null;@Volatile private var found=false;private var lastScan=0L
+ /** The app is in front and wants the camera ([wake], [sleep]); Android has not answered yet; the scanner is gone. */
+ @Volatile private var wanted=false;private var opening=false;private var ended=false
  /** ENTER CODE is open over the scanner: the camera stops reading until it comes back. */
  @Volatile private var paused=false;@Volatile private var repeating:CaptureRequest?=null
  private val preview=TextureView(activity)
@@ -45,15 +48,27 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
  override fun onCreate(state:Bundle?){
    super.onCreate(state)
    preview.surfaceTextureListener=this
-   val console=ScannerConsole(look,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
-   setContentView(console)
+   val screen=ScannerConsole(look,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
+   console=screen
+   setContentView(screen)
    window?.apply {
      setBackgroundDrawableResource(android.R.color.black);setWindowAnimations(0);setLayout(-1,-1)
      decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
    }
    displays.registerDisplayListener(turned,main)
-   setOnDismissListener{codePanel?.takeIf{it.isShowing}?.dismiss();displays.unregisterDisplayListener(turned);capture?.close();camera?.close();reader?.close();thread.quitSafely()}
+   setOnDismissListener{codePanel?.takeIf{it.isShowing}?.dismiss();displays.unregisterDisplayListener(turned);wanted=false;worker.post{release();ended=true;leave()}}
  }
+ private var console:ScannerConsole?=null
+ /**
+  * The camera works only while the app is in front. Android takes it away in the background, so it is
+  * given back on leaving ([sleep]) and opened again on return: from the website, from another app that
+  * used it, or from Settings with the camera allowed.
+  */
+ fun wake(){wanted=true;val surface=preview.surfaceTexture?:return;worker.post{if(wanted&&!found&&camera==null&&!opening)open(surface)}}
+ fun sleep(){wanted=false;worker.post{release()}}
+ private fun release(){capture=null;repeating=null;camera?.close();camera=null;reader?.close();reader=null}
+ /** The thread stays until a camera that is still opening has answered: only then can it be closed. */
+ private fun leave(){if(ended&&!opening)thread.quitSafely()}
  // The camera turns its picture upright for the device's natural orientation (portrait on phones,
  // landscape on most tablets); the app turns it back by the screen's rotation, as Google's Camera2
  // sample and CameraX do (ScannerCamera.plan). 1.13.2 never turned it, so in landscape the picture
@@ -87,7 +102,11 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
  /** ENTER CODE over this scanner: it closes with the scanner (a link from the phone's camera closes both). */
  private var codePanel:JoinCodePanel?=null
  private fun resume(){val session=capture?:return;val request=repeating?:return;runCatching{session.setRepeatingRequest(request,null,worker)}}
- private fun failed(code:String){main.post{message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")+"\n"+StatusCatalog.of(code).shownLine;onProblem(code)}}
+ private fun failed(code:String){if(wanted)main.post{
+   if(code=="S1"||code=="S4")message.text=StatusCatalog.of(code).shownLine
+   else message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")+"\n"+StatusCatalog.of(code).shownLine
+   console?.cameraOff(code=="S1");onProblem(code)}}
+ private fun working(){main.post{message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME");console?.cameraOff(false)}}
  @SuppressLint("MissingPermission") private fun open(surface:SurfaceTexture){
    if(activity.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){failed("S1");return}
    val manager=activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -101,16 +120,19 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
      val tries=ScannerCamera.attempts(map?.getOutputSizes(ImageFormat.YUV_420_888)?.map{it.width to it.height}.orEmpty(),
        map?.getOutputSizes(SurfaceTexture::class.java)?.map{it.width to it.height}.orEmpty(),
        max(screen.widthPixels,screen.heightPixels),min(screen.widthPixels,screen.heightPixels))
+     opening=true
      manager.openCamera(id,object:CameraDevice.StateCallback(){
-       override fun onOpened(device:CameraDevice){camera=device;configure(device,surface,tries,0,focus)}
-       override fun onDisconnected(device:CameraDevice){device.close();failed("S4")}
-       override fun onError(device:CameraDevice,error:Int){device.close();failed("S4")}
+       override fun onOpened(device:CameraDevice){opening=false;if(wanted){camera=device;configure(device,surface,tries,0,focus)}else{device.close();leave()}}
+       override fun onDisconnected(device:CameraDevice)=lost(device)
+       override fun onError(device:CameraDevice,error:Int)=lost(device)
      },worker)
-   }catch(_:Exception){failed("S4")}
+   }catch(_:Exception){opening=false;failed("S4")}
  }
+ private fun lost(device:CameraDevice){opening=false;if(camera===device)release() else device.close();failed("S4");leave()}
  /** Starts the preview and the code reader at one size; when the camera refuses it, the next smaller one. */
  private fun configure(device:CameraDevice,surface:SurfaceTexture,tries:List<Pair<Pair<Int,Int>,Pair<Int,Int>>>,step:Int,focus:Boolean){
-   if(step>=tries.size){device.close();failed("S4");return}
+   if(camera!==device)return
+   if(step>=tries.size){release();failed("S4");return}
    val (scan,view)=tries[step]
    bufferW=view.first;bufferH=view.second;main.post{fit()}
    reader?.close()
@@ -119,9 +141,9 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
    input.setOnImageAvailableListener({read(it)},worker)
    val next={display.release();configure(device,surface,tries,step+1,focus)}
    try{device.createCaptureSession(listOf(display,input.surface),object:CameraCaptureSession.StateCallback(){
-     override fun onConfigured(session:CameraCaptureSession){capture=session
+     override fun onConfigured(session:CameraCaptureSession){if(camera!==device)return;capture=session
        try{val request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply{addTarget(display);addTarget(input.surface);if(focus)set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)}.build()
-         repeating=request;if(!paused)session.setRepeatingRequest(request,null,worker)}catch(_:Exception){failed("S4")}}
+         repeating=request;if(!paused)session.setRepeatingRequest(request,null,worker);working()}catch(_:Exception){failed("S4")}}
      override fun onConfigureFailed(session:CameraCaptureSession){next()}
    },worker)}catch(_:Exception){next()}
  }
@@ -139,14 +161,14 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
       message.show(listOf(name?.take(64)?.let(L10n::namePart)?:L10n.Part(tr("CODE FOUND"),true)));main.postDelayed({if(isShowing){dismiss();onScan(text)}},700)}
    }catch(_:Exception){}finally{image.close()}
  }
- override fun onSurfaceTextureAvailable(surface:SurfaceTexture,width:Int,height:Int){open(surface)}
+ override fun onSurfaceTextureAvailable(surface:SurfaceTexture,width:Int,height:Int){wake()}
  override fun onSurfaceTextureSizeChanged(surface:SurfaceTexture,width:Int,height:Int){fit()}
- override fun onSurfaceTextureDestroyed(surface:SurfaceTexture):Boolean=true
+ override fun onSurfaceTextureDestroyed(surface:SurfaceTexture):Boolean{worker.post{release()};return true}
  override fun onSurfaceTextureUpdated(surface:SurfaceTexture){}
 }
 
 /** The camera is a recessed part of the controller; instructions and failures stay on glass. */
-internal class ScannerConsole(context:Context,preview:View,private val lcd:ControllerLCD,onClose:()->Unit,onReport:()->Unit={},onDesktop:(()->Unit)?=null,onShare:(()->Unit)?=null,onCode:(()->Unit)?=null):FrameLayout(context) {
+internal class ScannerConsole(context:Context,preview:View,private val lcd:ControllerLCD,onClose:()->Unit,private val onReport:()->Unit={},onDesktop:(()->Unit)?=null,onShare:(()->Unit)?=null,onCode:(()->Unit)?=null):FrameLayout(context) {
  private val d=resources.displayMetrics.density
  private val camera=FrameLayout(context).apply {
    setBackgroundColor(Color.BLACK);clipToOutline=true
@@ -155,6 +177,11 @@ internal class ScannerConsole(context:Context,preview:View,private val lcd:Contr
  }
  private val close=ControllerKey(context,tr("BACK")).apply {setOnClickListener{onClose()}}
  private val report=ControllerKey(context,tr("REPORT A PROBLEM")).apply{setOnClickListener{onReport()}}
+ /** While the camera is off for the app, REPORT A PROBLEM's key opens its settings instead. */
+ internal fun cameraOff(off:Boolean){
+   report.text=if(off)L10n.upper(tr("Open Settings")) else tr("REPORT A PROBLEM")
+   report.setOnClickListener{if(off)context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+context.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) else onReport()}
+ }
  /** Typing the code the computer shows under its QR, for a phone whose camera cannot read it (12 Nov 2026: in the paste key's old place). */
  internal val code=onCode?.let{open->ControllerKey(context,tr("ENTER CODE")).apply{contentDescription=tr("Enter code");tag="scanner-enter-code";setOnClickListener{open()}}}
  /** Until a computer is saved: WEBSITE / APP and SHARE, under a line printed on the plastic. */

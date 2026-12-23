@@ -540,7 +540,7 @@
  "GAME SOUNDS": "கேம் ஒலிகள்",
  "GAMEPAD": "கேம்பேட்",
  "GAMEPAD\nButtons, D-pad and optional sticks.\n\nWHEEL\nTurn to steer. Gas and brake under your thumbs.\n\nFLIGHT\nTilt or drag to fly. Use the throttle and FIRE.\n\nREMOTE\nYour phone's rotation follows your hand 1:1. VIEW cycles through PHONE 3D, TURN SPEED °/s and ACCELERATION g. Tap CENTER or hold it for half a second to set forward. MOTION turns tracking on or off. Drag on the glass when motion is off. Scan QR is in MENU. Choose one or two buttons and an optional stick.\n\nChange modes in MENU > Mode. Games can pick a mode for you.": "கேம்பேட்\nபட்டன்கள், டி-பேட் மற்றும் விரும்பினால் ஸ்டிக்குகள்.\n\nவீல்\nதிருப்பி ஓட்டவும். கட்டைவிரல்களுக்குக் கீழே ஆக்சிலரேட்டரும் பிரேக்கும் இருக்கும்.\n\nவிமானம்\nசாய்த்து அல்லது இழுத்துப் பறக்கலாம். த்ராட்டிலையும் சுடு விசையையும் பயன்படுத்தவும்.\n\nரிமோட்\nகையைத் திருப்பும் அளவுக்கு ஃபோனும் 1:1 விகிதத்தில் திரும்பும். காட்சி விசையைத் தட்டும்போது 3D ஃபோன், திரும்பும் வேகம் °/s, முடுக்கம் g ஆகியவை மாறி மாறித் தெரியும். முன்திசையை அமைக்க மையம் விசையைத் தட்டவும் அல்லது அரை விநாடி அழுத்திப் பிடிக்கவும். அசைவு விசை அசைவைக் கண்காணிப்பதை இயக்கும் அல்லது நிறுத்தும். கண்காணிப்பு நிறுத்தப்பட்டிருக்கும்போது திரையில் இழுக்கவும். QR ஸ்கேன் மெனுவில் உள்ளது. ஒன்று அல்லது இரண்டு பட்டன்களைத் தேர்வு செய்யவும். விரும்பினால் ஒரு ஸ்டிக்கையும் சேர்க்கலாம்.\n\nமெனு > முறை என்பதில் முறையை மாற்றலாம். கேம்களும் உங்களுக்கான முறையைத் தேர்வு செய்யலாம்.",
- "GAS": "GAS",
+ "GAS": "கேஸ்",
  "GAS!": "வேகம் கூட்டு!",
  "GET PRO": "Pro பெறு",
  "GUESS": "கண்டுபிடி",

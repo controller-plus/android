@@ -625,9 +625,10 @@ class LCDScreen(context: Context) : View(context) {
     val baseline = r.centerY() - (fm.ascent + fm.descent) / 2
     text.textAlign = align
     if(shown.isBlank()) { text.textScaleX=1f; return }
+    val line=if(english)shown else L10n.line(shown)
     val bounds=RectF()
     fun outlines() {
-      glyphPath.reset();text.getTextPath(shown,0,shown.length,0f,baseline,glyphPath);glyphPath.computeBounds(bounds,true)
+      glyphPath.reset();text.getTextPath(line,0,line.length,0f,baseline,glyphPath);glyphPath.computeBounds(bounds,true)
       // Bitmap fallback glyphs (such as emoji in a name) may have no vector outline.
       if(bounds.isEmpty) {
         val advance=text.measureText(shown)
@@ -642,7 +643,7 @@ class LCDScreen(context: Context) : View(context) {
       Paint.Align.RIGHT -> r.right-bounds.right*scaleX
       else -> r.left-bounds.left*scaleX
     }
-    c.save();c.translate(x,0f);c.scale(scaleX,1f);c.drawText(shown,0f,baseline,text);c.restore()
+    c.save();c.translate(x,0f);c.scale(scaleX,1f);c.drawText(line,0f,baseline,text);c.restore()
     if(BuildConfig.DEBUG) {
       bounds.left*=scaleX;bounds.right*=scaleX
       bounds.offset(x,0f)
@@ -721,7 +722,7 @@ class LCDScreen(context: Context) : View(context) {
     var top = r.centerY() + caps.top / 2f; var bottom = r.centerY() - caps.top / 2f
     for ((piece, width) in pieces.zip(widths)) {
       if (piece is LCDPiece.Words) {
-        c.save(); c.translate(x, 0f); c.scale(squeeze, 1f); c.drawText(piece.text, 0f, baseline, text); c.restore()
+        c.save(); c.translate(x, 0f); c.scale(squeeze, 1f); c.drawText(L10n.line(piece.text), 0f, baseline, text); c.restore()
       } else {
         val d = size * keySpan; val wide = (width - size * keyGap) * squeeze
         drawKey(c, (piece as LCDPiece.Key).key, x + wide / 2, r.centerY(), d)
@@ -1073,7 +1074,7 @@ class LCDScreen(context: Context) : View(context) {
     val area=RectF(pad,footer+l*.15f,w-pad,footer+l*1.27f)
     // A long help text gets smaller letters until all of it fits above the key hints; it is never cut off.
     fun helpBlock(s:Float):StaticLayout{font(s,false);L10n.letterForms(text,false);text.color=style.ink;text.textAlign=Paint.Align.LEFT;text.clearShadowLayer()
-      return StaticLayout.Builder.obtain(help,0,help.length,text,max(1,area.width().toInt())).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_CENTER).build()}
+      return StaticLayout.Builder.obtain(help,0,help.length,text,max(1,area.width().toInt())).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(L10n.lineDirection).build()}
     var helpSize=size*.78f;var block=helpBlock(helpSize)
     while(block.height>area.height()+.5f&&helpSize>size*.45f){helpSize-=.5f*density;block=helpBlock(helpSize)}
     c.save();c.clipRect(area);c.translate(area.left,area.top);block.draw(c);c.restore()

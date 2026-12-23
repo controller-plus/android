@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -49,6 +50,8 @@ import android.widget.TextView
 import kotlin.math.min
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.cos
@@ -56,13 +59,20 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
+/**
+ * The connection outlives the screen. Android builds a new screen for a change the controller does not
+ * take in place (another language or display size), and that one goes on with the same game and seat.
+ */
+internal class LiveGame : ViewModel() { var session: ControllerSession? = null }
+
 class MainActivity : ComponentActivity(), SensorEventListener {
-  private val physicalDevices = mutableSetOf<Int>()
+  /** The gamepads connected to this phone that have been used, by Android's id for them. */
+  private val physicalPads = mutableMapOf<Int, PhysicalAxes>()
   private val physicalListener = object : android.hardware.input.InputManager.InputDeviceListener {
     override fun onInputDeviceAdded(id: Int) {}
     override fun onInputDeviceChanged(id: Int) {}
     override fun onInputDeviceRemoved(id: Int) {
-      if (physicalDevices.remove(id) && ::session.isInitialized) { session.neutral(); pad.reset() }
+      if (physicalPads.remove(id) != null && ::session.isInitialized) { session.neutral(); pad.reset() }
     }
   }
   private lateinit var feedbackPlayer: FeedbackPlayer
@@ -200,6 +210,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
+    wideScreen = resources.configuration.smallestScreenWidthDp >= 600
     // Match the saved controller before loading catalogs, fonts or views.
     applyOrientation()
     // The language first: everything built below reads it. A language change in Android's
@@ -220,7 +231,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     window.decorView.setBackgroundColor(Color.BLACK)
     purchases = Purchases(this)
     purchases.onStatus = { message -> runOnUiThread { status = message; proView?.status(message); if (::bay.isInitialized && bay.active) bay.say(message) else if (::pad.isInitialized) lcd.say(message) } }
-    session = ControllerSession(this)
+    val live = ViewModelProvider(this)[LiveGame::class.java]
+    session = live.session ?: ControllerSession(applicationContext).also { live.session = it }
     purchases.onProofChanged = { session.submitEntitlement(it) }
     purchases.onChanged = {
       // Pro gained (bought or restored) while a held menu look waits: that exact look is kept, once.
@@ -249,8 +261,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     tilt = prefs.getBoolean("controller-tilt", false) && sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
     root = Stage(this).apply {
       setBackgroundColor(Color.BLACK)
-      // Text follows the app's language; the controllers draw their own fixed hardware layout.
-      layoutDirection = if (L10n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+      followLanguage()
     }
     root.onContentDrawn = {
       pendingViewResult?.let { result ->
@@ -354,8 +365,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     applyLabels()
     showEntry()
     debugEntryPoints(intent)
+    session.game?.let(feedbackPlayer::connect)
     openLink(intent, restored = state != null)
   }
+
+  /** The dark theme, a fold or a keyboard that connects: the game goes on in this same screen. */
+  override fun onConfigurationChanged(now: Configuration) {
+    val wide = wideScreen
+    super.onConfigurationChanged(now)
+    wideScreen = now.smallestScreenWidthDp >= 600
+    // A phone that unfolds becomes a tablet, whose orientation is a setting.
+    if (wide != wideScreen && ::pad.isInitialized) applyOrientation()
+  }
+  private var wideScreen = false
 
   override fun onNewIntent(next: Intent) {
     super.onNewIntent(next)
@@ -1310,7 +1332,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       gameSurface?.refreshKeyboardLanguage()
       prefs.edit().putString(LanguageOptions.KEY, choice).apply()
       Analytics.language = L10n.tag
-      root.layoutDirection = if (L10n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+      root.followLanguage()
       pad.contentDescription = tr("Controller+ gamepad")
       pad.refreshLayout()
       settingsMenu?.let { menu ->
@@ -2666,21 +2688,28 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onGenericMotionEvent(e: MotionEvent): Boolean {
     if (bluetoothMode || inputPaused) return super.onGenericMotionEvent(e)
     if (e.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK && e.action == MotionEvent.ACTION_MOVE) {
-      if (session.surfaceSuspended) return true
-      physicalDevices.add(e.deviceId)
-      val c = session.controls.copy()
-      c.axes[0] = e.getAxisValue(MotionEvent.AXIS_X).toDouble()
-      c.axes[1] = e.getAxisValue(MotionEvent.AXIS_Y).toDouble()
-      c.axes[2] = e.getAxisValue(MotionEvent.AXIS_Z).toDouble()
-      c.axes[3] = e.getAxisValue(MotionEvent.AXIS_RZ).toDouble()
-      c.at = e.eventTime.toDouble()
-      if (kind == "entry" && c.axes.any { kotlin.math.abs(it) > .25 }) playReview.cancel()
-      played(c)
-      session.controls = c
-      session.sendInput()
-      return true
+      return physicalInput(e.deviceId, e.eventTime) { c ->
+        physicalPads.getValue(e.deviceId).read(c, e::getAxisValue)
+        if (kind == "entry" && c.axes.any { kotlin.math.abs(it) > .25 }) playReview.cancel()
+      }
     }
     return super.onGenericMotionEvent(e)
+  }
+
+  /** A gamepad connected to the phone does what the drawn controls do: it drives the open menu, the home, practice or the game. */
+  private fun physicalInput(device: Int, at: Long, change: (Controls) -> Unit): Boolean {
+    if (settingsMenu == null && practice == null && session.surfaceSuspended) return true
+    physicalPads.getOrPut(device) { PhysicalAxes() }
+    val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practicePrevious else session.controls).copy()
+    change(c)
+    c.at = at.toDouble()
+    if (settingsMenu != null) { menuInput(c); return true }
+    if (bay.active && bay.mode == PairingBay.Mode.Pair) { homeInput(c); return true }
+    if (practice != null) { practiceInput(c); return true }
+    played(c)
+    session.controls = c
+    session.sendInput()
+    return true
   }
 
   private val gameKeys = mapOf(
@@ -2693,21 +2722,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun physicalKey(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {
     val i = gameKeys[keyCode] ?: return false
     if(inputPaused)return true
+    if (i in 6..7 && PhysicalAxes.hasTriggers(event.device)) return true
     if (down && event.repeatCount == 0) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
     if (i == 8 && down && event.repeatCount == 0 && settingsMenu == null && pad.scansOnSelect) { scan(); return true }
     if (i == 8 && down && settingsMenu == null && session.canDisconnect) { leave(byPlayer = true); return true }
-    if (settingsMenu == null && practice == null && session.surfaceSuspended) return true
-    physicalDevices.add(event.deviceId)
-    val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practicePrevious else session.controls).copy()
-    c.buttons[i] = if (down) 1.0 else 0.0
-    c.at = event.eventTime.toDouble()
-    if (settingsMenu != null) { menuInput(c); return true }
-    if (bay.active && bay.mode == PairingBay.Mode.Pair) { homeInput(c); return true }
-    if (practice != null) { practiceInput(c); return true }
-    played(c)
-    session.controls = c
-    session.sendInput()
-    return true
+    return physicalInput(event.deviceId, event.eventTime) { it.buttons[i] = if (down) 1.0 else 0.0 }
   }
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -2933,7 +2952,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onResume() {
     super.onResume()
     resumed = true
-    if(session.linkStatus?.code=="S1" && checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)session.showStatus(null)
+    val camera=session.linkStatus?.code
+    if(camera=="S4" || camera=="S1" && checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)session.showStatus(null)
+    scanner?.takeIf { it.isShowing }?.wake()
     if (bluetoothPermissions()) { bluetooth?.resume(); bluetooth?.probe() }
     if (bluetoothMode) {
       if (bluetooth?.connected != null && kind == "bluetooth") showPad(true) else bluetoothChanged()
@@ -2964,6 +2985,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onStop() {
     playReview.reset()
     started = false
+    scanner?.sleep()
     refreshLookTilt()
     root.removeCallbacks(motionReport)
     reportMotion()
@@ -3031,6 +3053,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onDestroy() {
     playReview.reset()
     languagePicker?.dismiss()
+    scanner?.dismiss()
+    codePanel?.dismiss()
     root.removeCallbacks(endLookPreview)
     root.removeCallbacks(healthTick)
     frameWatch?.reset()
@@ -3041,7 +3065,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     bluetooth?.close()
     bluetooth = null
     (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager).unregisterInputDeviceListener(physicalListener)
-    session.close()
+    if (!isChangingConfigurations) session.close()
     purchases.close()
     feedbackPlayer.close()
     KeySounds.get(this).close()

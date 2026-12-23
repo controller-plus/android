@@ -8,6 +8,9 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import controller.plus.ControllerSession.ConnectionState.*
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 
 class ConnectionLifecycleTest {
   private fun get(s: Any, name: String): Any? = s.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(s)
@@ -179,7 +182,7 @@ class ConnectionLifecycleTest {
             call(s, "socketClosed", departed, event.toInt())
           }
           "TLS" -> {
-            call(s, "socketFailed", departed, javax.net.ssl.SSLException("test"))
+            call(s, "socketFailed", departed, refused())
             (get(s, "directUpgrade") as DirectUpgrade).attempt?.let { call(s, "failedDirectUpgrade", it) }
           }
           "identity" -> call(s, "receive", JSONObject().put("v", 1).put("type", "challenge").put("nonce", "n".repeat(22)).put("proof", "wrong").toString())
@@ -210,6 +213,75 @@ class ConnectionLifecycleTest {
       } finally { s.close() }
     }
   }
+  private fun refused() = SSLHandshakeException("test").apply { initCause(CertificateException("untrusted")) }
+
+  /** What Android's TLS library reports when a secure connection breaks: a reset or a lost network
+   *  while it is up, then a close and a reset during the handshake. None names a certificate. */
+  private fun broken() = listOf(
+    SSLException("Read error: ssl=0x7b: I/O error during system call, Connection reset by peer"),
+    SSLException("Read error: ssl=0x7b: I/O error during system call, Software caused connection abort"),
+    SSLHandshakeException("Connection closed by peer"),
+    SSLHandshakeException("SSL handshake aborted: ssl=0x7b: I/O error during system call, Connection reset by peer"))
+
+  @Test fun aSecureConnectionThatBreaksReconnectsOnTheSameSeat() {
+    for (error in broken()) {
+      val f = fixture(); val s = f.session
+      try {
+        ready(f)
+        (get(s, "directUpgrade") as DirectUpgrade).stop()
+        val pairing = get(s, "pairing") as Pairing
+        val cacheKey = pairing.endpoint + "/" + pairing.room + "#system-trust"
+        val seat = f.seats.read(cacheKey)
+        assertNotNull(seat)
+        call(s, "socketFailed", get(s, "generation"), error)
+        assertEquals(error.message, RETRYING, s.connectionState)
+        assertNotNull(get(s, "retryTask"))
+        assertFalse("${error.message}: ${s.currentStatus?.code}", s.currentStatus?.code in setOf("L3", "L5"))
+        assertEquals(seat, f.seats.read(cacheKey))
+      } finally { s.close() }
+    }
+  }
+
+  @Test fun aBrokenLinkToTheComputerIsNotCalledAWrongCertificate() {
+    for (error in broken()) {
+      // Straight to the computer, with no relay to turn to: try again.
+      val f = fixture(); val s = f.session
+      try {
+        set(s, "pairing", Pairing.remembered(f.computer.copy(relayOrigin = null, relayId = null), "s".repeat(43)))
+        s.computers.save(f.computer.copy(relayOrigin = null, relayId = null), null)
+        set(s, "fellBack", false); set(s, "closed", false)
+        call(s, "open"); welcome(s)
+        assertEquals(READY, s.connectionState)
+        call(s, "socketFailed", get(s, "generation"), error)
+        assertEquals(error.message, RETRYING, s.connectionState)
+        assertFalse(get(s, "identityChanged") as Boolean)
+        assertFalse("${error.message}: ${s.currentStatus?.code}", s.currentStatus?.code in setOf("L3", "L5"))
+      } finally { s.close() }
+      // A direct try that breaks leaves the relay game alone and is tried again later.
+      val g = fixture(); val t = g.session
+      try {
+        ready(g)
+        val candidate = probe(g)
+        candidate.second.onFailure(candidate.first, error, null)
+        val plan = get(t, "directUpgrade") as DirectUpgrade
+        assertEquals(READY, t.connectionState)
+        assertNull(plan.attempt); assertNotNull(error.message, plan.address)
+        assertFalse(t.currentStatus?.code in setOf("L3", "L5"))
+      } finally { t.close() }
+    }
+  }
+
+  /** The phone's key store is missing in these tests, as it can fail on a phone. */
+  @Test fun aFailingKeyStoreKeepsNothingAndDoesNotStopTheGame() {
+    val context = SessionTestContext()
+    val seats = SeatStore(context)
+    context.getSharedPreferences("seats", 0).edit().putString("seat", "old:value").apply()
+    seats.write("seat", "a new seat")
+    assertNull(context.getSharedPreferences("seats", 0).getString("seat", null))
+    assertNull(seats.read("seat"))
+    seats.write("seat", null)
+  }
+
   private class Trial(override val id: String) : NegotiatingPeer {
     override var state = PeerLink.State.CONNECTING
     override var onSignal: (JSONObject)->Unit = {}

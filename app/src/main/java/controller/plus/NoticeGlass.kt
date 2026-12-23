@@ -42,9 +42,10 @@ internal object NoticeGlass {
       val baseline = slot.centerY() - (fm.ascent + fm.descent) / 2
       // A right-to-left language's lines start at the right of the glass.
       val x = if (right || (body && L10n.rtl)) slot.right - text.measureText(value) else slot.left
-      val path = Path(); text.getTextPath(value, 0, value.length, x, baseline, path)
+      val line = L10n.line(value)
+      val path = Path(); text.getTextPath(line, 0, line.length, x, baseline, path)
       val bounds = RectF(); path.computeBounds(bounds, true)
-      c.drawText(value, x, baseline, text)
+      c.drawText(line, x, baseline, text)
       if (value.isNotBlank()) ink.add(Ink(value, bounds, RectF(slot), at, body))
     }
     c.save(); c.clipRect(glass)

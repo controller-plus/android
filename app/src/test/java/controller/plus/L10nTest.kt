@@ -398,6 +398,21 @@ class L10nTest {
 
   }
 
+  /** The wheel prints a word under each pedal, and a language names both in one script: Tamil and Marathi printed
+   *  an English GAS beside their own BRAKE. (The LCD's gauges share the GAS word.) */
+  @Test fun theWheelsPedalsAreNamedInOneScript() {
+    fun latin(text: String) = text.codePoints().filter { Character.isLetter(it) }
+      .allMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.LATIN }
+    val catalogs = File("src/main/assets/Localization").listFiles { f -> f.name.startsWith("cp-") && f.name.endsWith(".json") }!!
+    assertEquals(60, catalogs.size)
+    for (file in catalogs) {
+      val table = JSONObject(file.readText())
+      val brake = table.getString("BRAKE"); val gas = table.getString("GAS")
+      assertEquals("${file.name}: BRAKE $brake, GAS $gas", latin(brake), latin(gas))
+    }
+    assertFalse(latin("கேஸ்")); assertFalse(latin("गॅस")); assertTrue(latin("ƏYLƏC")); assertTrue(latin("PHANH"))
+  }
+
   @Test fun keyHintsReadFromTheRightInRightToLeft() {
     val ok = LCDKey.menu(MenuKeyIcon.CONFIRM); val back = LCDKey.menu(MenuKeyIcon.BACK)
     val pieces = listOf(LCDPiece.Words("▲︎▼︎ MOVE   "), LCDPiece.Key(ok), LCDPiece.Words("OK   "), LCDPiece.Key(back), LCDPiece.Words("BACK"))

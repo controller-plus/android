@@ -159,6 +159,11 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
     // The app's own words in its language's letter forms whatever the phone's first language is
     // (Turkish dots its small i); English runs are marked by the page ([show]).
     if(L10n.marksLetterForms){heading.textLocale=L10n.locale;words.textLocale=L10n.locale}
+    // The glass reads in the app's language wherever it sits: the guide's and the scanner's are in
+    // layouts that keep the hardware's own left and right.
+    column.followLanguage()
+    // A line that is only an address or a number starts at the page's side, like the lines around it.
+    if(L10n.rtl)for(v in listOf(heading,words))v.textAlignment=View.TEXT_ALIGNMENT_VIEW_START
     // What the person types follows the app's language, even typed inside an English run (a name,
     // the report's details): they type in their own.
     if(editable)words.addTextChangedListener(object:android.text.TextWatcher {
@@ -217,7 +222,8 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
       minWidth=dp(480);maxWidth=dp(480)
       setPadding(dp(10),dp(9),dp(10),dp(10));setLineSpacing(dp(3).toFloat(),1f)
     }
-    scroll.addView(words,FrameLayout.LayoutParams(-2,-2).apply {gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL})
+    // On a wide screen the lines keep a readable length and start under their heading.
+    scroll.addView(words,FrameLayout.LayoutParams(-2,-2).apply {gravity=Gravity.TOP or Gravity.START})
     column.addView(heading,LinearLayout.LayoutParams(-1,dp(25)))
     column.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
     addView(column,LayoutParams(-1,-1))
@@ -289,6 +295,14 @@ class RemoteReadout(context:Context) : FrameLayout(context) {
     place(lcd,if(leftHand)key+gap else 0,0,width-key-gap,height)
     place(up,keys,0,key,height/2);place(down,keys,height/2,key,height-height/2)
   }
+}
+
+/** A page's words read in the app's language: its blocks start at that side, and in a right-to-left
+ *  language a line with any of its letters runs that way even when it begins with a Latin word
+ *  ([L10n.line]). The controllers draw their own fixed hardware layout. */
+internal fun View.followLanguage() {
+  layoutDirection=if(L10n.rtl)View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+  textDirection=if(L10n.rtl)View.TEXT_DIRECTION_ANY_RTL else View.TEXT_DIRECTION_INHERIT
 }
 
 /** A controller console for help, diagnostics and a report. The Dialog supplies focus and Back;
@@ -376,7 +390,7 @@ class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolea
     view.addView(lcd);view.addView(note);view.addView(up);view.addView(down)
     dialog.setContentView(view)
     // Words read in the app's language direction; the console's shape stays as built.
-    view.layoutDirection=if(L10n.rtl)View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+    view.followLanguage()
     dialog.window?.apply {
       setBackgroundDrawableResource(android.R.color.black)
       setWindowAnimations(0)

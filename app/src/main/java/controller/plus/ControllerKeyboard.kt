@@ -27,7 +27,8 @@ class ControllerKeyboard(context:Context,private val editor:EditText,digits:Bool
     rows=board.rows.map {row->row.map {key->
       val label=when(key.kind){"shift"->if(state.shift)"⇧ "+tr("ON") else "⇧";"delete"->tr("DEL");"enter"->"↵";"page"->if(page=="letters")"123" else "ABC";"space"->tr("SPACE");"language"->languages[languageIndex].uppercase();else->key.text}
       val button=ControllerKey(context,label).apply {
-        textSize=if(key.kind=="char")12f else 8f
+        // An arrow on its own is drawn as large as a letter looks; a word (SPACE, DEL) is smaller.
+        textSize=if(key.kind=="char")12f else if(label=="⇧"||label=="↵")18f else 8f
         // A layout's letters in that layout's language: the English layout's i never looks dotted on
         // a Turkish phone (the pixel face's Turkish form dots it). The app's own key words keep its.
         if(key.kind=="char")textLocale=layoutLocale

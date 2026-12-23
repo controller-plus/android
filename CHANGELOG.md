@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.26.1 (2026-12-23)
+
+- Your game goes on when the phone turns on its dark theme, when a keyboard connects, and when you change the language or the display size.
+- If the network breaks while the phone is reconnecting, it tries again and returns you to your seat.
+- The D-pad and triggers of a gamepad connected to the phone reach the game. With the menu open, the gamepad moves through the menu and your character stays still.
+- With the camera off for Controller+, the scanner has a key that opens Settings. The camera stops the moment you leave the app.
+- If the phone cannot save your seat, the game still goes on. You may need to scan again next time.
+- Arabic, Persian, Hebrew and Urdu: sentences that begin with a word like Pro or QR read in the right order, and the app's name keeps its plus at the end.
+- On wide screens, text starts right under its heading.
+- The gas pedal is printed in Tamil and Marathi letters.
+
 ## 1.26.0 (2026-12-23)
 
 The phone keyboard now offers 90 layouts. It follows your app language when you choose one. Switching layouts from the computer keeps your unsent text.

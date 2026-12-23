@@ -100,6 +100,6 @@ internal object RemoteFacePaint {
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {typeface=Fonts.pixel(!leaves);textSize=10f;color=color(if(selected)"#203323" else if(leaves)"#fff7ef" else if(scans)"#1d3a0b" else "#f2ece1");textAlign=Paint.Align.CENTER}
     // A word wider than its key is set smaller, never cut short and never over the key's edge.
     paint.textSize=labelSize(paint.measureText(label),w)
-    c.drawText(label,w/2,(h-paint.fontMetrics.ascent-paint.fontMetrics.descent)/2+dy,paint)
+    c.drawText(L10n.line(label),w/2,(h-paint.fontMetrics.ascent-paint.fontMetrics.descent)/2+dy,paint)
   }
 }

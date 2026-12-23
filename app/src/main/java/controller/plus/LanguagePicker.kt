@@ -49,7 +49,7 @@ internal class LanguagePicker(
     fun dp(value: Int) = (density * value).toInt()
     val box = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
-      layoutDirection = if (L10n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+      followLanguage()
       setPadding(dp(14), dp(6), dp(14), dp(4))
     }
     val search = EditText(context).apply {

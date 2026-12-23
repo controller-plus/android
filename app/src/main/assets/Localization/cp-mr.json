@@ -540,7 +540,7 @@
  "GAME SOUNDS": "गेमचे आवाज",
  "GAMEPAD": "गेमपॅड",
  "GAMEPAD\nButtons, D-pad and optional sticks.\n\nWHEEL\nTurn to steer. Gas and brake under your thumbs.\n\nFLIGHT\nTilt or drag to fly. Use the throttle and FIRE.\n\nREMOTE\nYour phone's rotation follows your hand 1:1. VIEW cycles through PHONE 3D, TURN SPEED °/s and ACCELERATION g. Tap CENTER or hold it for half a second to set forward. MOTION turns tracking on or off. Drag on the glass when motion is off. Scan QR is in MENU. Choose one or two buttons and an optional stick.\n\nChange modes in MENU > Mode. Games can pick a mode for you.": "गेमपॅड\nबटणं, डी-पॅड आणि हव्या असल्यास स्टिक.\n\nव्हील\nवळवायला फोन फिरवा. अंगठ्यांखाली ॲक्सिलरेटर आणि ब्रेक आहेत.\n\nफ्लाइट\nउडायला फोन कलवा किंवा स्क्रीनवर बोट ओढा. थ्रॉटल आणि फायर वापरा.\n\nरिमोट\nहात जितका फिरवाल तितकाच फोन फिरतो (1:1). ‘दृश्य’ दाबल्यावर फोन 3D, वळण्याचा वेग °/s आणि त्वरण g ही दृश्यं आळीपाळीने दिसतात. समोरची दिशा ठरवायला ‘मध्य’ दाबा किंवा अर्धा सेकंद दाबून ठेवा. ‘हालचाल’ दाबून ट्रॅकिंग सुरू किंवा बंद करा. हालचाल बंद असताना स्क्रीनवर बोट फिरवा. ‘QR स्कॅन करा’ हा पर्याय मेनूमध्ये आहे. एक किंवा दोन बटणं आणि हवी असल्यास स्टिक निवडा.\n\nमेनू > मोडमधून मोड बदला. गेमही तुमच्यासाठी मोड निवडू शकतो.",
- "GAS": "GAS",
+ "GAS": "गॅस",
  "GAS!": "ॲक्सिलरेटर दाबा!",
  "GET PRO": "Pro घ्या",
  "GUESS": "ओळखा",

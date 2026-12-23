@@ -116,9 +116,10 @@ internal class RemoteMotionGlass(context:Context,private val telemetry:RemoteTel
       val wide=paint.measureText(value);if(wide>room&&room>0f)paint.textSize=size*room/wide
     }
     val symbols=if(value.any {it=='−'||it=='→'||it=='←'})symbolText(value,x,y,align)else null
-    if(symbols==null)c.drawText(value,x,y,paint)else c.drawPath(symbols,paint)
+    val line=L10n.line(value)
+    if(symbols==null)c.drawText(line,x,y,paint)else c.drawPath(symbols,paint)
     if(BuildConfig.DEBUG) {
-      val path=symbols?:Path().also {paint.getTextPath(value,0,value.length,x,y,it)};val box=RectF();path.computeBounds(box,true)
+      val path=symbols?:Path().also {paint.getTextPath(line,0,line.length,x,y,it)};val box=RectF();path.computeBounds(box,true)
       drawnInk.add(Ink(value,box,size,numeric))
     }
   }

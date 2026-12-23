@@ -320,7 +320,7 @@ internal class CodeScreen(context: Context) : View(context) {
     while (true) {
       words.textSize = size
       lines = StaticLayout.Builder.obtain(message, 0, message.length, words, max(1, box.width().roundToInt()))
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(size * .3f, 1f).setIncludePad(false).build()
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(size * .3f, 1f).setIncludePad(false).setTextDirection(L10n.lineDirection).build()
       if (size <= 6.5f || lines.lineCount <= 3 && lines.height <= box.height()) break
       size -= .5f
     }
@@ -343,7 +343,7 @@ internal class CodeScreen(context: Context) : View(context) {
     c.drawRoundRect(g, 6f, 6f, paint); paint.shader = null
     parts.heading?.let { box ->
       heading.typeface = Fonts.pixel(true); heading.textSize = 9f; heading.color = ink
-      c.drawText(tr("ENTER CODE"), box.left, box.bottom - 3f, heading)
+      c.drawText(L10n.line(tr("ENTER CODE")), box.left, box.bottom - 3f, heading)
     }
     val text = message(parts.message, w >= 520f)
     // Beside the cells the message sits in the middle of its column; over them, at its top.

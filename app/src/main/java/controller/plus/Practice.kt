@@ -71,7 +71,7 @@ private object Pix {
     }
     c.save()
     c.clipRect(r)
-    c.drawText(s, x, r.centerY() - (fm.ascent + fm.descent) / 2, text)
+    c.drawText(L10n.line(s), x, r.centerY() - (fm.ascent + fm.descent) / 2, text)
     c.restore()
   }
 

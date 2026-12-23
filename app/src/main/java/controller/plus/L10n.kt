@@ -96,7 +96,7 @@ object L10n {
     for (key in o.keys()) {
       val value = o.opt(key) as? String ?: continue
       if (value.isBlank() || !samePlaceholders(key, value)) continue
-      entries[key] = value
+      entries[key] = if (LocaleMatch.rtl(tag)) latinInOrder(value) else value
     }
     val locale = LocaleMatch.javaLocale(tag)
     val kept = namesKept(entries, locale)
@@ -108,6 +108,29 @@ object L10n {
     val safe = pixel?.coversAll(entries.values) ?: true
     return Catalog(tag, locale, LocaleMatch.rtl(tag), entries, upper, safe, kept)
   }
+
+  private val brand = Regex("controller\\+", RegexOption.IGNORE_CASE)
+  /** Right-to-left text moves a sign that ends a Latin word to the word's other side, so the app's
+   *  name would read +Controller. A left-to-right mark after it keeps the plus in its place. */
+  internal fun latinInOrder(value: String) = value.replace(brand) { it.value + Char(0x200E) }
+
+  /** A line of the app's own words as a canvas draws it. Android takes a line's direction from its
+   *  first letter, so a right-to-left sentence that begins with a Latin word (Pro, Wi-Fi), or a
+   *  wrapped line that does, would run the wrong way. A right-to-left mark before it settles that.
+   *  A line with none of the language's letters (a route, an address) stays as it is. */
+  fun line(value: String): String {
+    if (!catalog.rtl) return value
+    var latinFirst = false
+    for (c in value) when (Character.getDirectionality(c)) {
+      Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return if (latinFirst) Char(0x200F) + value else value
+      // A mark the translation begins with is its own choice.
+      Character.DIRECTIONALITY_LEFT_TO_RIGHT -> if (!latinFirst) { if (c == Char(0x200E)) return value; latinFirst = true }
+    }
+    return value
+  }
+  /** [line]'s rule for wrapped text. */
+  val lineDirection: android.text.TextDirectionHeuristic
+    get() = if (catalog.rtl) android.text.TextDirectionHeuristics.ANYRTL_LTR else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
 
   private val placeholder = Regex("\\{(\\d+)\\}")
   internal fun placeholders(s: String) = placeholder.findAll(s).map { it.groupValues[1] }.sorted().toList()

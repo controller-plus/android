@@ -125,11 +125,18 @@ open class SeatStore(context: Context, file: String = "seats") {
       String(c.doFinal(Base64.decode(raw[1], Base64.NO_WRAP)), Charsets.UTF_8)
     }
   } catch (_: Exception) { null }
+  /** Some phones' key stores fail at times. Nothing is kept then and the game goes on: the next
+   *  visit may need another scan. */
   open fun write(id: String, value: String?) {
-    if (value == null) { preferences.edit().remove(id).apply(); return }
+    val sealed = if (value == null) null else try { seal(value) } catch (_: Exception) { null }
+    val edit = preferences.edit()
+    if (sealed == null) edit.remove(id) else edit.putString(id, sealed)
+    edit.apply()
+  }
+  private fun seal(value: String): String {
     val c = Cipher.getInstance("AES/GCM/NoPadding")
     c.init(Cipher.ENCRYPT_MODE, key())
-    preferences.edit().putString(id, Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
+    return Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(value.toByteArray()), Base64.NO_WRAP)
   }
 }
 
@@ -254,6 +261,8 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     return if(isComputer)value?.let(StatusCatalog::forComputer) else value
   }
   /** Game screens may keep their geometry and private content, but cannot act on a stale link. */
+  /** The game this phone is in, for a screen that takes it over ([LiveGame]). */
+  internal val game: Pairing? get() = pairing.takeUnless { closed }
   val surfaceSuspended get() = pairing != null && (!ready || closed || suspended || network == "unknown" ||
     hostAvailable == false || awaitingDirectView || admissionWaiting || awaitingView || linkStatus?.code in setOf("G1", "V3"))
   var targetName: String? = null; private set
@@ -787,7 +796,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   private fun socketFailed(current: Int, error: Throwable) {
     if (current != generation || closed) return
     if (directUpgrade.deferRelayEnd { socketFailed(current, error) }) return
-    if (error is javax.net.ssl.SSLException || error.cause is java.security.cert.CertificateException) {
+    if (PinnedConnection.refused(error)) {
       val failureCode = if (pairing?.fingerprint != null) {
         val code = if(PinnedConnection.identityMismatch(error) && pairing?.keyPin != null) "L3" else "L5"
         identityChanged = code == "L3"; directProblem = StatusCatalog.of(code)
@@ -1354,7 +1363,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         dispatchCandidate {
           val active = promoted
           if (active != null) socketFailed(active,t)
-          else if (current == generation && directUpgrade.attempt == attempt && t is javax.net.ssl.SSLException) {
+          else if (current == generation && directUpgrade.attempt == attempt && PinnedConnection.refused(t)) {
             val code = if(PinnedConnection.identityMismatch(t) && direct.keyPin != null) "L3" else "L5"
             identityChanged = code == "L3"; directProblem = StatusCatalog.of(code)
             failedDirectUpgrade(attempt)
