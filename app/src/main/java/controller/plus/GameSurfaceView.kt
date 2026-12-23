@@ -72,7 +72,6 @@ class GameSurfaceView(context: Context) : View(context) {
   var inputAt: Double? = null; private set
   var theme: PadTheme = PadTheme.classic
     set(value) { if(field.id != value.id) {field=value; clearPaint(); invalidate()} }
-  var language = Locale.getDefault().toLanguageTag()
   /** Deterministic pixels for debug captures; ordinary demo interaction may still run in real time. */
   var captureElapsed: Long? = null
     set(value) { field = if(BuildConfig.DEBUG) value else null; invalidate() }
@@ -96,6 +95,27 @@ class GameSurfaceView(context: Context) : View(context) {
   private var text = SurfaceKeyboard.State()
   private var page = "letters"
   private var layoutId: String? = null
+  var language = keyboard.preferredLayout(L10n.keyboardLanguages)
+    set(value) {
+      if (field == value) return
+      field = value
+      if (keyboardRequest(desc) != null) { resetBoard(); rebuildTargets(); invalidate(); notifyAccessibility() }
+    }
+  fun refreshKeyboardLanguage() { language = keyboard.preferredLayout(L10n.keyboardLanguages) }
+  private fun keyboardRequest(surface: JSONObject?): String? {
+    var result: String? = null
+    surface?.optJSONObject("root")?.let { root ->
+      walk(root) { n -> if (result == null && n.optString("type") == "keyboard") result = n.optString("language", "auto") }
+    }
+    return result
+  }
+  private fun resetBoard() {
+    cancelTouches()
+    text = keyboard.applyKey(text, SurfaceKeyboard.Key("language"))
+    text.shift = false
+    layoutId = null
+    page = "letters"
+  }
   private val boards = mutableMapOf<String,List<SurfaceKeyboard.PlacedKey>>()
   private val toggles = mutableMapOf<String,String>()
   internal val strokes = mutableListOf<SurfaceStroke>()
@@ -158,6 +178,7 @@ class GameSurfaceView(context: Context) : View(context) {
         .put(next.getJSONObject("root"))))
     }
     val fresh = desc?.optString("id") != next.optString("id")
+    if (!fresh && keyboardRequest(desc) != keyboardRequest(next)) resetBoard()
     val wasTurn = desc?.optJSONObject("turn")?.optBoolean("you") == true
     if(fresh) {
       noticeReaders.clear()

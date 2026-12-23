@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0 (2026-12-23)
+
+The phone keyboard now offers 90 layouts. It follows your app language when you choose one. Switching layouts from the computer keeps your unsent text.
+
 ## 1.25.0 (2026-12-23)
 
 After ten minutes of active play in the same session, disconnecting can give Google Play a chance to show a review card. The game keeps running without interruptions. The phone keeps only the date and app version of the latest request. A rating or game result never affects the decision. The app skips the request when the player’s age is unknown or marked as a child.

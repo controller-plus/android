@@ -1307,6 +1307,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val selected = prefs.getString(LanguageOptions.KEY, null)
     languagePicker = LanguagePicker(this, selected) { choice ->
       L10n.configure(resources.configuration, assets, choice)
+      gameSurface?.refreshKeyboardLanguage()
       prefs.edit().putString(LanguageOptions.KEY, choice).apply()
       Analytics.language = L10n.tag
       root.layoutDirection = if (L10n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR

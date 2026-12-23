@@ -50,13 +50,25 @@ class SurfaceKeyboard(data: JSONObject) {
   val ids get() = layouts.values.map { it.getString("id") }
   init { require(data.optInt("version") == 1) }
 
+  fun preferredLayout(preferred: List<String>): String {
+    for (tag in preferred) {
+      val id = layoutFor(tag)
+      if (id != "en" || tag.substringBefore('-').substringBefore('_').equals("en",true)) return id
+    }
+    return "en"
+  }
   fun layoutFor(language: String?): String {
     val tag = language?.trim()?.replace('_', '-')?.lowercase(Locale.ROOT) ?: return "en"
     layouts[tag]?.let { return it.getString("id") }
     val parts = tag.split('-'); var base = parts[0]
     if (!Regex("[a-z]{2,3}").matches(base) || parts.drop(1).any { !Regex("[a-z0-9]{1,8}").matches(it) }) return "en"
-    val script = parts.drop(1).takeWhile { it.length != 1 }.firstOrNull { Regex("[a-z]{4}").matches(it) }
-    base = mapOf("nb" to "no", "nn" to "no", "fil" to "tl", "iw" to "he", "in" to "id", "sh" to "sr")[base] ?: base
+    val core = parts.drop(1).takeWhile { it.length != 1 }
+    val script = core.firstOrNull { Regex("[a-z]{4}").matches(it) }
+    base = mapOf("nb" to "no", "nn" to "no", "fil" to "tl", "iw" to "he", "in" to "id", "sh" to "sr", "mo" to "ro", "yue" to "zh")[base] ?: base
+    val region = core.firstOrNull { it.length == 2 }
+    if (region != null) layouts["$base-$region"]?.let { regional ->
+      if (script == null || regional.optString("script").equals(script,true)) return regional.getString("id")
+    }
     if (script != null) {
       layouts["$base-$script"]?.let { return it.getString("id") }
       if (base == "sr") return if (script == "cyrl") "sr" else "en"
@@ -150,10 +162,10 @@ class SurfaceKeyboard(data: JSONObject) {
   private data class Indic(val consonants: MutableSet<String> = mutableSetOf(), val vowels: MutableSet<String> = mutableSetOf(), val signs: MutableMap<String, String> = mutableMapOf())
   private val indicSigns: Map<String, Pair<Indic, String>> by lazy {
     val scripts = mutableMapOf<String, Indic>()
-    val viramas = setOf(0x94d, 0x9cd, 0xbcd, 0xc4d, 0xacd, 0xa4d, 0xccd, 0xd4d)
-    val nuktas = setOf(0x93c, 0x9bc, 0xabc, 0xa3c, 0xcbc)
-    for (id in listOf("hi", "mr", "bn", "ta", "te", "gu", "pa", "kn", "ml")) {
-      val info = scripts.getOrPut(layouts[id]!!.getString("script")) { Indic() }
+    val viramas = setOf(0x94d, 0x9cd, 0xb4d, 0xbcd, 0xc4d, 0xacd, 0xa4d, 0xccd, 0xd4d)
+    val nuktas = setOf(0x93c, 0x9bc, 0xb3c, 0xabc, 0xa3c, 0xcbc)
+    for (id in listOf("hi", "mr", "ne", "or", "bn", "ta", "te", "gu", "pa", "kn", "ml")) {
+      val info = scripts.getOrPut((layouts[id] ?: continue).getString("script")) { Indic() }
       info.consonants.addAll(characters(id).map { it.text })
       for (key in characters(id, page = "symbols")) {
         if (isMark(key.text.codePointAt(0))) info.signs[key.text] = when (key.text.codePointAt(0)) { in viramas -> "virama"; in nuktas -> "nukta"; else -> "mark" }

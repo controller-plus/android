@@ -51,6 +51,8 @@ object L10n {
     private set
 
   val tag get() = catalog.tag
+  var keyboardLanguages: List<String> = listOf(Locale.getDefault().toLanguageTag())
+    private set
   val locale: Locale get() = catalog.locale
   val rtl get() = catalog.rtl
   /** Changes every time another language is loaded, so a cached fit can tell it is stale. */
@@ -75,6 +77,7 @@ object L10n {
   fun configure(configuration: Configuration, assets: AssetManager, choice: String? = null) {
     val present = try { assets.list(FOLDER)?.toSet().orEmpty() } catch (_: Exception) { emptySet() }
     val chosen = preferred(configuration, present, choice)
+    keyboardLanguages = if (choice == chosen) listOf(chosen) else configuration.locales.toLanguageTags().split(',').filter { it.isNotBlank() }
     if (chosen == catalog.tag) return
     if (chosen == "en") { use(ENGLISH); return }
     val text = try { assets.open("$FOLDER/${file(chosen)}").bufferedReader(Charsets.UTF_8).use { it.readText() } } catch (_: Exception) { null }

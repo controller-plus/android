@@ -19,6 +19,14 @@ class SurfaceKeyboardTest {
     val c=s?.optJSONObject("composing");val h=c?.optJSONObject("hangul")
     return SurfaceKeyboard.State(s?.optString("text")?:"",c?.optBoolean("shift")?:false,h?.let{SurfaceKeyboard.Hangul(it.optString("initial"),it.optString("medial"),it.optString("final"))})
   }
+  @Test fun orderedLanguagesAndRegionalOverrides() {
+    assertEquals("de-CH", keyboard.preferredLayout(listOf("xx", "de-CH-u-ca-iso8601", "en")))
+    assertEquals("fr-CA", keyboard.preferredLayout(listOf("fr-Arab-CA", "fr-Latn-CA")))
+    assertEquals("en", keyboard.preferredLayout(listOf("en-GB","tr")))
+    assertEquals("zh", keyboard.preferredLayout(listOf("yue-HK")))
+    assertEquals("de", keyboard.layoutFor("de-x-CH"))
+    assertEquals("ro", keyboard.layoutFor("mo-MD"))
+  }
   @Test fun sdkEditingCases() {
     val encoded=JSONArray(javaClass.getResource("/keyboard-editing.json")!!.readText())
     val cases=decode(encoded) as JSONArray
@@ -34,7 +42,7 @@ class SurfaceKeyboardTest {
     }
   }
   @Test fun allLayoutsAndBoardPages() {
-    assertEquals(65,keyboard.ids.size)
+    assertEquals(90,keyboard.ids.size)
     for(id in keyboard.ids)for(charset in listOf("letters","text","digits"))for(page in listOf("letters","symbols"))for(shift in listOf(false,true)) {
       val n=JSONObject().put("language",id).put("charset",charset)
       val b=keyboard.boardRows(n,id,shift,page,"en")
@@ -62,6 +70,17 @@ class SurfaceKeyboardTest {
     assertEquals(dotted, SurfaceKeyboard.printedLetters(i, "az"))
     assertEquals("I", SurfaceKeyboard.printedLetters(i, "en"))
     assertEquals("I", SurfaceKeyboard.printedLetters(i, null))
+  }
+  @Test fun desktopVariantsAndIndicInput() {
+    for (id in listOf("tr-x-f","en-dvorak","en-colemak","fr-CA","af","ca","ne","or"))
+      assertEquals(id,keyboard.layoutFor(id))
+    for (sample in listOf("କା", "କ୍ଷ", "କି", "ने", "कि")) {
+      var typed = SurfaceKeyboard.State()
+      for (c in sample) typed = keyboard.applyKey(typed, SurfaceKeyboard.Key("char", c.toString()))
+      assertEquals(sample, keyboard.textOf(typed))
+    }
+    assertEquals("or", keyboard.layoutFor("or-IN"))
+    assertEquals("ne", keyboard.layoutFor("ne-NP"))
   }
   @Test fun languageResolution() {
     val cases=mapOf("en-US" to "en","pt-BR" to "pt","tr-TR" to "tr","SR-lATN-rs" to "sr-Latn","sr-Cyrl-BA" to "sr","uz" to "uz-Latn","uz-Cyrl-UZ" to "en","az-Arab" to "en","zh-Hant" to "zh","ja-Hira-JP" to "ja","ko-Kore-KR" to "ko","pa-Guru" to "pa","pa-Arab" to "en","nb-NO" to "no","nn-NO" to "no","fil-PH" to "tl","iw-IL" to "he","in-ID" to "id","sh" to "sr-Latn","en-US-u-nu-arab" to "en","sr-x-latn" to "sr","pt_BR" to "pt"," de-DE " to "de","xx-Latn" to "en","en--US" to "en","" to "en")

@@ -11,7 +11,7 @@ import kotlin.math.*
 /** The bundled multilingual keyboard, as physical keys, for the local report editor. */
 class ControllerKeyboard(context:Context,private val editor:EditText,digits:Boolean=false) : FrameLayout(context) {
   private val keyboard=SurfaceKeyboard(JSONObject(context.assets.open("surfaces/keyboards.json").bufferedReader().use {it.readText()}))
-  private val language=Locale.getDefault().toLanguageTag()
+  private val language=keyboard.preferredLayout(L10n.keyboardLanguages)
   private val node=JSONObject().put("charset",if(digits)"digits" else "text").put("language","auto")
   private val languages=keyboard.languages(node,language)
   private var languageIndex=0

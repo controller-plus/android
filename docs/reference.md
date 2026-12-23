@@ -11,6 +11,12 @@
 - [Languages](#languages)
 - [Validation](#validation)
 
+## Keyboard layouts
+
+The drawn keyboard includes 90 letter layouts. It follows the language selected on the phone unless the game or the computer requests a specific layout. The globe cycles through that layout, the phone's and English, skipping duplicates. On the same screen an updated layout keeps the text so far. New screens still begin with an empty field.
+
+The phone includes the layouts locally. Long-press a key for its alternatives. Indic vowels include dependent signs. Chinese provides Pinyin letters without a candidate list. Changing the phone layout never changes a computer's system keyboard.
+
 ## Joining from the phone camera
 
 The game QR opens https://controller.plus/g and the desktop QR uses https://controller.plus/j. The invitation stays after the hash. Open in Controller+ on the website uses https://www.controller.plus/open/g or https://www.controller.plus/open/j. The app maps these two handoffs back to the original host before pairing. The browser controller stays at https://controller.plus/join.
