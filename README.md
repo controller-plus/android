@@ -25,8 +25,8 @@ Your friend takes the gamepad. You scan the game’s QR code and play on your An
 
 | **[Bumper Circuit](https://controller.plus/play#game=bumper-circuit)** | **[Sky Slalom](https://controller.plus/play#game=sky-slalom)** |
 | --- | --- |
-| ![Steering wheel with a brake on the left and accelerator on the right](docs/images/wheel.webp) | ![Flight controls with a throttle on the left and a horizon indicator in the middle](docs/images/flight.webp) |
-| Tilt to steer and hold the right pedal to accelerate. | Push the throttle up and bank through the rings. |
+| ![The steering wheel in Bumper Circuit: a brake on the left, an accelerator on the right and round keys that say RESET, DRIFT, BRAKE and BOOST](docs/images/wheel.webp) | ![The flight controls in Sky Slalom: a throttle on the left, a horizon indicator in the middle and round keys that say BOOST, STEADY, BRAKE and FIRE](docs/images/flight.webp) |
+| Tilt to steer and hold the right pedal to accelerate. Hold **DRIFT** through a bend, then let go for a boost. | Push the throttle up and bank through the rings. **STEADY** levels the wings. |
 
 ## See whose phone is whose
 

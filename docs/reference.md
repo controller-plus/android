@@ -84,6 +84,10 @@ The LCD shows live gauges for steering, pedals, attitude and throttle. Tilt read
 
 Open **Menu** on your phone to choose a layout. The same screen changes for games with custom controls.
 
+![A gamepad whose four round keys say DASH, FIRE, SWAP and JUMP](images/key-words.webp)
+
+A game can print its own words on the round keys of the gamepad, wheel and flight stick, so you see what each key does. Your choice under **Button letters** applies again when the game ends. Making a game? [Name the keys with `faceLabels`](https://controller.plus/docs/input-api#gamepad-wheel-flight-and-remote).
+
 A game with several players can give you a name and a color. The name, such as `P1 TEAL`, appears on the controller's screen, and the edge around the gamepad, wheel, flight stick or Remote glows in the color. Both end when you leave the game. Making a game? [Send the name and the color with your view](https://controller.plus/docs/private-views).
 
 ## Reaching a computer from another network
@@ -149,7 +153,7 @@ The surface instrumentation injects real touches, checks serialized events at th
 
 The same instrumentation checks computer settings and face letters. A welcome with numeric `settings: 1` enables settings reports and remote changes; other servers receive none. Reports use the LCD menu's titles, options and help, with only the rows visible for the current mode and layout and only usable finishes. Changes use the menu's handlers, persist, update the controller and report after a 100 ms debounce. Every new welcome reports again. `ControllerSettingTest` and `FaceButtonLabelsTest` cover validation, locked finish previews, conditional rows and face-label overrides.
 
-Button letters offers Follow the game, A at the bottom, B at the bottom and Shapes (PlayStation style); the last option in the settings report is how a computer learns that the phone draws shapes. Follow the game takes a view's `labels` (`standard`, `classic` or `playstation`). A gamepad view's complete `faceLabels` map says what each face button sends, so its letters replace the player's own; with shapes shown, A, B, X and Y are drawn as Cross, Circle, Square and Triangle and anything else stays as written. Secret LCD surfaces keep Android's `FLAG_SECURE` enabled, including while held and across settings-menu visits. The tests verify that system screenshots omit a revealed secret; the covered-role comparison image is drawn from the native View into a test bitmap without clearing that flag.
+Button letters offers Follow the game, A at the bottom, B at the bottom and Shapes (PlayStation style); the last option in the settings report is how a computer learns that the phone draws shapes. Follow the game takes a view's `labels` (`standard`, `classic` or `playstation`). A gamepad view's complete `faceLabels` map says what each face button sends, so its letters or words replace the player's own. Each name has one to eight characters from A to Z, digits, spaces and hyphens and starts with a letter or digit. With shapes shown, A, B, X and Y are drawn as Cross, Circle, Square and Triangle and anything else stays as written. Secret LCD surfaces keep Android's `FLAG_SECURE` enabled, including while held and across settings-menu visits. The tests verify that system screenshots omit a revealed secret; the covered-role comparison image is drawn from the native View into a test bitmap without clearing that flag.
 
 Gamepad views may supply `instruments`: numeric `rpm` from 0 to 1 replaces the wheel's gas lamp level, boolean `shift: true` flashes those lamps, and boolean `stall: true` enables the flight STALL lamp. AB remains a throttle input indicator. Missing or invalid fields use gas, no shift flash and no STALL; new views and disconnects clear old telemetry. The start screen keeps its idle chase.
 

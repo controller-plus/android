@@ -1045,6 +1045,16 @@ class Pen(val m: Matrix, val s: Float) {
       return path
     }
 
+    /** A name on a round key of radius [r], centred on ([cx], [cy]) and never wider than 1.65 radii,
+     *  as in the browser: a long one gets a little smaller, then narrower. */
+    fun keyName(text: String, typeface: Typeface, size: Float, cx: Float, cy: Float, r: Float): Path {
+      val path = glyphs(text, typeface, size, cx, cy)
+      val width = RectF().also { path.computeBounds(it, true) }.width()
+      val k = if (width > 0f) r * 1.65f / width else 1f
+      if (k < 1f) path.transform(android.graphics.Matrix().apply { setScale(k, max(k, 0.75f), cx, cy) })
+      return path
+    }
+
     /** Text as a glyph path in design units, centred on its visible ink (so letters sit dead centre).
      *  Up and down it centres on the letters without their accents, so a Ş's cedilla or an İ's dot
      *  hangs outside the centring like a descender instead of lifting or dropping the word (PAYLAŞ

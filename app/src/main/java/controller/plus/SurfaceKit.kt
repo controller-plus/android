@@ -404,6 +404,8 @@ object Kit {
     if (legendHidden) { c.restore(); return }
     // A shape takes a single letter's place, at that letter's size and stem weight.
     val letter = legend.shape?.let { FaceShapePaths.outline(it, cx, cy, Fonts.rounded(800), r * 1.02f) }
+      // A game's word. FIRE is the app's own and keeps its size in every language.
+      ?: legend.text?.takeIf { legend.isWord && fitTo == null }?.let { Pen.keyName(it, Fonts.rounded(800), r * if (it.length > 4) 0.5f else 0.62f, cx, cy, r) }
       ?: legend.text.orEmpty().let { label ->
         val size = r * if ((fitTo ?: label).length > 1) 0.62f else 1.02f
         // A translated word (FIRE) shrinks to the English word's ink, so it stays inside the cap.
@@ -612,7 +614,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
    *  unless B is printed there), as this controller paints it, for the LCD to draw. */
   open val playKey: LCDKey? get() {
     val index = FaceButtonLabels.acceptIndex(labelSet); val position = colourPosition(index)
-    return LCDKey(theme.buttons[position], theme.labels[position], legend(index))
+    return LCDKey(theme.buttons[position], theme.labels[position], FaceButtonLabels.legend(index, labelSet, null, menu = true))
   }
   var onInput: (Controls) -> Unit = {}
   protected var inputAt: Double? = null

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0 (2026-12-24)
+
+- **Read what a key does right on the key.** A game can name the round keys on your controller, for example JUMP, FIRE or PRIZE, with up to eight characters each. The words appear on the gamepad, the wheel and the flight stick. See them in [Bumper Circuit](https://controller.plus/play#game=bumper-circuit) and [Sky Slalom](https://controller.plus/play#game=sky-slalom).
+
 ## 1.27.0 (2026-12-24)
 
 - **See whose phone is whose.** In a game with several players, the edge around your controller can glow in your player's color. It works on the gamepad, wheel, flight stick and Remote, in games that give every player a color.

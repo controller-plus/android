@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -359,6 +360,58 @@ class ShapesInstrumentation : Instrumentation() {
     checks.add("A game's own words stay words (compact buttons, named Remote keys, FIRE); TalkBack speaks Cross, Circle, Square and Triangle on the wheel, flight stick and Remote")
   }
 
+  /** A game's words of up to eight characters stay inside every round key that shows a name. */
+  private fun gameWords() = main {
+    val words = FaceButtonLabels.from(JSONObject().put("kind", "gamepad").put("faceLabels",
+      JSONObject().put("face.south", "PRIZE").put("face.east", "ASTEROID").put("face.west", "GO 2X").put("face.north", "WWWWWWWW")))!!
+    val wrong = mutableListOf<String>(); var measured = 0
+    fun fits(v: View, name: String, keys: List<Triple<Int, PointF, Float>>, hide: (Boolean) -> Unit) {
+      hide(true); val blank = image(v); hide(false); val marked = image(v); save(marked, "words-$name")
+      for ((index, at, r) in keys) {
+        val tag = "${words[index]} on the $name keys"; measured++
+        val drawn = ink(Pixels(marked), Pixels(blank), at.x, at.y, r); if (drawn == null) { wrong.add("$tag: nothing drawn"); continue }
+        val spots = drawn.coverage.filter { it.value >= .5 }.keys
+        val left = spots.minOf { it % marked.width }; val right = spots.maxOf { it % marked.width } + 1; val top = spots.minOf { it / marked.width }; val bottom = spots.maxOf { it / marked.width } + 1
+        if (right - left > r * 1.65f + 2 || right - left < r) wrong.add("$tag: ${right - left} wide in a radius of $r")
+        if (bottom - top < r * .15f) wrong.add("$tag: only ${bottom - top} high")
+        if (abs((left + right) / 2f - at.x) > 1.5f || abs((top + bottom) / 2f - at.y) > 1.5f) wrong.add("$tag: off its centre")
+      }
+      blank.recycle(); marked.recycle()
+    }
+    fun pads(p: ControllerPad): List<Triple<Int, PointF, Float>> {
+      val l = p.layout; val k = p.drawnRect.width() / l.width; fun at(x: Float, y: Float) = PointF(p.drawnRect.left + x * k, p.drawnRect.top + y * k)
+      return l.parts?.controls?.filter { it.kind == "button" }?.mapNotNull { c ->
+        listOf("face.south", "face.east", "face.west", "face.north").indexOf(c.sends).takeIf { it >= 0 }?.let { Triple(it, at(c.center.x.toFloat(), c.center.y.toFloat()), c.cap!!.toFloat() * k) }
+      } ?: l.facePositions.mapIndexedNotNull { position, c -> c?.let { Triple(intArrayOf(3, 1, 0, 2)[position], at(it.x, it.y), l.faceButtonRadius * k) } }
+    }
+    for ((layout, count) in listOf("classic" to 4, "full-inner" to 4, "two-buttons" to 2)) {
+      val p = pad(layout) { it.skinName = "classic"; it.faceLabels = words }; val keys = pads(p); check(keys.size == count) { "$layout shows ${keys.size} keys" }
+      fits(p, layout, keys) { p.legendsHidden = it }
+    }
+    val compact = ControllerPad(renderContext); compact.ignoreSafeInsets = true; compact.animation = false; compact.compact = CompactPad(false, mapOf("face.south" to "", "face.east" to ""), true)
+    compact.faceLabels = words; place(compact, 1000, 450); compact.captureTime = 1000; fits(compact, "compact", pads(compact)) { compact.legendsHidden = it }
+    val parts = ControllerPad(renderContext); parts.ignoreSafeInsets = true; parts.animation = false; parts.parts = ControllerPad.PartsChoice(GamepadParts.Parts("buttons-4", "dpad", "lr"))
+    parts.faceLabels = words; place(parts, 1000, 450); parts.captureTime = 1000; check(pads(parts).size == 4) { "The pad from parts shows ${pads(parts).size} keys" }; fits(parts, "parts", pads(parts)) { parts.legendsHidden = it }
+    for (mode in listOf("wheel", "flight")) {
+      val v: DrawnSurface = if (mode == "wheel") WheelSurface(renderContext) else FlightSurface(renderContext)
+      v.ignoreSafeInsets = true; v.effects = false; v.faceLabels = words; place(v, 1000, 460); v.captureTime = 1000
+      val r = field(v, "keyR") as Float * field(v, "scale") as Float
+      val keys = (0..3).mapNotNull { index -> v.targetCenter("$mode.button$index")?.let { Triple(index, PointF(it[0], it[1]), r) } }
+      check(keys.size == if (mode == "wheel") 4 else 3) { "$mode shows ${keys.size} keys" }; fits(v, mode, keys) { v.legendsHidden = it }
+    }
+    check(wrong.isEmpty()) { "Words: $wrong" }
+    // BOOST on the key needs no BOOST under it. A caption that says more stays.
+    for (p in listOf(pad("full-inner") { it.skinName = "classic" }, parts)) {
+      fun picture(captions: Map<String, String>): IntArray { p.captions = captions; val b = image(p); return Pixels(b).data.also { b.recycle() } }
+      p.faceLabels = listOf("BOOST", "BRAKE", "DRIFT", "RESET"); val bare = picture(emptyMap())
+      check(picture(mapOf("face.south" to "Boost", "face.east" to "Brake")).contentEquals(bare)) { "A caption repeats its key" }
+      check(!picture(mapOf("face.west" to "Hold to drift")).contentEquals(bare)) { "A caption that says more is missing" }
+      // The caption comes back with the letters, when the game stops naming the keys.
+      p.faceLabels = null; check(!picture(mapOf("face.south" to "Boost")).contentEquals(picture(emptyMap()))) { "A key with its letter lost its caption" }
+    }
+    checks.add("A game's words of up to eight characters fit $measured round keys: the gamepad, two buttons, a compact pad, a pad built from parts, the wheel and the flight stick")
+  }
+
   // MARK: Spoken names
 
   private fun nodes(provider: android.view.accessibility.AccessibilityNodeProvider) = (1..99).mapNotNull { provider.createAccessibilityNodeInfo(it) }
@@ -642,8 +695,9 @@ class ShapesInstrumentation : Instrumentation() {
         checks.add("Mixes: ${mixes.shapes} shapes in ${mixes.renders} renders; least contrast ${mixes.leastContrast}, worst centre ${mixes.worstCentre} dp, least outline overlap ${mixes.leastOverlap}, least margin over a tenth larger or smaller ${mixes.leastSizeMargin}")
         val surfaces = surfaces(); summary.put("surfaces", surfaces.json())
         checks.add("Wheel, flight and Remote: ${surfaces.shapes} shapes in ${surfaces.renders} renders; worst centre ${surfaces.worstCentre} dp, farthest ink ${surfaces.worstReach} of the key radius, least outline overlap ${surfaces.leastOverlap} (${surfaces.leastOverlapAt}), least margin over a tenth larger or smaller ${surfaces.leastSizeMargin} (glowing ${surfaces.leastGlowSizeMargin})")
-        words()
+        words(); gameWords()
       }
+      if (only == "words") { words(); gameWords() }
       if (only.isEmpty() || only == "pictures") pictures()
       if (only.isEmpty() || only == "activity") activityChecks()
       if (only == "screens") screens()

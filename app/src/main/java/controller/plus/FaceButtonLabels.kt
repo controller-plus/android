@@ -33,6 +33,8 @@ enum class FaceShape(val title: String) {
 
 /** What one face button shows: a letter or word, or one of the four shapes. */
 data class FaceLegend(val text: String?, val shape: FaceShape?) {
+  /** A game's word such as PRIZE, printed smaller than a letter or a short name such as L2. */
+  val isWord get() = shape == null && text.orEmpty().length > 2
   /** The button's name in words. A shape is never spelled with a typed symbol. */
   val name get() = shape?.title ?: text.orEmpty()
   /** Spoken by TalkBack: "Button A", or the shape's own name. */
@@ -58,11 +60,12 @@ object FaceButtonLabels {
   val options = listOf("auto" to "Follow the game", "standard" to "A at the bottom (Xbox style)",
     "classic" to "B at the bottom (Nintendo style)", "playstation" to "Shapes (PlayStation style)")
   /** Letters the computer or game sets (a computer that swaps A and B) say what each button now
-   *  sends, so they win over the player's own lettering. */
+   *  sends, so they win over the player's own lettering. A game can also use words of up to eight
+   *  characters from A to Z, digits, spaces and hyphens, exactly as in the browser. */
   fun from(view: JSONObject): List<String>? {
     if (view.optString("kind") != "gamepad") return null
     val labels = view.optJSONObject("faceLabels") ?: return null
-    return faces.map { labels.opt(it) }.takeIf { values -> values.all { it is String && it.matches(Regex("[A-Z0-9]{1,2}")) } }
+    return faces.map { labels.opt(it) }.takeIf { values -> values.all { it is String && it.matches(Regex("[A-Z0-9][A-Z0-9 -]{0,7}")) } }
       ?.mapNotNull { it as? String }
   }
   fun letter(index: Int, standard: Boolean, labels: List<String>?, menu: Boolean = false) =

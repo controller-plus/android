@@ -25,9 +25,22 @@ class FaceButtonLabelsTest {
     v.getJSONObject("faceLabels").put("face.south", "A1")
     assertEquals("A1", FaceButtonLabels.from(v)!![0])
   }
+  @Test fun aGameNamesTheKeysWithWords() {
+    // Up to eight characters, as in the browser.
+    val v = JSONObject().put("kind", "gamepad").put("faceLabels",
+      JSONObject().put("face.south", "PRIZE").put("face.east", "GO 2X").put("face.west", "A").put("face.north", "BACK-UPS"))
+    val words = FaceButtonLabels.from(v)
+    assertEquals(listOf("PRIZE", "GO 2X", "A", "BACK-UPS"), words)
+    // With shapes shown, words stay words. A menu keeps the player's own letters.
+    assertEquals(listOf(FaceLegend.text("PRIZE"), FaceLegend.text("GO 2X"), FaceLegend.shape(FaceShape.CROSS), FaceLegend.text("BACK-UPS")),
+      (0..3).map { FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, words) })
+    assertEquals(FaceLegend.text("A"), FaceButtonLabels.legend(0, FaceLabelSet.STANDARD, words, menu = true))
+    assertEquals(listOf(true, true, false, true), (0..3).map { FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, words).isWord })
+    assertEquals("Button PRIZE", FaceLegend.text("PRIZE").spokenName)
+  }
   @Test fun rejectsPartialOrHostileLabelsAsAWhole() {
     fun cp(vararg points: Int) = StringBuilder().apply { points.forEach { appendCodePoint(it) } }.toString()
-    for (bad in listOf<Any>("a", "ABC", "", 1, true, "A" + cp(0x202e), cp(0x1f600), cp(0xd800), cp(0x41,0x0a))) {
+    for (bad in listOf<Any>("a", "Prize", "NINE LONG", " GO", "-GO", "GO!", "", 1, true, "A" + cp(0x202e), cp(0x1f600), cp(0xd800), cp(0x41,0x0a))) {
       val v = view(); v.getJSONObject("faceLabels").put("face.east", bad)
       assertNull(FaceButtonLabels.from(v))
     }

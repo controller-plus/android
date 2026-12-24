@@ -812,13 +812,20 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     }
     captionBoxes().forEach { (id, box) ->
       val word = captions[id] ?: return@forEach
-      if (l.compact?.buttons?.get(id)?.equals(word, ignoreCase = true) == true) return@forEach
+      // The key already says it: the same word under it is noise.
+      if (printedName(id)?.trim().equals(word.trim(), ignoreCase = true)) return@forEach
       val size = if (id.startsWith("face.") || box.height() >= 18) 16f else if (box.height() <= 12) 10f else 14f
       val glyph = Pen.glyphs(word.uppercase(), Fonts.rounded(800), size, 0f, 0f)
       val b = bounds(glyph); val squeeze = min(1f, box.width() / max(1f, b.width()))
       glyph.transform(Matrix().apply { setScale(squeeze, min(1f, box.height() / max(1f, b.height()))); postTranslate(box.centerX(), box.centerY()) })
       deboss(c, pen, glyph, t.print)
     }
+  }
+
+  /** The letter or word on the key that [id] captions, if it shows one. */
+  private fun printedName(id: String): String? {
+    layout.parts?.let { built -> return built.controls.firstOrNull { it.kind == "button" && it.target == id }?.let { partLegend(it)?.text } }
+    return FACE_IDS.indexOf(id).takeIf { layout.facePositions.getOrNull(it) != null }?.let { faceLegend(it).text }
   }
 
   internal fun captionBoxes(): Map<String, DesignRect> {
@@ -1066,7 +1073,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val cpos = layout.facePositions[position] ?: return
     paintCap(c, pen, position, cpos, layout.faceButtonRadius, down, faceLegend(position), if (layout.compact != null) CapPrint.COMPACT else CapPrint.FACE, menuIcon(position))
   }
-  /** How a cap's name is sized: a face letter, a compact pad's word, or a part's name (up to three characters). */
+  /** How a cap's name is sized: a face button's letter or a game's word, a compact pad's word, or
+   *  a part's name (up to three characters). */
   private enum class CapPrint { FACE, COMPACT, PART }
   /** A button cap in the finish's button colour [position] (0 top, 1 right, 2 bottom, 3 left):
    *  every face button and every part button. [legend] null leaves the cap blank. A menu [icon]
@@ -1099,24 +1107,19 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val word = legend?.text
     val nominal = when (print) {
       CapPrint.COMPACT -> min(30f, r * .5f)
-      CapPrint.FACE -> r * if (word?.length == 2) .72f else 1.02f
-      // As the browser prints a part's name: three characters at half size.
-      CapPrint.PART -> r * if ((word?.length ?: 1) > 2) .5f else 1.02f
+      // As the browser prints a name: half size from three characters on.
+      CapPrint.FACE -> r * if (legend?.isWord == true) .5f else if (word?.length == 2) .72f else 1.02f
+      CapPrint.PART -> r * if (legend?.isWord == true) .5f else 1.02f
     }
     // The letter, word, shape or menu icon as a filled outline, so every finish inks them all the
     // same way. A shape or icon is sized and weighted like the letter it replaces.
     val letter = icon?.outline(cpos.x, cpos.y, r, FaceShapePaths.stem(Fonts.rounded(800), r * 1.02f))
       ?: legend?.shape?.let { FaceShapePaths.outline(it, cpos.x, cpos.y, Fonts.rounded(800), nominal) }
-      ?: Pen.glyphs(word.orEmpty(), Fonts.rounded(800), nominal, 0f, 0f).also { glyphs ->
-        if (print == CapPrint.COMPACT) {
-          val width = max(1f, bounds(glyphs).width()); val ratio = min(1f, r * 1.65f / width)
-          val shrink = max(.6f, ratio)
-          glyphs.transform(Matrix().apply { setScale(min(shrink, ratio), shrink) })
-        } else if (print == CapPrint.PART) {
-          // Never wider than the browser's 1.65 radii: a long name is squeezed, not cut.
-          val width = bounds(glyphs).width()
-          if (width > r * 1.65f) glyphs.transform(Matrix().apply { setScale(r * 1.65f / width, 1f) })
-        }
+      ?: if (print != CapPrint.COMPACT) Pen.keyName(word.orEmpty(), Fonts.rounded(800), nominal, cpos.x, cpos.y, r)
+      else Pen.glyphs(word.orEmpty(), Fonts.rounded(800), nominal, 0f, 0f).also { glyphs ->
+        val width = max(1f, bounds(glyphs).width()); val ratio = min(1f, r * 1.65f / width)
+        val shrink = max(.6f, ratio)
+        glyphs.transform(Matrix().apply { setScale(min(shrink, ratio), shrink) })
         glyphs.offset(cpos.x, cpos.y)
       }
     val ink = Colors.alpha(if (neon || icon != null) Color.WHITE else theme.labels[position], if(theme.mixed)1f else 0.94f)
