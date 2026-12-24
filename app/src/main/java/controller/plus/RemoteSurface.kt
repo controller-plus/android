@@ -158,13 +158,14 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     return Kit.rect(layout.deck.rect(),layout.deckRadius).apply {op(shell,Path.Op.INTERSECT)}
   }
   internal fun shellPath():Path {
-    val l=layout;val x=l.left;val y=l.top;val w=l.w;val h=l.h
+    val l=layout;val x=l.left;val y=l.top
     return Path().apply {
-      moveTo(x+44,y+3);lineTo(x+w-44,y+3);quadTo(x+w-3,y+3,x+w-3,y+48);lineTo(x+w-3,y+h*.31f)
-      cubicTo(x+w-3,y+h*.43f,x+w-29,y+h*.47f,x+w-25,y+h*.58f);lineTo(x+w-16,y+h*.84f)
-      cubicTo(x+w-12,y+h*.96f,x+w-42,y+h-3,x+w-72,y+h-3);lineTo(x+72,y+h-3)
-      cubicTo(x+42,y+h-3,x+12,y+h*.96f,x+16,y+h*.84f);lineTo(x+25,y+h*.58f)
-      cubicTo(x+29,y+h*.47f,x+3,y+h*.43f,x+3,y+h*.31f);lineTo(x+3,y+48);quadTo(x+3,y+3,x+44,y+3);close()
+      RemoteLayout.outline(l.w,l.h).forEachIndexed {i,p->when(p.size) {
+        2->if(i==0)moveTo(x+p[0],y+p[1])else lineTo(x+p[0],y+p[1])
+        4->quadTo(x+p[0],y+p[1],x+p[2],y+p[3])
+        else->cubicTo(x+p[0],y+p[1],x+p[2],y+p[3],x+p[4],y+p[5])
+      }}
+      close()
     }
   }
   override val bodyPaths get() = listOf(shellPath())

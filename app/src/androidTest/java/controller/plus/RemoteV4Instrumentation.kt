@@ -36,13 +36,13 @@ class RemoteV4Instrumentation:Instrumentation() {
   private fun save(image:Bitmap,file:String) {File(targetContext.filesDir,file).outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)};image.recycle();captures.put(file)}
   private fun rect(r:DesignRect)=JSONArray(listOf(r.left,r.top,r.width(),r.height()))
   private fun refShell(l:RemoteLayout):Path {
-    val x=l.left;val y=l.top;val w=l.w;val h=l.h
+    val x=l.left;val y=l.top;val w=l.w;val h=l.h;val corner=if(l.wide)50f else 72f;val bend=corner*7/12
     return Path().apply {
       moveTo(x+44,y+3);lineTo(x+w-44,y+3);quadTo(x+w-3,y+3,x+w-3,y+48);lineTo(x+w-3,y+h*.31f)
-      cubicTo(x+w-3,y+h*.43f,x+w-29,y+h*.47f,x+w-25,y+h*.58f);lineTo(x+w-16,y+h*.84f)
-      cubicTo(x+w-12,y+h*.96f,x+w-42,y+h-3,x+w-72,y+h-3);lineTo(x+72,y+h-3)
-      cubicTo(x+42,y+h-3,x+12,y+h*.96f,x+16,y+h*.84f);lineTo(x+25,y+h*.58f)
-      cubicTo(x+29,y+h*.47f,x+3,y+h*.43f,x+3,y+h*.31f);lineTo(x+3,y+48);quadTo(x+3,y+3,x+44,y+3);close()
+      cubicTo(x+w-3,y+h*.43f,x+w-22,y+h*.47f,x+w-19,y+h*.58f);lineTo(x+w-12,y+h*.84f)
+      cubicTo(x+w-9,y+h*.96f,x+w-bend,y+h-3,x+w-corner,y+h-3);lineTo(x+corner,y+h-3)
+      cubicTo(x+bend,y+h-3,x+9,y+h*.96f,x+12,y+h*.84f);lineTo(x+19,y+h*.58f)
+      cubicTo(x+22,y+h*.47f,x+3,y+h*.43f,x+3,y+h*.31f);lineTo(x+3,y+48);quadTo(x+3,y+3,x+44,y+3);close()
     }
   }
   private fun masks(v:RemoteSurface,name:String)=main {

@@ -51,6 +51,21 @@ class RemotePreferences(context: Context) {
 /** Public browser Remote geometry, in logical units. Shell insets follow remote.css. */
 class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(width>height)24f else 20f, val top: Float = 12f,
   safeRight: Float = width - if(width>height)24f else 20f, val bottom: Float = height - 12f, val config: RemoteConfig = RemoteConfig()) {
+  companion object {
+    /** The sculpted body in a box of [w] by [h], as the browser page draws it (`remoteOutline`): where it starts,
+     *  then a line (2 numbers), a quadratic curve (4) or a cubic curve (6) at a time. Its waist leaves the thumb
+     *  deck and the screens, 26 dp from the box, clear of the bright rim. Sideways the lower corners are tighter,
+     *  because a screen reaches into one of them. */
+    fun outline(w:Float,h:Float):List<FloatArray> {
+      val corner=if(w>h*1.12f)50f else 72f;val bend=corner*7/12
+      return listOf(floatArrayOf(44f,3f),
+        floatArrayOf(w-44,3f),floatArrayOf(w-3,3f,w-3,48f),floatArrayOf(w-3,h*.31f),
+        floatArrayOf(w-3,h*.43f,w-22,h*.47f,w-19,h*.58f),floatArrayOf(w-12,h*.84f),
+        floatArrayOf(w-9,h*.96f,w-bend,h-3,w-corner,h-3),floatArrayOf(corner,h-3),
+        floatArrayOf(bend,h-3,9f,h*.96f,12f,h*.84f),floatArrayOf(19f,h*.58f),
+        floatArrayOf(22f,h*.47f,3f,h*.43f,3f,h*.31f),floatArrayOf(3f,48f),floatArrayOf(3f,3f,44f,3f))
+    }
+  }
   val h=max(1f,bottom-top)
   val w=min(safeRight-safeLeft,if(width>height)1120f else 520f)
   val left=(safeLeft+safeRight-w)/2
@@ -99,12 +114,12 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
       if(config.stick)candidates.add(pack(68f,107f,true))
       if(config.stick&&config.buttons==2){candidates.add(pack(86f,93f,true,"short"));candidates.add(pack(70f,106f,true,"narrow"))}
       if(config.stick){candidates.add(pack(136f,32f));candidates.add(pack(140f,24f))}
-      fun fit(candidate:Pack)=min(portraitScale,min((w-railWidth-48)/candidate.width,(h-64)/candidate.height))
+      fun fit(candidate:Pack)=min(portraitScale,min((w-railWidth-58)/candidate.width,(h-64)/candidate.height))
       val packed=candidates.firstOrNull {fit(it)>=portraitScale-.001f}?:candidates.reduce {best,candidate->if(fit(candidate)>fit(best))candidate else best}
       scale=fit(packed)
       val railX=if(config.hand=="right")26f else w-26-railWidth
-      val areaLeft=if(config.hand=="right")railX+railWidth+6 else 22f
-      val areaRight=if(config.hand=="right")w-22 else railX-6
+      val areaLeft=if(config.hand=="right")railX+railWidth+6 else 26f
+      val areaRight=if(config.hand=="right")w-26 else railX-6
       // A trigger's deck sits at the top and against the end the hand holds; the others in the middle.
       return Placement(packed,scale,if(trigger)(if(config.hand=="right")areaRight-packed.width*scale else areaLeft)else (areaLeft+areaRight-packed.width*scale)/2,
         if(trigger)min(12f,(h-packed.height*scale)/2)else (h-packed.height*scale)/2,railX,railWidth,aimHeight)
@@ -128,9 +143,9 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
     val packed=chosen.first;scale=chosen.second;aimHeight=chosen.third
     val availableTop=aimTop+aimHeight+14
     // A trigger's deck sits low and against the side of the hand; the others high and in the middle,
-    // a little toward the hand, as far as the deck stays 29 inside the body.
+    // a little toward the hand, as far as the deck keeps the screens' own margin.
     val side=(w-packed.width*scale)/2
-    return Placement(packed,scale,if(trigger)(if(sign==1)w-22-packed.width*scale else 22f)else side+sign*min(8f,min(w*.015f,max(0f,side-29))),
+    return Placement(packed,scale,if(trigger)(if(sign==1)w-26-packed.width*scale else 26f)else side+sign*min(8f,min(w*.015f,max(0f,side-26))),
       availableTop+max(0f,availableBottom-availableTop-packed.height*scale)*(if(trigger).8f else .22f),26f,w-52,aimHeight)
   }
   // The stick for the other thumb, sideways: a controller's stick as large as one (a well of 150
@@ -140,9 +155,9 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
   // shrinks together; where the keys would fall under 44 or the well under 100 it stays on the
   // deck. The numbers are the kit's (web/remote-layout.mjs).
   private val apart:Placement? = if(!(config.stick&&config.stickApart&&wide))null else RemoteLayout(width,height,safeLeft,top,safeRight,bottom,config.copy(stick=false,stickApart=false)).placement.let {k->
-    val s=min(k.scale,(w-22-14-28-40-200)/(150f+k.packed.width))
+    val s=min(k.scale,(w-26-14-28-40-200)/(150f+k.packed.width))
     if(k.packed.controls.minOf {it.size*s}<44f||150f*s<100f)null else {
-      val r=75f*s;val deckWidth=k.packed.width*s;val right=config.hand=="right";val deckX=if(right)w-22-deckWidth else 22f
+      val r=75f*s;val deckWidth=k.packed.width*s;val right=config.hand=="right";val deckX=if(right)w-26-deckWidth else 26f
       val from=if(right)28+2*r+40 else deckX+deckWidth+14;val to=if(right)deckX-14 else w-28-2*r-40;val railWidth=min(330f,to-from)
       Placement(k.packed,s,deckX,min(12f,(h-k.packed.height*s)/2),(from+to-railWidth)/2,railWidth,k.aimHeight)
     }

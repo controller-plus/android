@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.5 (2026-12-24)
+
+- With two buttons and no stick, the Remote's thumb pad covered the bright edge of its body. The body is now a little wider there, so the pad and both screens stay clear of the edge, upright and sideways. The buttons keep their size.
+
 ## 1.26.4 (2026-12-24)
 
 - If the Wi-Fi drops for a few seconds in a game, the app takes your seat again by itself. Before, it could say that the code had expired and ask you to scan again.
