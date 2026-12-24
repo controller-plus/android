@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.view.View
+import android.widget.EditText
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -33,6 +34,9 @@ class ProblemReporter(private val activity: Activity) {
     panel.lcd.show(parts)
     var attach=false
     var editing=false
+    // Whether Email report has opened the page for writing once: the next tap opens the mail app,
+    // where a report can be written too.
+    var asked=false
     fun note(title:String=tr("Review your report")) {
       panel.note(title,tr("To: {0}",ProblemReport.EMAIL)+"\n"+tr("Add what happened with Edit.")+"\n"+
         (if(screenshot==null)tr("Controller picture unavailable.") else if(attach)tr("Controller picture on. LCD text hidden.") else tr("Controller picture off. LCD text hidden."))+
@@ -60,19 +64,27 @@ class ProblemReporter(private val activity: Activity) {
       } catch(_:Exception) {panel.note(tr("Mail could not open"),tr("Use Copy report, then paste it into an email to {0}.",ProblemReport.EMAIL))}
     }
     fun keys() {
+      val written=ProblemReport.written(panel.lcd.text)
+      fun edit() {
+        editing=!editing;panel.edit()
+        // Nothing written yet: the cursor waits on the line under the first question.
+        if(editing && !written)(panel.lcd.words as? EditText)?.let {it.setSelection((it.text.indexOf('\n')+1).coerceIn(0,it.length()))}
+        panel.note.visibility=if(editing)View.GONE else View.VISIBLE
+        keys()
+      }
+      // The green key is the next step: write, then send.
+      val ready=written || asked
       panel.actions(*buildList {
-        add(ControllerPanel.Action(if(editing)tr("Done editing") else tr("Edit report")){
-          editing=!editing;panel.edit()
-          panel.note.visibility=if(editing)View.GONE else View.VISIBLE
-          keys()
-        })
+        add(if(editing || ready)ControllerPanel.Action(if(editing)tr("Done editing") else tr("Edit report")){edit()}
+          else ControllerPanel.Action(tr("Edit report"),ControllerPanel.Action.GO){edit()})
         if(!editing) {
           add(ControllerPanel.Action(if(attach)tr("Picture: On") else tr("Picture: Off"),enabled=screenshot!=null){attach=!attach;note();keys()})
         add(ControllerPanel.Action(tr("Copy report")) {
           (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Controller+ problem report",panel.lcd.text))
           panel.note(tr("Report copied"),tr("Paste it into an email to {0}.",ProblemReport.EMAIL))
         })
-        if(mailApps.isNotEmpty())add(ControllerPanel.Action(tr("Email report"),ControllerPanel.Action.GO){email()})
+        if(mailApps.isNotEmpty())add(if(ready)ControllerPanel.Action(tr("Email report"),ControllerPanel.Action.GO){email()}
+          else ControllerPanel.Action(tr("Email report")){asked=true;edit()})
         }
         add(ControllerPanel.Action(tr("Cancel")){panel.close()})
       }.toTypedArray())

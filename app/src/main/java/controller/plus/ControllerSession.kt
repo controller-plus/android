@@ -829,8 +829,10 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
       onConnection(tr("Not connected") + " · —")
       return
     }
-    journal.add("Socket closed: $code${if(reason.isBlank()) "" else " ($reason)"}.",if(code in setOf(1000,1001,1012) || !welcomed)"N6" else "N3")
-    lost(current, deliberate = code in setOf(1000,1001,1012), approved = reason == "Let in")
+    journal.add("Socket closed: $code${if(reason.isBlank()) "" else " ($reason)"}.",if(code in setOf(1000,1001) || !welcomed)"N6" else "N3")
+    // 1012 is a server or computer that restarts, for an update for example: it is back in a moment, and
+    // so is the seat. Only a computer that just let this phone in means it as an answer.
+    lost(current, deliberate = code in setOf(1000,1001) || code == 1012 && reason == "Let in", approved = reason == "Let in")
   }
 
   /** A pairing issued during this session takes priority over the QR room on later fallback. */
@@ -1518,7 +1520,9 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     retryTask?.let { handler.removeCallbacks(it) }
     val retryGeneration = generation
     retryTask = Runnable { if (!closed && !suspended && retryGeneration == generation) reconnect() }
-    handler.postDelayed(retryTask!!, minOf(5000L, 400L shl minOf(4, retry)))
+    // Quick at first, so a relay update is a short pause, then slower. Half of the wait is random:
+    // every phone comes back, but not in the same instant.
+    handler.postDelayed(retryTask!!, (minOf(5000.0, 400 * Math.pow(1.5, minOf(10, retry - 1).toDouble())) * (0.5 + Math.random() / 2)).toLong())
   }
 
   /** A missing relay room must not hide a computer that has come back on this Wi-Fi. */

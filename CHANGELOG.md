@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28.2 (2026-12-24)
+
+- When our server restarts, for example for an update, the display says that the app is reconnecting, and it takes your seat again by itself. Before, it said that the game had closed the connection.
+- The app comes back sooner after a short interruption.
+- **Report a problem** starts with writing: the green key opens the text, with the cursor under "What happened?". Once something is written, the green key sends it.
+- Keys that a game switches off no longer dim what is drawn after them.
+
 ## 1.28.1 (2026-12-24)
 
 - Games made with the first Controller+ kits can ask a question with several answers. The answers now show as buttons, and yours is marked as sent.

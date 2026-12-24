@@ -89,6 +89,15 @@ class ConnectionDiagnosticsTest {
     assertTrue(body.contains("192.168.1.4"));assertTrue(body.contains("Wi-Fi"));assertTrue(body.contains("Steps to reproduce"));assertTrue(body.contains("screenshots or a screen recording"));assertTrue(body.contains("Player: 1"))
     assertEquals("hello@controller.plus",ProblemReport.EMAIL)
   }
+  @Test fun aReportIsWrittenOnceItSaysSomethingAboveTheDetails() {
+    val report=ProblemReport.body(ProblemContext("Controller+","16","Phone","wifi","Game","1.0","Local","1","Gamepad"),null,ConnectionJournal())
+    assertFalse("only the questions",ProblemReport.written(report))
+    assertFalse("a few empty lines more",ProblemReport.written(report.replaceFirst("\n","\n\n \n")))
+    assertFalse("the questions deleted",ProblemReport.written(report.substring(report.indexOf(ProblemReport.DETAILS))))
+    assertFalse("nothing at all",ProblemReport.written(""))
+    assertTrue("an answer",ProblemReport.written(report.replaceFirst("\n","\nThe wheel turns the wrong way\n")))
+    assertTrue("only an answer",ProblemReport.written("The wheel turns the wrong way"))
+  }
   @Test fun publicEndpointsAndLongIdentifiersAreRemoved() {
     assertEquals("remote service",ReportPrivacy.destination("wss://8.8.8.8/path?token=secret#join"))
     assertEquals("remote service",ReportPrivacy.destination("wss://public.192.168.1.2/path"))

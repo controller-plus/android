@@ -229,7 +229,7 @@ class RemoteTransparencyInstrumentation : Instrumentation() {
     }
     shell("am start -W -n debug.controller.plus.test/controller.plus.ReportMailSetupActivity --ez enabled true")
     main {call("reportProblem")}
-    click("Picture: Off");click("Email report")
+    click("Picture: Off");click("Email report");click("Done editing");click("Email report")
     await("emulator mail target",15000) {
       val root=uiAutomation.rootInActiveWindow
       root?.findAccessibilityNodeInfosByText("Controller+ QA mail")?.firstOrNull()?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)

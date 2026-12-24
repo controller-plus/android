@@ -49,6 +49,17 @@ class ConnectionTruthTest {
       assertFalse(s.currentStatus?.text?.contains("dropped")==true)
     } finally { s.close() }
   }
+  @Test fun aServerThatRestartsIsADroppedConnectionThatComesBack() {
+    val(s,_)=fixture()
+    try {
+      set(s,"welcomed",true);set(s,"ready",true)
+      val gen=s.javaClass.getDeclaredField("generation").apply { isAccessible=true }.getInt(s)
+      call(s,"socketClosed",gen,1012,"Server restarting")
+      assertEquals("N3",s.currentStatus?.code)
+      assertTrue(s.currentStatus?.text?.startsWith("Reconnecting")==true)
+      assertNotNull(s.javaClass.getDeclaredField("retryTask").apply { isAccessible=true }.get(s))
+    } finally { s.close() }
+  }
   @Test fun renamingTheComputerKeepsItsPairingAndUpdatesItsName() {
     val(s,c)=fixture()
     try {

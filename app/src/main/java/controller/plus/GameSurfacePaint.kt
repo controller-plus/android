@@ -213,7 +213,7 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
       if(k.optBoolean("disabled") && k.optString("label").isEmpty() && !k.has("icon") && !k.has("image")) {
         val well=rr(Box(r.x+3,r.y+3,r.w-6,r.h-6),min(14f,r.w*.14f))
         fill(well,shade(t.rubber,-.5f));inner(well,5f,3f,color("#000000bb"));stroke(c,well,color("#ffffff22"),1f)
-        c.restore();return
+        opacity=oldOpacity;c.restore();return
       }
       val bezel=rr(r,min(16f,r.w*.16f));val inset=max(5f,r.w*.075f)
       val glass=rr(Box(r.x+inset,r.y+inset,r.w-inset*2,r.h-inset*2),min(10f,r.w*.1f))

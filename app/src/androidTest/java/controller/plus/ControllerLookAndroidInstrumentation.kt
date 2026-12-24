@@ -190,11 +190,11 @@ class ControllerLookAndroidInstrumentation:Instrumentation() {
           main {check(buttons(panel().view).none {it.text.toString()=="Email report"})}
           click("Picture: Off");waitForIdleSync();capture("$name-report-picture-on")
           click("Edit report");waitForIdleSync();panelCheck();capture("$name-report-editor")
-          click("a");main {check(panel().lcd.text.startsWith("a"))}
+          click("a");main {check(panel().lcd.text.startsWith("What happened?\na\n"))}
           click("Done editing")
           click("Copy report")
           val text=main {(activity!!.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip!!.getItemAt(0).text.toString()}
-          check(text.startsWith("a")&&text.contains("What happened?")&&text.contains("Connection details"))
+          check(text.startsWith("What happened?\na\n")&&text.contains("Connection details"))
           capture("$name-report-copied",main {panel().view})
           dismissClipboardPreview()
         }
@@ -319,7 +319,9 @@ class ControllerLookAndroidInstrumentation:Instrumentation() {
     }
     addMonitor(monitor)
     try {
-      main {call("reportProblem")};waitForIdleSync();click("Picture: Off");click("Email report")
+      main {call("reportProblem")};waitForIdleSync();click("Picture: Off")
+      // Nothing written: the first tap opens the report for writing, the second the mail app.
+      click("Email report");check(draft==null);click("Done editing");click("Email report")
       val intent=draft?:error("Mail chooser missing")
       check(intent.getStringArrayExtra(Intent.EXTRA_EMAIL)?.single()==ProblemReport.EMAIL)
       check(intent.getStringExtra(Intent.EXTRA_TEXT)?.contains("What happened?")==true)

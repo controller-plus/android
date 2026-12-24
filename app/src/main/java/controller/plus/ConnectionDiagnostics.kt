@@ -278,10 +278,15 @@ object ProblemReport {
    * diagnostics for support and stay English, without player names, and with the computer's name
    * in them by the name rule ([L10n.englishWithNames]).
    */
-  fun parts(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): List<L10n.Part> {
-    val questions = tr("What happened?") + "\n\n" + tr("What did you expect?") + "\n\n" + tr("Steps to reproduce:") + "\n1.\n\n" +
-      tr("Please attach screenshots or a screen recording if you can.") + "\n\n"
-    return listOf(L10n.Part(questions, true)) + L10n.englishWithNames(details(c, status, journal), listOf(journal.hideNamesIn(ReportPrivacy.clean(c.target))))
+  fun parts(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): List<L10n.Part> =
+    listOf(L10n.Part(questions(), true)) + L10n.englishWithNames(details(c, status, journal), listOf(journal.hideNamesIn(ReportPrivacy.clean(c.target))))
+  private fun questions() = tr("What happened?") + "\n\n" + tr("What did you expect?") + "\n\n" + tr("Steps to reproduce:") + "\n1.\n\n" +
+    tr("Please attach screenshots or a screen recording if you can.") + "\n\n"
+  /** Whether [text], the report as edited, says something: above [DETAILS] are neither the bare questions nor nothing. */
+  fun written(text: String): Boolean {
+    fun letters(value: String) = value.filterNot { it.isWhitespace() }
+    val answers = letters(text.substringBefore(DETAILS))
+    return answers.isNotEmpty() && answers != letters(questions())
   }
   private fun details(c: ProblemContext, status: AppStatus?, journal: ConnectionJournal): String = """
 $DETAILS
