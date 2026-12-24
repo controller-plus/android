@@ -1102,8 +1102,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.close(forgetSeat = true)
     stopPractice(toHome = false)
     gameWantsComplete = false
-    // The game's view (its compact pad, captions and letters) leaves with the game.
+    // The game's view (its compact pad, captions, letters and player's colour) leaves with the game.
     privateView = JSONObject()
+    pad.playerColor = null
     legacyView = null
     applyPadStyle()
     showEntry()
@@ -2301,6 +2302,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (v.optString("kind") == "surface") {
       if (GameSurfaceModel.normalizeSurface(v.optJSONObject("surface")) == null) return
       pad.instruments = GamepadInstruments.NONE
+      pad.playerColor = BodyGlow.player(v.opt("playerColor"))
       val entering = kind != "surface"
       if (entering) { session.neutral(); pad.reset(); dropMenu(); stopPractice(toHome = false) }
       privateView = v
@@ -2340,6 +2342,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (privateView.optString("kind") != v.optString("kind") || privateView.optString("phase") != v.optString("phase")) { session.neutral(); pad.reset() }
     privateView = v
     pad.instruments = GamepadInstruments.from(v)
+    // Like the label it belongs to the view: a phone that reconnects keeps it, leaving the game ends it.
+    pad.playerColor = BodyGlow.player(v.opt("playerColor"))
     val next = v.optString("kind", "waiting")
     if (next == "gamepad" || next == "remote") {
       showPlayer(GamepadInstruments.playerLabel(v)) { if (session.displayPlayerId.isEmpty()) "CLASSIC" else playerName(session.displayPlayerId) }

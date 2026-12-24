@@ -84,6 +84,8 @@ The LCD shows live gauges for steering, pedals, attitude and throttle. Tilt read
 
 Open **Menu** on your phone to choose a layout. The same screen changes for games with custom controls.
 
+A game with several players can give you a name and a color. The name, such as `P1 TEAL`, appears on the controller's screen, and the edge around the gamepad, wheel, flight stick or Remote glows in the color. Both end when you leave the game. Making a game? [Send the name and the color with your view](https://controller.plus/docs/private-views).
+
 ## Reaching a computer from another network
 
 The desktop app's QR code carries its relay room (`relay=<room>~<token>`, plus `relayorigin` when the relay is not controller.plus). If the computer's local address does not answer within about 2.5 seconds, the app joins that room through the relay instead.

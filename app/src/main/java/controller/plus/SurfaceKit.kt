@@ -491,6 +491,10 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
    * black screen as a body of its own (the wheel, the instrument plate).
    */
   internal val glow = BodyGlow()
+  /** The game's colour for this phone's player (see [BodyGlow.player]); null leaves the finish's own grey. */
+  var playerColor: Int?
+    get() = glow.player
+    set(value) { if (glow.player != value) { glow.player = value; invalidate() } }
   internal open val glowPaths: List<Path> get() = bodyPaths
   /** The bodies the glow stops at when their plastic is see-through. */
   internal open val glowCut: List<Path> get() = bodyPaths

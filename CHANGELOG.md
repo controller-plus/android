@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.0 (2026-12-24)
+
+- **See whose phone is whose.** In a game with several players, the edge around your controller can glow in your player's color. It works on the gamepad, wheel, flight stick and Remote, in games that give every player a color.
+
 ## 1.26.5 (2026-12-24)
 
 - With two buttons and no stick, the Remote's thumb pad covered the bright edge of its body. The body is now a little wider there, so the pad and both screens stay clear of the edge, upright and sideways. The buttons keep their size.

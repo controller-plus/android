@@ -114,6 +114,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     }
   var instruments = GamepadInstruments.NONE
     set(value) { field = value; screen.gameLines = value.lcd; mirror?.instruments = value }
+  /** The game's colour for this phone's player ([BodyGlow.player]): the edge around the controller glows in it. Null leaves the finish's own grey. */
+  var playerColor: Int? = null
+    set(value) { if (field != value) { field = value; glow.player = value; invalidate() }; mirror?.playerColor = value }
   var twoButtons = false
     set(value) { if (field != value) { field = value; reset(); rebuild() } }
   var analog = false
@@ -223,6 +226,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         m.labelSet = labelSet
         m.faceLabels = faceLabels
         m.instruments = instruments
+        m.playerColor = playerColor
         m.selectCloses = selectCloses
         m.selectDisconnects = selectDisconnects
         m.scansOnSelect = scansOnSelect

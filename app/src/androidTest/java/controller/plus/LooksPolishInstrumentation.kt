@@ -502,6 +502,40 @@ class LooksPolishInstrumentation : Instrumentation() {
     report.put("glowOnce", JSONObject().put("falloffs", p.glow.fields).put("laidOut", p.glow.laidOut).put("switches", switches))
   }
 
+  /**
+   * The colour of the game's player on every kind of controller (`-e only playerColor`): the glow keeps
+   * its falloff in that colour, also in one without any red, green or blue, the body keeps its pixels,
+   * no new falloff is made, and without a colour the finish's own grey is back. A picture of each stays
+   * in the app's files as player-<shape>.png.
+   */
+  private fun playerColor() {
+    var worst = 0.0
+    for ((name, finish, given) in listOf(Triple("pad:full-top", "classic", "#22c7b8"), Triple("pad:compact-stick-2", "graphite", "#ff8000"), Triple("wheel", "slate", "#9a6bff"),
+        Triple("flight", "crystal", "#ff4a4a"), Triple("remote-right", "classic", "#00ff00"))) main {
+      val s = shape(name, PadTheme.named(finish), 320); val color = BodyGlow.player(given)!!
+      fun light(value: Int?) { when (val v = s.view) { is ControllerPad -> v.playerColor = value; is DrawnSurface -> v.playerColor = value } }
+      val grey = image(s.view); val made = s.glow.fields
+      light(color)
+      val lit = image(s.view); val w = s.view.width; val h = s.view.height
+      val r = GlowMeasure.measure(GlowMeasure.geometry(w, h, s.silhouette, s.unit, s.bodies ?: s.silhouette, s.ignore), lit, color)
+      // The contract's 4 levels are for the grey, whose brightest channel is 76: in proportion for a colour.
+      val share = r.profileWorst * 76 / maxOf(Color.red(color), Color.green(color), Color.blue(color))
+      worst = max(worst, share)
+      if (share > 4 || r.near < 30 || r.far >= 6) fail("player colour $given on $name", "profile %.1f of 4, 8 points %.1f, 60 points %.1f".format(share, r.near, r.far))
+      val plastic = GlowMeasure.mask(s.bodies ?: s.silhouette, w, h); var changed = 0
+      for (y in 2 until h - 2) for (x in 2 until w - 2) {
+        val i = y * w + x
+        if (listOf(i, i - 2, i + 2, i - 2 * w, i + 2 * w).all { plastic[it].toInt() and 0xff == 255 } && lit[i] != grey[i]) changed++
+      }
+      if (changed > 0) fail("player colour inside $name", "$changed pixels of the body change")
+      if (s.glow.fields != made) fail("player colour on $name", "a new falloff")
+      File(targetContext.filesDir, "player-${name.replace(":", "-")}.png").outputStream().use { Bitmap.createBitmap(lit, w, h, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+      light(null)
+      if (!image(s.view).contentEquals(grey)) fail("player colour on $name", "the grey is not back")
+    }
+    report.put("playerColor", JSONObject().put("worstProfile", worst))
+  }
+
   override fun onStart() {
     try {
       ctx = targetContext.createConfigurationContext(Configuration(targetContext.resources.configuration).apply { densityDpi = 160; fontScale = 1f })
@@ -520,6 +554,7 @@ class LooksPolishInstrumentation : Instrumentation() {
       if (only in listOf("all", "glow", "glowInside")) glowInside()
       if (only in listOf("all", "glow", "glowOnce")) glowOnce()
       if (only in listOf("all", "glow", "glowFrames")) glowFrames()
+      if (only in listOf("all", "glow", "playerColor")) playerColor()
       if (only == "glowRange") glowRange()
       if (only == "glowPictures") glowPictures()
       if (only == "glowDiag") glowDiag()

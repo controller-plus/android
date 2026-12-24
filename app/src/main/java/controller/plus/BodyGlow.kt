@@ -58,6 +58,8 @@ class BodyGlow {
   private var laidTop = 0f
   private val stretch = Paint(Paint.FILTER_BITMAP_FLAG)
   private val cutter = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+  /** The colour of the game's player (see [Companion.player]), which takes the place of the finish's grey. */
+  var player: Int? = null
   /** How many falloffs this glow has taken on (tests: once per layout). */
   var fields = 0
     private set
@@ -93,7 +95,7 @@ class BodyGlow {
       cut = seeThrough()
     }
     val falloff = field ?: return
-    val colour = color(theme, surface)
+    val colour = player ?: color(theme, surface)
     if (tint.colorFilter == null || tinted != colour) {
       tinted = colour
       tint.colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
@@ -177,6 +179,30 @@ class BodyGlow {
     fun color(theme: PadTheme, surface: String? = null): Int {
       val shift = surface?.let { SEAMS[it]?.get(theme.sourceBody) } ?: SHIFTS[theme.sourceBody] ?: 0
       return Color.rgb(65 + shift, 65 + shift, 76 + shift)
+    }
+    /** The brightest a player's colour glows, on the scale of 0 to 255: a pale body keeps its own edge. */
+    const val BRIGHTEST = 150.0
+    private fun brightness(c: DoubleArray) = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    /**
+     * The glow for a player's colour, a view's `playerColor` ("#22c7b8"): people in one room see at
+     * once whose phone is whose. The hue stays. A colour darker than the plain glow is lifted to its
+     * brightness, so a dark body stays apart from the black screen, and one above [BRIGHTEST] comes
+     * down to it. Black has no hue to show and anything else is no colour: null, the finish's own
+     * grey. The browser and iPhone compute the same levels.
+     */
+    fun player(value: Any?): Int? {
+      val text = value as? String ?: return null
+      if (text.length != 7 || text[0] != '#' || !text.drop(1).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+      val number = text.drop(1).toInt(16)
+      val own = doubleArrayOf((number shr 16).toDouble(), (number shr 8 and 255).toDouble(), (number and 255).toDouble())
+      val light = brightness(own); val least = brightness(doubleArrayOf(65.0, 65.0, 76.0))
+      if (light < 4) return null
+      val by = min(BRIGHTEST, max(least, light)) / light
+      val scaled = DoubleArray(3) { min(255.0, own[it] * by) }; val reached = brightness(scaled)
+      // A pure red or blue is dark even at full strength: some white makes up the rest.
+      val white = if (reached < least) (least - reached) / (255 - reached) else 0.0
+      val (r, g, b) = scaled.map { (it + (255 - it) * white).roundToInt() }
+      return (255 shl 24) or (r shl 16) or (g shl 8) or b
     }
     /**
      * See-through plastic must look exactly as it did on the black screen: the glow stops at the

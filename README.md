@@ -28,6 +28,12 @@ Your friend takes the gamepad. You scan the game’s QR code and play on your An
 | ![Steering wheel with a brake on the left and accelerator on the right](docs/images/wheel.webp) | ![Flight controls with a throttle on the left and a horizon indicator in the middle](docs/images/flight.webp) |
 | Tilt to steer and hold the right pedal to accelerate. | Push the throttle up and bank through the rings. |
 
+## See whose phone is whose
+
+![Four phones in one game: a gamepad with a teal edge, a steering wheel with an orange edge, a flight stick with a lime edge and a gamepad with a violet edge](docs/images/player-colors.webp)
+
+A game can give every player a color. The edge around your controller glows in it, and the screen on your controller says who you are.
+
 ## Pick a finish
 
 ![Classic in gray, Mint in green and Atomic in purple](docs/images/finishes.png)
