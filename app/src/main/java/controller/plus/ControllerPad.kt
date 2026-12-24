@@ -351,8 +351,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     invalidate()
   }
 
-  private fun makeLayout() = if (console) PadLayout.console(fit)
-    else parts?.let { partsLayout(it) }
+  private fun makeLayout() = if (console) PadLayout.console(fit) else ownLayout()
+  /** The gamepad's own layout, also while the menu's hardware is on the screen. */
+  private fun ownLayout() = parts?.let { partsLayout(it) }
       ?: if (compact != null) PadLayout.compact(compact!!, fit)
       else PadLayout.make(completeControls, twoButtons && !completeControls, analog && !completeControls, PadLayout.Triggers.saved(context), fit)
 
@@ -1049,6 +1050,18 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   /** Button index for a face position (north, east, south, west). */
   private fun faceIndex(position: Int) = intArrayOf(3, 1, 0, 2)[position]
+  /** The face and D-pad buttons this gamepad has: what practice may ask for. */
+  fun playableButtons(): Set<Int> {
+    val own = ownLayout(); val all = mutableSetOf<Int>()
+    own.parts?.controls?.forEach { c ->
+      if (c.kind == "dpad") { if (c.sends == "dpad") all += 12..15 }
+      else if (c.kind == "button") GamepadParts.buttonIndex(c.sends).let { if (it >= 0) all += it }
+    } ?: run {
+      own.facePositions.forEachIndexed { position, p -> if (p != null) all += faceIndex(position) }
+      if (own.hasDpad) all += 12..15
+    }
+    return all
+  }
   /** The name a compact pad's game gave the button, if it gave one. */
   private fun ownName(position: Int) = layout.compact?.buttons?.get(FACE_IDS[position])?.takeIf { it.isNotEmpty() }
   /** A compact pad's button carries the game's own name, as written. Any other face button

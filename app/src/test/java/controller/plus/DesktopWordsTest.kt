@@ -31,6 +31,15 @@ class DesktopWordsTest {
     assertNull(DesktopWords.translate("Esc", list))
   }
 
+  /** The desktop app numbers its pages of games, sounds and scenes. A key or deck a person called
+   *  "Games Only" is theirs and stays as they wrote it. */
+  @Test fun aPagesNumberIsTranslatedAndAPersonsOwnNameIsNot() {
+    val pages = DesktopWords.Listing(emptyMap(), listOf("Games {0}", "Audio {0}", "Scenes {0}").associateWith { it })
+    L10n.use(L10n.parse("de", JSONObject(mapOf("Games {0}" to "Spiele {0}", "Audio {0}" to "Ton {0}", "Scenes {0}" to "Szenen {0}")).toString()))
+    assertEquals("Spiele 2", DesktopWords.translate("Games 2", pages))
+    for (own in listOf("Games Only", "Audio Mixer", "Scenes 2 left")) assertNull(own, DesktopWords.translate(own, pages))
+  }
+
   @Test fun englishShowsExactlyWhatTheDesktopSent() {
     assertNull(DesktopWords.translate("Click", list))
     val view = JSONObject("""{"kind":"surface","desktop":true,"hint":"Gamepad: ready to play.","surface":{"root":{"type":"lcd","title":"Keyboard"}}}""")

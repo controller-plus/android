@@ -37,6 +37,22 @@ class LegacySurfaceTest {
     v.put("submitted",true)
     assertTrue(parts(LegacySurface.adapt(v)!!).flatMap {it.objects("keys")}.filter {it.optString("id").startsWith("choice-")}.all {it.optBoolean("disabled")})
   }
+  /** A quiz or a vote from any engine: the answer goes back as `choice`, a role's as `choose`, unless
+   *  the game names its own event. Engines write every field, so an empty event is none. */
+  @Test fun answersSendTheirEvent() {
+    val long = "answer-the-question-of-this-round-with-your-hand"; assertEquals(48, long.length)
+    val choices = JSONArray(listOf("", null, long).mapIndexed { i, e -> JSONObject().put("id", "c$i").put("label", "C").apply { if (e != null) put("event", e) } })
+    fun events(v: JSONObject): List<String> {
+      val all = mutableListOf<String>()
+      fun walk(n: JSONObject) { n.objects("keys").filter { it.optString("id").startsWith("choice-") }.forEach { all += it.optString("event") }; n.objects("children").forEach(::walk) }
+      walk(GameSurfaceModel.normalizeSurface(LegacySurface.adapt(v)!!.getJSONObject("surface"))!!.getJSONObject("root")); return all
+    }
+    assertEquals(listOf("choice", "choice", long), events(JSONObject().put("kind", "choices").put("choices", choices)))
+    assertEquals(listOf("choose", "choose", long), events(JSONObject().put("kind", "secret-role").put("choices", choices)))
+    assertEquals(listOf("vote", "vote", long), events(JSONObject().put("kind", "choices").put("event", "vote").put("choices", choices)))
+    val sent = parts(LegacySurface.adapt(JSONObject().put("kind", "choices").put("text", "Mars?").put("submitted", true).put("status", "Your answer is in.").put("choices", choices))!!)
+    assertEquals("Your answer is in.", sent.first { it.optString("type") == "lcd" }.optString("sub"))
+  }
   @Test fun legacyDrawingUsesRealCanvasToolsAndTheBundledKeyboard() {
     val v=JSONObject().put("kind","drawing").put("phase","play").put("artist",true).put("prompt","A castle")
     val artist=parts(LegacySurface.adapt(v)!!)

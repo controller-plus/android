@@ -66,7 +66,7 @@ object GameSurfaceModel {
             if (k.optString("icon") in icons) key.put("icon", k.optString("icon"))
             color(k.opt("color"))?.let { key.put("color", it) }
             if (k.opt("event") is String) {
-              key.put("event", str(k.opt("event"), 32))
+              key.put("event", str(k.opt("event"), 48))
               if (k.opt("payload") is JSONObject || k.opt("payload") is JSONArray) key.put("payload", k.opt("payload"))
             }
             if (integer(k.opt("button")) && k.optDouble("button") in 0.0..15.0) key.put("button", k.optInt("button"))

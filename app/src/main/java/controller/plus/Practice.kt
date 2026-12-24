@@ -104,11 +104,12 @@ private object Pix {
 private fun box(x: Float, y: Float, w: Float, h: Float) = RectF(x, y, x + w, y + h)
 
 /** Pad: the LCD calls a button, you press it. Every control lights while you hold it. */
-class PadPractice(private val legend: (Int) -> FaceLegend, private val buzz: () -> Unit = {}, target: Int? = null) : PracticeGame {
+class PadPractice(private val legend: (Int) -> FaceLegend, private val buzz: () -> Unit = {}, playable: Set<Int>? = null, target: Int? = null) : PracticeGame {
   private var c = Controls()
   private var previous = Controls()
-  /** Standard indices the game asks for: face buttons and the D-pad. */
-  private val pool = listOf(0, 1, 2, 3, 12, 13, 14, 15)
+  /** Standard indices the game asks for: the face buttons and the D-pad this gamepad has (all of
+   *  them when it was built with fewer than two). */
+  private val pool = listOf(0, 1, 2, 3, 12, 13, 14, 15).let { every -> every.filter { playable == null || it in playable }.takeIf { it.size > 1 } ?: every }
   private var target = target ?: pool.random()
   private var score = 0
   private var streak = 0

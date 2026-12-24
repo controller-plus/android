@@ -63,6 +63,7 @@ object DesktopWords {
     shipped = try { assets.open("Localization/desktop-words.json").bufferedReader(Charsets.UTF_8).use { Listing.parse(it.readText()) } } catch (_: Exception) { null } ?: Listing.EMPTY
   }
 
+  private val numbered = setOf("Audio {0}", "Games {0}", "Scenes {0}")
   /** [text] in the phone's language when it is exactly one of the desktop app's own strings, else
    *  null. [capitals]: drawn in capitals on a surface, so the language's capitals come now (Turkish
    *  İ) and a template's values keep English ones. */
@@ -71,6 +72,8 @@ object DesktopWords {
     word(text, list)?.let { return if (capitals) L10n.surfaceCapitals(it) else it }
     for (t in list.templates) {
       val values = t.values(text) ?: continue
+      // The desktop app numbers these pages. "Games Only" or "Scenes left" is somebody's own name.
+      if (t.english in numbered && !values[0].all { it.isDigit() }) continue
       if (L10n.text(t.key) == t.key) return null
       // A value that is itself one of the app's words (a built-in preset's name) takes the
       // language with the rest; any other value stays as sent, in English capitals.

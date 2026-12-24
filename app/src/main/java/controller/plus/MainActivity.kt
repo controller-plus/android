@@ -399,8 +399,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (restored || (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !JoinLink.matches(link)) return
     // At once, before onStart: a controller coming back from the background then has a new game to
     // join instead of first reconnecting to the one it left (resumeConnection finds nothing suspended).
-    val canonical = JoinLink.invitation(link) ?: return
-    try { Pairing.parse(canonical) } catch (_: IllegalArgumentException) { return }
+    val canonical = JoinLink.invitation(link)
+    // A link cut off on its way says so, as a wrong QR code does.
+    if (canonical == null || runCatching { Pairing.parse(canonical) }.isFailure) { session.showStatus(StatusCatalog.of("S2")); return }
     joinFromLink(canonical)
   }
 
@@ -418,7 +419,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun closeForLink() {
     scanner?.takeIf { it.isShowing }?.dismiss()
     scanner = null
-    codePanel?.takeIf { it.isShowing }?.dismiss()
+    codePanel?.takeIf { it.isShowing }?.leave()
     codePanel = null
     languagePicker?.dismiss()
     controllerPanel?.close()
@@ -999,6 +1000,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   /** The throttle lever stays where the player left it while the menu, the notification shade or a
    *  dropped connection lets go of everything, so the game gets its position again afterwards. */
+  /** In the older drawing view everybody but the artist watches: the game's picture is the whole one. */
+  private fun watchesDrawing() = legacyView?.let { it.optString("kind") == "drawing" && !it.optBoolean("artist") } == true
   private fun resendThrottle() {
     if (settingsMenu == null) (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
   }
@@ -1870,6 +1873,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (year == null) panel.note(tr("Four digits"), tr("Type the year as four digits."))
       else { panel.close(); if (Sharing.atLeast(years, year, null, nowYear, nowMonth) == null) askBirthMonth(year, done, cancelled) else done(year, null) }
     }, ControllerPanel.Action(tr("Cancel")) { panel.close(); cancelled() })
+    panel.dialog.setOnCancelListener { cancelled() }
     panel.edit(digits = true)
     controllerPanel = panel.show()
   }
@@ -1882,6 +1886,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       val month = Sharing.month(panel.lcd.text)
       if (month == null) panel.note(tr("Month"), tr("Type a number from 1 to 12.")) else { panel.close(); done(year, month) }
     }, ControllerPanel.Action(tr("Cancel")) { panel.close(); cancelled() })
+    panel.dialog.setOnCancelListener { cancelled() }
     panel.edit(digits = true)
     controllerPanel = panel.show()
   }
@@ -2176,7 +2181,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (session.hostAvailable == false) playReview.pause()
         latest = f.optJSONObject("game") ?: JSONObject()
         if(surface is RemoteSurface && session.targetName!=null)refreshRemoteLayout()
-        gameSurface?.sharedState(latest)
+        gameSurface?.sharedState(latest, watchesDrawing())
         if (legacyView?.optString("kind") == "keypad") refreshLegacySurface()
       }
       "view" -> f.optJSONObject("view")?.takeIf { it.has("kind") }?.let { render(it) }
@@ -2332,14 +2337,18 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       }
       drawn.show(v)
       secureSurface()
-      drawn.sharedState(latest)
+      drawn.sharedState(latest, watchesDrawing())
       if (settingsMenu == null) mountGameSurface()
       refreshStatus()
       return
     }
     if (kind == "surface") { gameSurface?.cancelTouches(); dropMenu(); viewKey = "" }
 
-    if (privateView.optString("kind") != v.optString("kind") || privateView.optString("phase") != v.optString("phase")) { session.neutral(); pad.reset() }
+    if (privateView.optString("kind") != v.optString("kind") || privateView.optString("phase") != v.optString("phase")) {
+      session.neutral(); pad.reset()
+      // The throttle has no spring: its lever still stands where it was, so the game gets it again.
+      resendThrottle()
+    }
     privateView = v
     pad.instruments = GamepadInstruments.from(v)
     // Like the label it belongs to the view: a phone that reconnects keeps it, leaving the game ends it.
@@ -2854,7 +2863,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       ControllerMode.FLIGHT -> FlightPractice()
       ControllerMode.REMOTE -> RemotePractice { remoteKeyNames().first }
       // Practice has no game: the buttons are called by the player's own letters or shapes.
-      ControllerMode.GAMEPAD -> PadPractice({ i -> FaceButtonLabels.legend(i, pad.labelSet, null) }, buzz)
+      ControllerMode.GAMEPAD -> PadPractice({ i -> FaceButtonLabels.legend(i, pad.labelSet, null) }, buzz, pad.playableButtons())
     }
     stopPracticeFrames()
     practice = game

@@ -110,6 +110,9 @@ class ShapesTest {
     assertEquals("PRESS B", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.CLASSIC, null) }, target = 0).call)
     assertEquals("PRESS A", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.STANDARD, null) }, target = 0).call)
     assertEquals("PRESS UP", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, null) }, target = 12).call)
+    // It never asks for a button the gamepad was built without.
+    fun asked(playable: Set<Int>?) = (0 until 200).map { PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.CLASSIC, null) }, playable = playable).call }.toSet()
+    assertEquals(setOf("PRESS A", "PRESS B"), asked(setOf(0, 1))); assertEquals(8, asked(null).size); assertEquals(8, asked(emptySet()).size)
     assertTrue(RemotePractice().call.startsWith("A TO HIT")); assertTrue(RemotePractice { "Cross" }.call.startsWith("CROSS TO HIT"))
     // Motion help names the Remote's main key as it is drawn.
     assertTrue(StatusCatalog.of("M3").text.contains("Use A and drag"))

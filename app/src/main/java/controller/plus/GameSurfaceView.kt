@@ -227,10 +227,13 @@ class GameSurfaceView(context: Context) : View(context) {
   }
   internal fun surfaceSnapshot() = desc?.let { JSONObject(it.toString()) }
   private fun walk(n:JSONObject, fn:(JSONObject)->Unit) {fn(n);n.objects("children").forEach {walk(it,fn)}}
-  fun sharedState(shared:JSONObject) {
+  /** The game's picture. A phone that only watches shows it as it is now; one that draws takes it
+   *  once, for the strokes made before it joined, and keeps its own from there. */
+  fun sharedState(shared:JSONObject,watching:Boolean=false) {
     val a=shared.optJSONArray("canvas")?:return
     if(drawing!=null)return
-    if(strokes.isEmpty()&&a.length()>0) {
+    if((watching||strokes.isEmpty())&&a.length()>0) {
+      strokes.clear()
       for(i in 0 until a.length()) {
         val s=a.optJSONObject(i)?:continue;val points=s.optJSONArray("points")?:continue
         val list=(0 until points.length()).mapNotNull { j ->points.optJSONArray(j)?.takeIf {it.length()==2&&it.optDouble(0).isFinite()&&it.optDouble(1).isFinite()}?.let {P(it.optDouble(0).toFloat().coerceIn(0f,1f),it.optDouble(1).toFloat().coerceIn(0f,1f))} }.toMutableList()

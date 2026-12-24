@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.28.1 (2026-12-24)
+
+- Games made with the first Controller+ kits can ask a question with several answers. The answers now show as buttons, and yours is marked as sent.
+- Practice on the controller's screen asks only for sticks and buttons that your layout has.
+- A phone that watches a shared drawing keeps following it.
+- When a game changes its screen, for example for a new round, a throttle you hold still keeps its place.
+- A Deck page you named yourself, such as "Games Only", keeps its name in every language.
+- A join link that is not complete says so, so you can scan the code again.
+- Going back from the age question takes you on to the game, like Cancel does.
+- A join link that you open while the screen for typing a code is up goes straight to the game.
+
 ## 1.28.0 (2026-12-24)
 
 - **Read what a key does right on the key.** A game can name the round keys on your controller, for example JUMP, FIRE or PRIZE, with up to eight characters each. The words appear on the gamepad, the wheel and the flight stick. See them in [Bumper Circuit](https://controller.plus/play#game=bumper-circuit) and [Sky Slalom](https://controller.plus/play#game=sky-slalom).

@@ -498,6 +498,9 @@ class JoinCodePanel(activity: Activity, private val onBack: () -> Unit = {}, pri
     refresh()
   }
 
+  /** Closed by a link opened from another app: that joins, so it is not a BACK. */
+  fun leave() { joined = true; dismiss() }
+
   /** A hardware keyboard types letters and digits too; Delete removes the last one, Enter is JOIN. */
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
     when (keyCode) {

@@ -34,8 +34,12 @@ internal object LegacySurface {
         val choices = v.objects("choices").take(64)
         val pages = ((choices.size + 2) / 3).coerceAtLeast(1)
         val page = choicePage.coerceIn(0, pages - 1)
+        // An event left empty is none: engines write every field of a choice.
+        fun named(o: JSONObject) = o.optString("event").takeIf { it.isNotEmpty() }
+        val usual = named(v) ?: if (kind == "choices") "choice" else "choose"
+        if (kind == "choices" && v.optBoolean("submitted")) display.put("sub", v.optString("status"))
         val controls = choices.drop(page * 3).take(3).map { c ->
-          key("choice-${c.optString("id")}", c.optString("label"), c.optString("event", v.optString("event","choose")),
+          key("choice-${c.optString("id")}", c.optString("label"), named(c) ?: usual,
             JSONObject().put("target",c.optString("id"))).put("disabled",v.optBoolean("submitted"))
         }
         val navigation = mutableListOf<JSONObject>()
