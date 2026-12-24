@@ -127,8 +127,10 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
     val chosen=best?:candidates.last().let {Triple(it,min(scale,min((w-52)/it.width,(availableBottom-aimTop-142)/it.height)),128f)}
     val packed=chosen.first;scale=chosen.second;aimHeight=chosen.third
     val availableTop=aimTop+aimHeight+14
-    // A trigger's deck sits low and against the side of the hand; the others high and in the middle.
-    return Placement(packed,scale,if(trigger)(if(sign==1)w-22-packed.width*scale else 22f)else (w-packed.width*scale)/2+sign*min(8f,w*.015f),
+    // A trigger's deck sits low and against the side of the hand; the others high and in the middle,
+    // a little toward the hand, as far as the deck stays 29 inside the body.
+    val side=(w-packed.width*scale)/2
+    return Placement(packed,scale,if(trigger)(if(sign==1)w-22-packed.width*scale else 22f)else side+sign*min(8f,min(w*.015f,max(0f,side-29))),
       availableTop+max(0f,availableBottom-availableTop-packed.height*scale)*(if(trigger).8f else .22f),26f,w-52,aimHeight)
   }
   // The stick for the other thumb, sideways: a controller's stick as large as one (a well of 150

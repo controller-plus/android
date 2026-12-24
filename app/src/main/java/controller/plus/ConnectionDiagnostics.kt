@@ -164,7 +164,7 @@ object StatusCatalog {
     val code = value?.opt("code") as? String ?: return null
     val text = value.opt("text") as? String ?: return null
     val level = value.opt("level") as? String ?: return null
-    if (!code.matches(Regex("[A-Z][0-9]{1,2}")) || text.isBlank() || text.length > 160 ||
+    if (!code.matches(ReportPrivacy.statusCode) || text.isBlank() || text.length > 160 ||
       text.any { Character.isISOControl(it) } || level !in setOf("info","warning","error")) return null
     return AppStatus(code, text, level)
   }
@@ -222,7 +222,7 @@ class ConnectionJournal(private val clock: () -> Long = System::currentTimeMilli
   @Synchronized fun add(text: String, code: String? = null) {
     val clean = ReportPrivacy.clean(text).take(500)
     if (entries.lastOrNull()?.let { it.code == code && it.text == clean } == true) return
-    entries.addLast(Entry(clock(), code?.takeIf { it.matches(Regex("[A-Z][0-9]{1,2}")) }, clean))
+    entries.addLast(Entry(clock(), code?.takeIf { it.matches(ReportPrivacy.statusCode) }, clean))
     while (entries.size > 100) entries.removeFirst()
   }
   @Synchronized fun snapshot(): List<Entry> = entries.map { it.copy(text=hideNamesIn(it.text)) }
@@ -233,6 +233,13 @@ class ConnectionJournal(private val clock: () -> Long = System::currentTimeMilli
 }
 
 object ReportPrivacy {
+  // Every status line is cleaned, so the patterns are built once.
+  private val link = Regex("(?i)(?:(?:https?|wss?)://|www\\.)[^\\s<>]+")
+  private val named = Regex("(?i)\\b(?:token|secret|proof|nonce|resume|pairing(?:[- _]?(?:key|id))?|install[- _]?id|authorization|fingerprint|pin|join[- _]?link|room(?:[- _]?(?:token|id))?)\\s*[:=]\\s*[^\\s,;]+")
+  private val key = Regex("[A-Za-z0-9_+/=-]{20,}")
+  private val ipv4 = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
+  private val ipv6 = Regex("(?i)(?<![\\w:])(?:[a-f0-9]{0,4}:){2,}[a-f0-9:]+(?:%[\\w]+)?")
+  internal val statusCode = Regex("[A-Z][0-9]{1,2}")
   /** Only private/local addresses may be recorded. Never include a path, query or fragment. */
   fun localHost(host: String?): String? {
     val h = host?.lowercase()?.trim('[',']') ?: return null
@@ -246,11 +253,11 @@ object ReportPrivacy {
     localHost(u.host)?.let { "$it${if(u.port > 0) ":${u.port}" else ""}" }
   } ?: "remote service"
   fun clean(value: String): String {
-    var text = value.replace(Regex("(?i)(?:(?:https?|wss?)://|www\\.)[^\\s<>]+"), "[link removed]")
-    text = text.replace(Regex("(?i)\\b(?:token|secret|proof|nonce|resume|pairing(?:[- _]?(?:key|id))?|install[- _]?id|authorization|fingerprint|pin|join[- _]?link|room(?:[- _]?(?:token|id))?)\\s*[:=]\\s*[^\\s,;]+"), "[private value removed]")
-    text = text.replace(Regex("[A-Za-z0-9_+/=-]{20,}"), "[private value removed]")
-    text = text.replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")) { localHost(it.value) ?: "[public address removed]" }
-    text = text.replace(Regex("(?i)(?<![\\w:])(?:[a-f0-9]{0,4}:){2,}[a-f0-9:]+(?:%[\\w]+)?")) { localHost(it.value) ?: "[public address removed]" }
+    var text = value.replace(link, "[link removed]")
+    text = text.replace(named, "[private value removed]")
+    text = text.replace(key, "[private value removed]")
+    text = text.replace(ipv4) { localHost(it.value) ?: "[public address removed]" }
+    text = text.replace(ipv6) { localHost(it.value) ?: "[public address removed]" }
     return text.filter { it == '\n' || it == '\t' || !Character.isISOControl(it) && Character.getType(it) != Character.FORMAT.toInt() }
   }
 }
@@ -260,7 +267,7 @@ data class ProblemContext(val app: String, val os: String, val device: String, v
 
 object ProblemReport {
   const val EMAIL = "hello@controller.plus"
-  fun subject(code: String?) = "Controller+ Android problem${code?.takeIf { it.matches(Regex("[A-Z][0-9]{1,2}")) }?.let { " · $it" } ?: ""}"
+  fun subject(code: String?) = "Controller+ Android problem${code?.takeIf { it.matches(ReportPrivacy.statusCode) }?.let { " · $it" } ?: ""}"
   /** Where the person's answers end and the details for support begin. */
   const val DETAILS = "--- Details below can be edited or deleted ---"
   /** The report as the mail carries it: [parts], joined. */

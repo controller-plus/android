@@ -2,9 +2,10 @@
 // Regenerates app/src/test/resources/remote-apart-layout.json from the developer kit's own
 // Remote layout (web/remote-layout.mjs), for a view whose stick is for the other thumb
 // (stickHand: "other"), sideways and upright, inside the CSS shell insets (24 across sideways, 20
-// upright, 12 down).
+// upright, 12 down). The same cases of remote-v5-layout.json (every other Remote) are computed again too.
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 const sdk = process.argv[2];
 if (!sdk) throw new Error('Pass the developer kit folder.');
@@ -19,3 +20,11 @@ for (const [width, height] of [[844, 390], [932, 430], [667, 375], [568, 320], [
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../app/src/test/resources/remote-apart-layout.json');
 fs.writeFileSync(out, JSON.stringify({source: 'Public SDK web/remote-layout.mjs, stickHand: other; CSS shell insets 24 (sideways) or 20 (upright) horizontally and 12 vertically', cases}, null, 2) + '\n');
 console.log(cases.length, 'cases,', cases.filter(c => c.layout.pad).length, 'with the stick apart');
+const named = path.join(path.dirname(out), 'remote-v5-layout.json'), old = JSON.parse(fs.readFileSync(named, 'utf8'));
+for (const c of old.cases) {
+  const l = remoteLayout(c.shell.width, c.shell.height, {hand: c.hand, buttons: c.buttons, stick: c.stick});
+  c.layout = Object.fromEntries(Object.keys(c.layout).map(key => [key, l[key]]));
+}
+old.sourceSha256 = createHash('sha256').update(fs.readFileSync(path.resolve(sdk, 'web/remote-layout.mjs'))).digest('hex');
+fs.writeFileSync(named, JSON.stringify(old, null, 2) + '\n');
+console.log(old.cases.length, 'cases of every other Remote');

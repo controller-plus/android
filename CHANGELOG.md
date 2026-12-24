@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.26.4 (2026-12-24)
+
+- If the Wi-Fi drops for a few seconds in a game, the app takes your seat again by itself. Before, it could say that the code had expired and ask you to scan again.
+- A letter on the phone's keyboard looks pressed for as long as you hold it, also when a second finger types and Shift ends.
+- On the upright Remote, the thumb pad stays inside the body on every phone.
+
 ## 1.26.3 (2026-12-24)
 
 - When a game opens the flight stick while your phone still points at the TV, the stick starts in the middle. Level is the way you first hold the phone to fly, and LEVEL sets it again at any time.

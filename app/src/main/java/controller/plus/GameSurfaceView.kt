@@ -390,7 +390,9 @@ class GameSurfaceView(context: Context) : View(context) {
           else if(actionsSuspended)JSONObject(k.toString()).put("disabled",true)
           else if(k.has("send")&&!toggles.containsKey(k.optString("send")))JSONObject(k.toString()).put("disabled",true) else k
         blit(c,sprite("key:$path:$look:$kr:$down:$selected",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,n.optString("shape"),down,selected)})}
-      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->val look=printed(boardLook(k,n),k);val down=("$path/"+k.id) in pressed
+      "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->val look=printed(boardLook(k,n),k)
+        // A letter that Shift renamed stays down until its finger lifts.
+        val down=("$path/"+k.id) in pressed||pointers.values.any{it.renamed(Target("board","$path/"+k.id,kr,n,board=k,sheet="$language/$page"))}
         blit(c,sprite("board:$path:$look:$kr:$down",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,"square",down)})}
       "trackpad"->painter.trackpadTouches(r,trackpad.touches,trackpad.dragging)
       "canvas"->{if(!actionsSuspended)painter.strokes(r,strokes+listOfNotNull(drawing));if(actionsSuspended||!n.optBoolean("enabled",true))painter.paperNote(r,"") else if(n.optJSONObject("ink")?.let{it.f("value")<=0}==true)painter.paperNote(r,L10n.upper(tr("Out of ink")))}

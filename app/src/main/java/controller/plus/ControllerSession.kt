@@ -814,6 +814,8 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   private fun socketClosed(current: Int, code: Int) = socketClosed(current, code, "")
   private fun socketClosed(current: Int, code: Int, reason: String) {
     if (current != generation || closed) return
+    // A relay from before 24 December 2026 sends 4003, the end, to a phone that only fell silent. The seat is still there.
+    if (code == 4003 && reason == "Connection timed out") { socketClosed(current, 4010, reason); return }
     // A failed paired handoff reauthenticates. The owner's explicit removal/revocation
     // view cancels the probe first; other terminal close codes retain their meaning.
     val handoff = code == 4003 && reason != "Removed" && fellBack && computerId != null && directUpgrade.candidateHelloSent

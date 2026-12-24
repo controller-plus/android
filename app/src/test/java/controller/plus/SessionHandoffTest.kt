@@ -116,6 +116,18 @@ class SessionHandoffTest {
       assertNotNull(get(s, "retryTask"))
     } finally { s.close() }
   }
+  /** After a gap in the Wi-Fi an older relay says 4003 to a phone whose seat it still keeps. The token is good, so the app comes back. */
+  @Test fun aRelayThatOnlyMissedThePhoneKeepsItsSeat() {
+    val s = session()
+    try {
+      call(s, "socketClosed", 7, 4003, "Connection timed out")
+      assertFalse(get(s, "closed") as Boolean)
+      assertFalse(get(s, "ready") as Boolean)
+      assertNotNull(get(s, "pairing")); assertNotNull(get(s, "retryTask"))
+    } finally { s.close() }
+    val removed = session()
+    try { call(removed, "socketClosed", 7, 4003, "Token rejected"); assertTrue(get(removed, "closed") as Boolean) } finally { removed.close() }
+  }
   @Test fun repeatedLegacyTakeoversKeepBackoffAcrossPairedRecovery() {
     val s = session()
     val delays = mutableListOf<Double>()
