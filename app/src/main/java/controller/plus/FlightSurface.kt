@@ -89,6 +89,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   private val targets = HashMap<Int, Target>()
   private var rollFilter = settings.filter()
   private var pitchFilter = settings.filter()
+  private val flyingHold = FlyingHold()
   private var filterLevel = settings.smoothing
   private var lastStep = 0
   private val blink get() = (now() / 450) % 2 == 1L
@@ -455,9 +456,16 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     val r = Motion.screenAngle(g) ?: return loseMotion()
     val p = Motion.faceUpAngle(g)
     last = r to p
-    // Roll is measured from the horizon; the pitch hold is taken once (the first reading after
-    // launch) and by LEVEL, and kept across screens and modes.
-    val cal = MotionSettings.flightLevel ?: (0.0 to p).also { MotionSettings.flightLevel = it }
+    // Roll is measured from the horizon; the pitch hold is taken once (the first flying hold after
+    // launch) and by LEVEL, and kept across screens and modes. The stick rests until then.
+    val cal = MotionSettings.flightLevel ?: run {
+      val hold = flyingHold.settle(Motion.wrapDegrees(r - level), p, time)
+      if (hold == null) {
+        if (roll != 0.0 || pitch != 0.0) { tiltRoll = 0.0; tiltPitch = 0.0; roll = 0.0; pitch = 0.0; update() }
+        return
+      }
+      (0.0 to hold).also { MotionSettings.flightLevel = it }
+    }
     if (filterLevel != settings.smoothing) {
       filterLevel = settings.smoothing
       rollFilter = settings.filter()
@@ -479,7 +487,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
 
   override fun loseMotion() {
     if (last == null) return
-    last = null; rollFilter = settings.filter(); pitchFilter = settings.filter()
+    last = null; rollFilter = settings.filter(); pitchFilter = settings.filter(); flyingHold.reset()
     tiltRoll = 0.0; tiltPitch = 0.0
     if (held == null) { roll = 0.0; pitch = 0.0; update() }
   }

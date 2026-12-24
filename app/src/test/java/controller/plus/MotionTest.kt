@@ -80,6 +80,20 @@ class MotionTest {
     return DeviceGravity.fromAndroid(floatArrayOf((9.81 * upX * c).toFloat(), (9.81 * upY * c).toFloat(), (9.81 * s).toFloat()))
   }
 
+  /** A game opens the cockpit while the phone still points at the TV: that is not the hold to fly from. */
+  @Test fun levelIsTheFirstFlyingHoldNotTheFirstReading() {
+    var hold = FlyingHold()
+    assertNull("aimed like a gun, on its long edge", hold.settle(0.0, 0.0, 0.0))
+    assertNull("and resting there", hold.settle(0.0, 1.0, 1.2))
+    assertNull("on its way", hold.settle(60.0, 30.0, 1.4))
+    assertNull(hold.settle(3.0, 44.0, 1.6))
+    assertNull("not at rest yet", hold.settle(2.0, 46.0, 1.8))
+    assertEquals(45.0, hold.settle(2.0, 45.0, 1.95)!!, 0.0)
+    hold = FlyingHold()
+    assertNull(hold.settle(0.0, 88.0, 0.0))
+    assertEquals("no flying hold in sight: the usual one", FlyingHold.USUAL, hold.settle(0.0, 88.0, 2.6)!!, 0.0)
+  }
+
   @Test fun levelIsStraightAheadInEveryRotation() {
     // ROTATION_90: the top of the phone to the left, so device +x points up.
     assertEquals(180.0, abs(Motion.screenAngle(held(1.0, 0.0))!!), 1e-9)

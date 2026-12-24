@@ -266,3 +266,28 @@ object Motion {
   /** How far the screen faces up (flight pitch), in degrees. */
   fun faceUpAngle(g: DeviceGravity) = Math.toDegrees(atan2(-g.z, hypot(g.x, g.y)))
 }
+
+/**
+ * Finds the hold a flight stick counts from. A game can open the cockpit while the phone still
+ * points at the TV, as a Remote does, so the first reading is often not how the player flies.
+ * Level is the first rest with the wings about level and the screen tipped toward the player.
+ * Without such a rest within two and a half seconds it is the usual hold. LEVEL sets any other.
+ */
+class FlyingHold {
+  private var since: Double? = null
+  private var rest: Pair<Double, Double>? = null
+  private var restAt = 0.0
+
+  /** Angles in degrees, time in seconds. The pitch that counts as level, once it is known. */
+  fun settle(roll: Double, pitch: Double, time: Double): Double? {
+    if (abs(roll) > 35) { reset(); return null }
+    val began = since ?: time.also { since = it }
+    if (rest?.let { abs(it.first - roll) > 6 || abs(it.second - pitch) > 6 } != false) { rest = roll to pitch; restAt = time }
+    if (pitch in 12.0..68.0 && time - restAt >= .3) return pitch
+    return if (time - began >= 2.5) USUAL else null
+  }
+
+  fun reset() { since = null; rest = null }
+
+  companion object { const val USUAL = 40.0 }
+}

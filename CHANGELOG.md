@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.3 (2026-12-24)
+
+- When a game opens the flight stick while your phone still points at the TV, the stick starts in the middle. Level is the way you first hold the phone to fly, and LEVEL sets it again at any time.
+
 ## 1.26.2 (2026-12-23)
 
 - The stick and buttons you hold stay held when a game changes their names.
