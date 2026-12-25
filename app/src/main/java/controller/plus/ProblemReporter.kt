@@ -34,11 +34,9 @@ class ProblemReporter(private val activity: Activity) {
     panel.lcd.show(parts)
     var attach=false
     var editing=false
-    // Whether Email report has opened the page for writing once: the next tap opens the mail app,
-    // where a report can be written too.
-    var asked=false
     fun note(title:String=tr("Review your report")) {
-      panel.note(title,tr("To: {0}",ProblemReport.EMAIL)+"\n"+tr("Add what happened with Edit.")+"\n"+
+      // Somebody who has never played is most often here for want of a code: where it is comes first.
+      panel.note(title,(if(Newcomer.here)Newcomer.scan()+"\n\n" else "")+tr("To: {0}",ProblemReport.EMAIL)+"\n"+tr("Add what happened with Edit.")+"\n"+
         (if(screenshot==null)tr("Controller picture unavailable.") else if(attach)tr("Controller picture on. LCD text hidden.") else tr("Controller picture off. LCD text hidden."))+
         "\n"+(if(mailApps.isEmpty())tr("No mail app. Use Copy report.") else tr("Email opens a draft to review.")))
     }
@@ -72,10 +70,11 @@ class ProblemReporter(private val activity: Activity) {
         panel.note.visibility=if(editing)View.GONE else View.VISIBLE
         keys()
       }
-      // The green key is the next step: write, then send.
-      val ready=written || asked
+      // The green key is the next step: write, then send. A report nobody wrote in tells nothing and
+      // the mail app sends it with one tap, so Email report opens it for writing until something is
+      // written.
       panel.actions(*buildList {
-        add(if(editing || ready)ControllerPanel.Action(if(editing)tr("Done editing") else tr("Edit report")){edit()}
+        add(if(editing || written)ControllerPanel.Action(if(editing)tr("Done editing") else tr("Edit report")){edit()}
           else ControllerPanel.Action(tr("Edit report"),ControllerPanel.Action.GO){edit()})
         if(!editing) {
           add(ControllerPanel.Action(if(attach)tr("Picture: On") else tr("Picture: Off"),enabled=screenshot!=null){attach=!attach;note();keys()})
@@ -83,8 +82,8 @@ class ProblemReporter(private val activity: Activity) {
           (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Controller+ problem report",panel.lcd.text))
           panel.note(tr("Report copied"),tr("Paste it into an email to {0}.",ProblemReport.EMAIL))
         })
-        if(mailApps.isNotEmpty())add(if(ready)ControllerPanel.Action(tr("Email report"),ControllerPanel.Action.GO){email()}
-          else ControllerPanel.Action(tr("Email report")){asked=true;edit()})
+        if(mailApps.isNotEmpty())add(if(written)ControllerPanel.Action(tr("Email report"),ControllerPanel.Action.GO){email()}
+          else ControllerPanel.Action(tr("Email report")){edit()})
         }
         add(ControllerPanel.Action(tr("Cancel")){panel.close()})
       }.toTypedArray())

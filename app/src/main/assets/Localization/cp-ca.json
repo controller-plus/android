@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Obtén Pro",
  "✦ Button sparks": "✦ Espurnes dels botons",
  "Get Pro to keep this look. Closing brings back your previous look.": "Obtén Pro per mantenir aquest aspecte. En tancar, tornarà l’anterior.",
- "Play for free. Pro adds custom looks, sounds and effects.": "Juga gratis. Amb Pro pots personalitzar l’aspecte i afegir sons i efectes."
+ "Play for free. Pro adds custom looks, sounds and effects.": "Juga gratis. Amb Pro pots personalitzar l’aspecte i afegir sons i efectes.",
+ "Open controller.plus on your computer": "Obre controller.plus a l’ordinador",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "Obre controller.plus a l’ordinador. Apunta amb el mòbil al codi QR d’aquella pàgina.",
+ "No QR code? See where to find it.": "No trobes el codi QR? Mira on és.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "Per a tots els altres jocs: l’app gratuïta per a Mac, Windows i Linux.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "Obre controller.plus a l’ordinador. Escriu el codi que hi ha sota el codi QR d’aquella pàgina.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "No s’ha trobat el codi. Obre controller.plus a l’ordinador. Fes servir el codi que hi ha sota el codi QR d’aquella pàgina.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Aquest codi no és de Controller+. Obre controller.plus a l’ordinador i escaneja el codi d’aquella pàgina.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "Prem LLEGEIX QR i apunta amb el mòbil al codi QR d’aquella pàgina.",
+ "Play. Friends scan the same code to join the game.": "Juga. Els amics escanegen el mateix codi per unir-se al joc."
 }

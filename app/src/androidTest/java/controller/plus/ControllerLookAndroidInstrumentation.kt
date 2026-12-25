@@ -320,8 +320,10 @@ class ControllerLookAndroidInstrumentation:Instrumentation() {
     addMonitor(monitor)
     try {
       main {call("reportProblem")};waitForIdleSync();click("Picture: Off")
-      // Nothing written: the first tap opens the report for writing, the second the mail app.
-      click("Email report");check(draft==null);click("Done editing");click("Email report")
+      // Nothing written: Email report opens the report for writing, however often it is tapped.
+      repeat(2) {click("Email report");check(draft==null);click("Done editing")}
+      click("Email report");main {(panel().lcd.words as EditText).let {it.setText("The wheel turns the wrong way\n"+it.text)}}
+      click("Done editing");click("Email report")
       val intent=draft?:error("Mail chooser missing")
       check(intent.getStringArrayExtra(Intent.EXTRA_EMAIL)?.single()==ProblemReport.EMAIL)
       check(intent.getStringExtra(Intent.EXTRA_TEXT)?.contains("What happened?")==true)

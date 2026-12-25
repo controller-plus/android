@@ -150,7 +150,7 @@ class JoinCodeInstrumentation : Instrumentation() {
     finishActivity()
     main {
       for (file in listOf("modes", "controller", "press-feedback", "remote")) targetContext.getSharedPreferences(file, 0).edit().clear().commit()
-      targetContext.getSharedPreferences(MainActivity::class.java.name, 0).edit().clear().putString("name", "Alex").putInt("birth.year", 1990).commit()  // an adult: no age question before the join (1.20.0)
+      targetContext.getSharedPreferences(MainActivity::class.java.name, 0).edit().clear().putString("name", "Alex").putInt("birth.year", 1990).putBoolean(Newcomer.KEY, true).commit()  // an adult: no age question before the join (1.20.0)
       ControllerMode.save(targetContext, ControllerMode.from(mode)); PressFeedback.get(targetContext).sound = PressFeedback.Sound.OFF
     }
     activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("mode", mode).putExtra("effects", false)) as MainActivity

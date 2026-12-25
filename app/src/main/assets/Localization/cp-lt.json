@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Įsigyti Pro",
  "✦ Button sparks": "✦ Mygtukų kibirkštys",
  "Get Pro to keep this look. Closing brings back your previous look.": "Įsigyk Pro, kad išlaikytum šią išvaizdą. Užvėrus grįš ankstesnė.",
- "Play for free. Pro adds custom looks, sounds and effects.": "Žaisk nemokamai. Su Pro gali keisti išvaizdą, naudoti garsus ir efektus."
+ "Play for free. Pro adds custom looks, sounds and effects.": "Žaisk nemokamai. Su Pro gali keisti išvaizdą, naudoti garsus ir efektus.",
+ "Open controller.plus on your computer": "Atidaryk controller.plus kompiuteryje",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "Atidaryk controller.plus kompiuteryje. Nukreipk telefoną į tame puslapyje esantį QR kodą.",
+ "No QR code? See where to find it.": "Nematai QR kodo? Pažiūrėk, kur jį rasti.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "Visiems kitiems tavo žaidimams: nemokama programėlė Mac, Windows ir Linux sistemoms.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "Atidaryk controller.plus kompiuteryje. Įvesk tame puslapyje po QR kodu esantį kodą.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "Kodas nerastas. Atidaryk controller.plus kompiuteryje. Naudok tame puslapyje po QR kodu esantį kodą.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Tai nėra Controller+ kodas. Atidaryk controller.plus kompiuteryje ir nuskaityk tame puslapyje esantį kodą.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "Paspausk SKENUOK QR ir nukreipk telefoną į tame puslapyje esantį QR kodą.",
+ "Play. Friends scan the same code to join the game.": "Žaiskite. Draugai prisijungia nuskaitydami tą patį kodą."
 }

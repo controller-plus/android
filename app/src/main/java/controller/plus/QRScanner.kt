@@ -43,8 +43,10 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
  }
  private val message=ControllerLCD(look).apply {
    title=tr("Scan QR")
-   text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")
+   text=instructions()
  }
+ /** Somebody without a code is told where it is, everybody else what to do with it. */
+ private fun instructions()=if(Newcomer.here)L10n.upper(Newcomer.scan()) else tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")
  override fun onCreate(state:Bundle?){
    super.onCreate(state)
    preview.surfaceTextureListener=this
@@ -103,10 +105,11 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
  private var codePanel:JoinCodePanel?=null
  private fun resume(){val session=capture?:return;val request=repeating?:return;runCatching{session.setRepeatingRequest(request,null,worker)}}
  private fun failed(code:String){if(wanted)main.post{
-   if(code=="S1"||code=="S4")message.text=StatusCatalog.of(code).shownLine
-   else message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME")+"\n"+StatusCatalog.of(code).shownLine
+   // A newcomer's S2 already says where the right code is.
+   if(code=="S1"||code=="S4"||Newcomer.here)message.text=StatusCatalog.of(code).shownLine
+   else message.text=instructions()+"\n"+StatusCatalog.of(code).shownLine
    console?.cameraOff(code=="S1");onProblem(code)}}
- private fun working(){main.post{message.text=tr("POINT THE CAMERA AT THE CODE ON YOUR COMPUTER OR GAME");console?.cameraOff(false)}}
+ private fun working(){main.post{message.text=instructions();console?.cameraOff(false)}}
  @SuppressLint("MissingPermission") private fun open(surface:SurfaceTexture){
    if(activity.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){failed("S1");return}
    val manager=activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager

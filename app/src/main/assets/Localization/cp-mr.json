@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Pro घ्या",
  "✦ Button sparks": "✦ बटणांच्या ठिणग्या",
  "Get Pro to keep this look. Closing brings back your previous look.": "हे रूप ठेवण्यासाठी Pro घ्या. बंद केल्यावर आधीचे रूप परत येईल.",
- "Play for free. Pro adds custom looks, sounds and effects.": "मोफत खेळा. Pro मध्ये रूप, आवाज आणि इफेक्ट्स बदलता येतात."
+ "Play for free. Pro adds custom looks, sounds and effects.": "मोफत खेळा. Pro मध्ये रूप, आवाज आणि इफेक्ट्स बदलता येतात.",
+ "Open controller.plus on your computer": "कॉम्प्युटरवर controller.plus उघडा",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "कॉम्प्युटरवर controller.plus उघडा. फोनचा कॅमेरा त्या पेजवर दिसणाऱ्या QR कोडकडे वळवा.",
+ "No QR code? See where to find it.": "QR कोड दिसत नाही? तो कुठे मिळेल ते पाहा.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "तुमच्या इतर सर्व गेमसाठी: Mac, Windows आणि Linux साठी मोफत ॲप.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "कॉम्प्युटरवर controller.plus उघडा. त्या पेजवर QR कोडखाली दिलेला कोड टाइप करा.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "कोड सापडला नाही. कॉम्प्युटरवर controller.plus उघडा. त्या पेजवर QR कोडखाली दिलेला कोड वापरा.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "हा कोड Controller+ चा नाही. कॉम्प्युटरवर controller.plus उघडा आणि त्या पेजवर दिसणारा कोड स्कॅन करा.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "QR स्कॅन बटण दाबा आणि फोनचा कॅमेरा त्या पेजवर दिसणाऱ्या QR कोडकडे वळवा.",
+ "Play. Friends scan the same code to join the game.": "खेळा. मित्र तोच कोड स्कॅन करून गेममध्ये सामील होतात."
 }

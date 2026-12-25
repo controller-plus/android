@@ -145,7 +145,9 @@ class AppGuide(context:Context, private val pro:Boolean, scan:Boolean, private v
   private fun select(key:ControllerKey,on:Boolean){key.isSelected=on;key.setTextColor(Colors.hex(if(on)"#ffd875" else "#f4edde"))}
   private fun key(title:String,action:(ControllerKey)->Unit)=ControllerKey(context,title).apply {setOnClickListener {action(this)}}
   private fun welcome(scan:Boolean):Page {
-    val page=Page("Welcome",tr("Your phone is a controller."),tr("Scan the QR code in a game or the Controller+ computer app. Use the phone's buttons, sticks and motion to play."))
+    val page=Page("Welcome",tr("Your phone is a controller."),listOf("1. "+Newcomer.home(),
+      "2. "+tr("Press SCAN QR and point your phone at the QR code on that page."),"3. "+tr("Play. Friends scan the same code to join the game."),"",
+      tr("For all your other games: the free app for Mac, Windows and Linux."),"controller.plus/downloads").joinToString("\n"))
     val p=pad("classic",tr("PLAYER {0}",1),tr("SAME WI-FI")+" · 4 MS");phone(page,p);page.tick=presser(p)
     if(scan)page.actions=listOf(key(tr("SCAN QR")){onClose();onScan()})
     return page

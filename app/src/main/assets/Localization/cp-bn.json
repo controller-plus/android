@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Pro নাও",
  "✦ Button sparks": "✦ বাটনের ঝিলিক",
  "Get Pro to keep this look. Closing brings back your previous look.": "এই সাজ রাখতে Pro নাও। বন্ধ করলে আগের সাজ ফিরে আসবে।",
- "Play for free. Pro adds custom looks, sounds and effects.": "বিনামূল্যে খেলো। Pro দিয়ে নিজের মতো সাজাও, সাউন্ড ও ইফেক্ট যোগ করো।"
+ "Play for free. Pro adds custom looks, sounds and effects.": "বিনামূল্যে খেলো। Pro দিয়ে নিজের মতো সাজাও, সাউন্ড ও ইফেক্ট যোগ করো।",
+ "Open controller.plus on your computer": "কম্পিউটারে controller.plus খোলো",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "কম্পিউটারে controller.plus খোলো। ওই পেজের QR কোডের দিকে ফোনটা ধরো।",
+ "No QR code? See where to find it.": "QR কোড খুঁজে পাচ্ছ না? কোথায় পাবে দেখে নাও।",
+ "For all your other games: the free app for Mac, Windows and Linux.": "তোমার বাকি সব গেমের জন্য: Mac, Windows ও Linux-এর ফ্রি অ্যাপ।",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "কম্পিউটারে controller.plus খোলো। ওই পেজে QR কোডের নিচে যে কোডটা আছে, সেটা লেখো।",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "কোড পাওয়া যায়নি। কম্পিউটারে controller.plus খোলো। ওই পেজে QR কোডের নিচে যে কোডটা আছে, সেটা ব্যবহার করো।",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "এই কোডটা Controller+ অ্যাপের জন্য নয়। কম্পিউটারে controller.plus খোলো আর ওই পেজের কোডটা স্ক্যান করো।",
+ "Press SCAN QR and point your phone at the QR code on that page.": "QR স্ক্যান চাপো আর ওই পেজের QR কোডের দিকে ফোনটা ধরো।",
+ "Play. Friends scan the same code to join the game.": "খেলুন। বন্ধুরা একই কোড স্ক্যান করে গেমে যোগ দিতে পারেন।"
 }

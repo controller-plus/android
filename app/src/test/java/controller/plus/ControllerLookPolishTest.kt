@@ -139,7 +139,9 @@ class ControllerLookPolishTest {
     val ink = { s: String, size: Float -> face.width(s, size) * 1.1f }
     val words = { s: String -> s.split(' ', '\u00A0').filter { it.isNotEmpty() } }
     try {
-      for (language in listOf("en", "tr", "de", "pl", "fr")) {
+      // Both lines of the strip: where a code is for a newcomer, the free app for everybody else.
+      for (newcomer in listOf(true, false)) for (language in listOf("en", "tr", "de", "pl", "fr")) {
+        Newcomer.here = newcomer
         L10n.use(if (language == "en") L10n.ENGLISH else L10n.parse(language, File("src/main/assets/Localization/cp-$language.json").readText()))
         val text = DesktopLink.scannerLine()
         for (width in listOf(256f, 296f, 320f, 329f, 348f, 323f, 466f)) {
@@ -151,17 +153,13 @@ class ControllerLookPolishTest {
           if (lines.size == 2) assertTrue(at, size <= 9f && words(lines.last()).size > 1)
         }
       }
-      // English keeps its one line on a 360 dp phone, as before; Turkish there takes two, the
-      // last ending UYGULAMAYI İNDİR.
-      L10n.use(L10n.ENGLISH)
-      assertEquals(1, ScannerGeometry.printedLine(DesktopLink.scannerLine(), 296f, 20f, ink).first.size)
-      L10n.use(L10n.parse("tr", File("src/main/assets/Localization/cp-tr.json").readText()))
-      val turkish = ScannerGeometry.printedLine(DesktopLink.scannerLine(), 296f, 20f, ink).first
-      assertEquals(2, turkish.size)
-      assertTrue("$turkish", turkish[1].endsWith("uygulamayı\u00A0indir."))
+      // On a 360 dp phone a newcomer's line is one large line in English.
+      L10n.use(L10n.ENGLISH); Newcomer.here = true
+      val (newcomer, size) = ScannerGeometry.printedLine(DesktopLink.scannerLine(), 296f, 20f, ink)
+      assertEquals(listOf("No QR code? See where to find it."), newcomer.map { it.replace('\u00A0', ' ') }); assertTrue("$size", size >= 12f)
       // No room to break: one line.
       assertNull(ScannerGeometry.halves("Linux.", ink))
-    } finally { L10n.use(L10n.ENGLISH) }
+    } finally { L10n.use(L10n.ENGLISH); Newcomer.here = false }
   }
 
   /** A TrueType font's advance widths: its Unicode cmap (format 4) and hmtx tables. */

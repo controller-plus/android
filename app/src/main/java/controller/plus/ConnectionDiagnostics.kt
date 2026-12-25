@@ -57,7 +57,7 @@ object StatusCatalog {
     var args: List<Any> = emptyList()
     val text = when (code) {
       "S1" -> "The camera is off for Controller+. Open Settings to allow it, or press ENTER CODE."
-      "S2" -> "That QR code is not a Controller+ code. Scan the code on the game or computer screen."
+      "S2" -> if (Newcomer.here) Newcomer.OTHER_CODE else "That QR code is not a Controller+ code. Scan the code on the game or computer screen."
       "S3" -> "This code has expired. Scan the code that is on the screen now."
       "S4" -> "The camera could not open. Close other camera apps, or press ENTER CODE."
       "J1" -> "Waiting for your computer to let you in. Click Let in next to this phone on the computer."

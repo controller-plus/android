@@ -958,8 +958,12 @@ class LCDScreen(context: Context) : View(context) {
     if (detailLines.isNotEmpty()) {
       val d = t * 0.7f
       y += t * 0.3f
+      // One sentence, one size: the longer line's, where a language needs more than the width.
+      font(d, false)
+      val widest = detailLines.maxOf { text.measureText(it) }
+      val size = if (widest > box.width()) d * box.width() * 0.99f / widest else d
       for (line in detailLines) {
-        drawLine(c, line, RectF(box.left, y, box.right, y + d * 1.3f), d, Paint.Align.CENTER, bold = false, squeeze = true)
+        drawLine(c, line, RectF(box.left, y, box.right, y + d * 1.3f), size, Paint.Align.CENTER, bold = false, squeeze = true)
         y += d * 1.3f
       }
     }

@@ -11,14 +11,14 @@ import android.net.Uri
 internal object DesktopLink {
   const val SHARE_TEXT = "Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share"
   const val OPEN_URL = "https://controller.plus/?ref=app-open"
-  /** The scanner's line above its keys while no computer is saved. */
-  const val SCANNER_LINE = "No computer yet? Get the free app for Mac, Windows and Linux."
+  /** The scanner's line above its keys while no computer is saved: the free app, for everybody who has played. */
+  const val SCANNER_LINE = "For all your other games: the free app for Mac, Windows and Linux."
   /** WEBSITE / APP's own teal: no other key uses it. */
   const val TEAL = "#18b4c8"
   @Volatile var launcher: ((Intent) -> Unit)? = null
 
-  /** [SCANNER_LINE] in the player's language. */
-  fun scannerLine() = tr("No computer yet? Get the free app for Mac, Windows and Linux.")
+  /** The line in the player's language: where a code is for somebody who has never played, else [SCANNER_LINE]. */
+  fun scannerLine() = if (Newcomer.here) Newcomer.sign() else tr("For all your other games: the free app for Mac, Windows and Linux.")
   /** [SHARE_TEXT] in the player's language; the link is always the same. */
   fun shareText() = tr("Turn your phone into a gamepad: get the free Controller+ desktop app at {0}", "https://controller.plus/?ref=app-share")
   fun shareIntent(): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText())

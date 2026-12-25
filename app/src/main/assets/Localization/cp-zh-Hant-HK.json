@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ 升級至 Pro",
  "✦ Button sparks": "✦ 按鍵火花",
  "Get Pro to keep this look. Closing brings back your previous look.": "升級至 Pro 即可保留這個外觀。關閉後會回復之前的外觀。",
- "Play for free. Pro adds custom looks, sounds and effects.": "免費玩遊戲。Pro 讓你自訂外觀，並提供音效和特效。"
+ "Play for free. Pro adds custom looks, sounds and effects.": "免費玩遊戲。Pro 讓你自訂外觀，並提供音效和特效。",
+ "Open controller.plus on your computer": "在電腦開啟 controller.plus",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "在電腦開啟 controller.plus，然後用手機鏡頭對準網頁上的 QR Code。",
+ "No QR code? See where to find it.": "找不到 QR Code？看看在哪裏可以找到。",
+ "For all your other games: the free app for Mac, Windows and Linux.": "玩其他所有遊戲，可使用支援 Mac、Windows 及 Linux 的免費應用程式。",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "在電腦開啟 controller.plus，輸入網頁上 QR Code 下方的代碼。",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "找不到代碼。請在電腦開啟 controller.plus，使用網頁上 QR Code 下方的代碼。",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "這不是 Controller+ 的 QR Code。請在電腦開啟 controller.plus，掃描網頁上的 QR Code。",
+ "Press SCAN QR and point your phone at the QR code on that page.": "按下掃描 QR 按鈕，然後用手機鏡頭對準電腦網頁上的 QR Code。",
+ "Play. Friends scan the same code to join the game.": "開始遊玩。朋友可掃描同一個 QR Code 加入遊戲。"
 }

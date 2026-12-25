@@ -22,7 +22,7 @@ class DesktopLinkTest {
   @Test fun theWordsAreTheSameOnBothApps() {
     assertEquals("Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share", DesktopLink.SHARE_TEXT)
     assertEquals("https://controller.plus/?ref=app-open", DesktopLink.OPEN_URL)
-    assertEquals("No computer yet? Get the free app for Mac, Windows and Linux.", DesktopLink.SCANNER_LINE)
+    assertEquals("For all your other games: the free app for Mac, Windows and Linux.", DesktopLink.SCANNER_LINE)
     assertEquals("#18b4c8", DesktopLink.TEAL)
   }
 

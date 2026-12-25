@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ 获取 Pro",
  "✦ Button sparks": "✦ 按键火花",
  "Get Pro to keep this look. Closing brings back your previous look.": "获取 Pro 即可保留这个外观。关闭后将恢复之前的外观。",
- "Play for free. Pro adds custom looks, sounds and effects.": "免费玩游戏。Pro 支持自定义外观，并提供音效和特效。"
+ "Play for free. Pro adds custom looks, sounds and effects.": "免费玩游戏。Pro 支持自定义外观，并提供音效和特效。",
+ "Open controller.plus on your computer": "在电脑上打开 controller.plus",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "在电脑上打开 controller.plus，然后用手机摄像头对准网页上的二维码。",
+ "No QR code? See where to find it.": "找不到二维码？看看在哪里能找到。",
+ "For all your other games: the free app for Mac, Windows and Linux.": "玩其他所有游戏，可使用适用于 Mac、Windows 和 Linux 的免费应用。",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "在电脑上打开 controller.plus，输入网页上二维码下方的代码。",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "找不到代码。请在电脑上打开 controller.plus，使用网页上二维码下方的代码。",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "这不是 Controller+ 的二维码。请在电脑上打开 controller.plus，扫描网页上的二维码。",
+ "Press SCAN QR and point your phone at the QR code on that page.": "按下扫 QR 码按钮，用手机摄像头对准电脑网页上的二维码。",
+ "Play. Friends scan the same code to join the game.": "开始游戏。好友扫描同一个二维码即可加入。"
 }

@@ -118,8 +118,8 @@ internal object JoinCode {
     /** [message] (one of the above, the English the code checks) as the player reads it; [name]
      *  is the computer a found code joins, in capitals by the name rule ([L10n.nameCapitals]). */
     fun shown(message: String, name: String?): String = when (message) {
-      PROMPT -> tr("TYPE THE CODE UNDER THE QR")
-      NOT_FOUND -> tr("CODE NOT FOUND. CHECK IT ON YOUR COMPUTER.")
+      PROMPT -> if (Newcomer.here) L10n.upper(Newcomer.type()) else tr("TYPE THE CODE UNDER THE QR")
+      NOT_FOUND -> if (Newcomer.here) L10n.upper(Newcomer.notFound()) else tr("CODE NOT FOUND. CHECK IT ON YOUR COMPUTER.")
       LIMITED -> tr("TOO MANY TRIES. WAIT A MINUTE.")
       OFFLINE -> tr("NO INTERNET. SCAN THE QR INSTEAD.")
       CHECKING -> tr("CHECKING THE CODE…")

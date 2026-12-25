@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Купить Pro",
  "✦ Button sparks": "✦ Искры кнопок",
  "Get Pro to keep this look. Closing brings back your previous look.": "Купи Pro, чтобы сохранить этот вид. При закрытии вернётся прежний.",
- "Play for free. Pro adds custom looks, sounds and effects.": "Играй бесплатно. С Pro можно настроить вид, звуки и эффекты."
+ "Play for free. Pro adds custom looks, sounds and effects.": "Играй бесплатно. С Pro можно настроить вид, звуки и эффекты.",
+ "Open controller.plus on your computer": "Открой controller.plus на компьютере",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "Открой controller.plus на компьютере. Наведи камеру телефона на QR-код на этой странице.",
+ "No QR code? See where to find it.": "Не видишь QR-код? Посмотри, где его найти.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "Для всех остальных игр: бесплатное приложение для Mac, Windows и Linux.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "Открой controller.plus на компьютере. Введи код, который указан под QR-кодом на этой странице.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "Код не найден. Открой controller.plus на компьютере. Используй код, который указан под QR-кодом на этой странице.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Это не код Controller+. Открой controller.plus на компьютере и отсканируй код на этой странице.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "Нажми СКАН QR и наведи камеру телефона на QR-код на этой странице.",
+ "Play. Friends scan the same code to join the game.": "Играйте. Друзья могут отсканировать тот же код, чтобы присоединиться."
 }

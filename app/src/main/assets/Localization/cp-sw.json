@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Pata Pro",
  "✦ Button sparks": "✦ Cheche za vitufe",
  "Get Pro to keep this look. Closing brings back your previous look.": "Pata Pro ili ubaki na mwonekano huu. Ukifunga, wa awali utarudi.",
- "Play for free. Pro adds custom looks, sounds and effects.": "Cheza bila malipo. Pro hukupa mwonekano upendao, sauti na madoido."
+ "Play for free. Pro adds custom looks, sounds and effects.": "Cheza bila malipo. Pro hukupa mwonekano upendao, sauti na madoido.",
+ "Open controller.plus on your computer": "Fungua controller.plus kwenye kompyuta yako",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "Fungua controller.plus kwenye kompyuta yako. Elekeza kamera ya simu yako kwenye msimbo wa QR ulio kwenye ukurasa huo.",
+ "No QR code? See where to find it.": "Huoni msimbo wa QR? Angalia mahali pa kuupata.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "Kwa michezo yako mingine yote: programu ya bure ya Mac, Windows na Linux.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "Fungua controller.plus kwenye kompyuta yako. Andika msimbo ulio chini ya msimbo wa QR kwenye ukurasa huo.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "Msimbo haujapatikana. Fungua controller.plus kwenye kompyuta yako. Tumia msimbo ulio chini ya msimbo wa QR kwenye ukurasa huo.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Huu si msimbo wa Controller+. Fungua controller.plus kwenye kompyuta yako na uchanganue msimbo ulio kwenye ukurasa huo.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "Bonyeza SKANI QR na uelekeze kamera ya simu yako kwenye msimbo wa QR ulio kwenye ukurasa huo.",
+ "Play. Friends scan the same code to join the game.": "Cheza. Marafiki huchanganua msimbo huo ili kujiunga na mchezo."
 }

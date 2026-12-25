@@ -40,10 +40,10 @@ class JoinCodeLayoutTest {
   }
 
   @Test fun theCellsStayReadableInsideTheGlass() {
-    for ((w, h) in screens) {
+    for ((w, h) in screens) for (sentence in listOf(false, true)) {
       val f = JoinCodeLayout.of(w, h)
-      val p = CodeScreenGeometry.of(f.screen.width() / f.zoom, f.screen.height() / f.zoom)
-      val label = "$w x $h"
+      val p = CodeScreenGeometry.of(f.screen.width() / f.zoom, f.screen.height() / f.zoom, sentence)
+      val label = "$w x $h, sentence $sentence"
       assertEquals(6, p.cells.size)
       for (cell in p.cells) {
         assertTrue("$label: cell inside the glass", inside(p.glass, cell))
@@ -53,6 +53,15 @@ class JoinCodeLayoutTest {
       assertTrue("$label: the message has room", p.message.height() >= 16f && p.message.width() >= 100f && inside(p.glass, p.message))
       assertTrue("$label: the message sits above or beside the cells", p.message.bottom <= p.cells[0].top || p.message.right <= p.cells[0].left)
       p.heading?.let { assertTrue("$label: heading above the message", it.bottom <= p.message.top && inside(p.glass, it)) }
+    }
+  }
+
+  @Test fun aNewcomersSentenceHasTwoLinesOnAPhoneHeldSideways() {
+    for ((w, h) in screens) if (w >= 640f && h >= 360f) {
+      val f = JoinCodeLayout.of(w, h)
+      val p = CodeScreenGeometry.of(f.screen.width() / f.zoom, f.screen.height() / f.zoom, sentence = true)
+      assertTrue("$w x $h: ${p.message.height()} dp over the cells", p.message.height() >= 30f && p.message.bottom <= p.cells[0].top)
+      assertTrue("$w x $h: the whole glass wide (${p.message.width()})", p.message.width() >= 280f)
     }
   }
 

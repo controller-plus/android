@@ -351,7 +351,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       }
     }
     // Once per new pairing; a reconnect or a return from the background is the same game.
-    session.onJoined = { Analytics.track("join") }
+    session.onJoined = {
+      Analytics.track("join")
+      Newcomer.here = false; prefs.edit().putBoolean(Newcomer.KEY, true).apply()
+    }
     session.onPing = { route, ms -> Perf.ping(route, ms) }
     session.onRetry = { Perf.reconnect() }
     session.onResumed = { root.welcome(L10n.formatParts("Welcome back, {0}", arrayOf(L10n.playerPart(playerNameSetting())))) }
@@ -915,6 +918,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** What the home knows about remembered computers: how many, and the one played on last. */
   private fun refreshBayComputers() {
     val list = session.computers.all()
+    val newcomer = list.isEmpty() && !prefs.getBoolean(Newcomer.KEY, false)
+    if (newcomer != Newcomer.here) { Newcomer.here = newcomer; bay.refresh() }
     bay.computers = list.size
     bay.lastComputer = list.firstOrNull()?.name
   }

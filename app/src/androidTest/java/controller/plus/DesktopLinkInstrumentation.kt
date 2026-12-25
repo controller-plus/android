@@ -70,6 +70,21 @@ class DesktopLinkInstrumentation : Instrumentation() {
   }
   private fun events(): List<JSONObject> = main { (Analytics::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue).next().events.map(::JSONObject).filter { it.optString("n").startsWith("desktop_link") } }
   private fun clearEvents() = main { (Analytics::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(Analytics) as EventQueue).clear() }
+  /** Usage data on, sending to nowhere on this phone, so the queue keeps every event to read. The app sets its own address when it starts, so this comes after each start. */
+  private fun recordEvents(on: Boolean = true) {
+    main {
+      Analytics::class.java.getDeclaredField("endpoint").apply { isAccessible = true }.set(Analytics, "http://127.0.0.1:48792/events")
+      Analytics::class.java.getDeclaredField("install").apply { isAccessible = true }.set(Analytics, "00000000000000000000000000000002")
+      Analytics.enabled = on
+    }
+    clearEvents()
+  }
+  /** What a screen reader finds, the controller's drawn keys included. */
+  private fun spoken(text: String): Boolean {
+    fun inside(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean = node != null &&
+      (node.contentDescription?.toString() == text || node.text?.toString() == text || (0 until node.childCount).any { inside(node.getChild(it)) })
+    return inside(uiAutomation.rootInActiveWindow)
+  }
   private fun opened() = intents.any { it.action == Intent.ACTION_VIEW && it.dataString == "https://controller.plus/?ref=app-open" }
   private fun shared() = intents.any { it.action == Intent.ACTION_SEND && it.type == "text/plain" && it.getStringExtra(Intent.EXTRA_TEXT) == "Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share" }
   private fun counted(name: String, surface: String) = events().any { it.optString("n") == name && it.optJSONObject("p")?.optString("surface") == surface }
@@ -80,11 +95,10 @@ class DesktopLinkInstrumentation : Instrumentation() {
     case("$name: the settings console has WEBSITE / APP and SHARE beside Get Pro") {
       val l = main { pad().layout }
       checkNotNull(l.websiteKey) { "No WEBSITE / APP key" }; checkNotNull(l.shareKey) { "No SHARE key" }; checkNotNull(l.proKey) { "No Get Pro key" }
-      val root = uiAutomation.rootInActiveWindow
-      check(root?.findAccessibilityNodeInfosByText("Website and app")?.isNotEmpty() == true && root.findAccessibilityNodeInfosByText("Share the app link")?.isNotEmpty() == true) { "Keys not accessible" }
+      check(spoken("Website and app") && spoken("Share the app link")) { "Keys not accessible" }
     }
     capture("settings-$name")
-    clearEvents(); intents.clear()
+    recordEvents(); intents.clear()
     tapKey(true)
     case("$name: WEBSITE / APP opens exactly the agreed page, counted") { check(opened()) { intents.joinToString() }; check(counted("desktop_link_open", "settings")) { events().toString() } }
     tapKey(false)
@@ -95,9 +109,14 @@ class DesktopLinkInstrumentation : Instrumentation() {
     val computers = main { (field("session") as ControllerSession).computers }
     check(main { computers.all().isEmpty() }) { "Start with no saved computer" }
     launch("gamepad", false)
-    clearEvents(); intents.clear()
+    recordEvents(); intents.clear()
     main { call("openScanner") }
-    await("scanner") { uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("POINT THE CAMERA")?.isNotEmpty() == true }
+    // Never in a game, no saved computer: the scanner says where a code is.
+    await("scanner") { uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("POINT YOUR PHONE AT THE QR CODE ON THAT PAGE")?.isNotEmpty() == true }
+    case("A newcomer reads where the code is, on the glass and beside the keys") {
+      check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("OPEN CONTROLLER.PLUS ON YOUR COMPUTER")?.isNotEmpty() == true) { "Not on the glass" }
+      check(main { DesktopLink.scannerLine() } == "No QR code? See where to find it.") { DesktopLink.scannerLine() }
+    }
     case("No saved computer: the scanner shows WEBSITE / APP and SHARE") {
       val root = uiAutomation.rootInActiveWindow
       check(root?.findAccessibilityNodeInfosByText("WEBSITE / APP")?.isNotEmpty() == true && root.findAccessibilityNodeInfosByText("Share the app link")?.isNotEmpty() == true)
@@ -111,7 +130,7 @@ class DesktopLinkInstrumentation : Instrumentation() {
     }
     uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); settle()
     val computer = RememberedComputer("desktop-link-check", "Studio Mac", "macOS", "192.168.1.20", 49155, "/ws", "67e6c3bf1b24fcd84e70a00f198ee3b3500fe36fe9742291c7dc374adc221ab3", "http://192.168.1.20:49156", 0L)
-    main { computers.save(computer, "s".repeat(43)) }
+    main { computers.save(computer, "s".repeat(43)); call("refreshBayComputers") }
     try {
       main { call("openScanner") }
       await("scanner") { uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("POINT THE CAMERA")?.isNotEmpty() == true }
@@ -140,15 +159,14 @@ class DesktopLinkInstrumentation : Instrumentation() {
       settings("remote", true, "upright")
       scanner()
       // Usage data off: the keys still work, nothing is counted.
-      main { Analytics.enabled = false }
-      launch("gamepad", false); openSettings(); intents.clear(); tapKey(true); tapKey(false)
+      launch("gamepad", false); openSettings(); recordEvents(on = false); intents.clear(); tapKey(true); tapKey(false)
       case("Usage data off: the keys work and nothing is counted") { check(opened() && shared()); check(events().isEmpty()) { events().toString() } }
       result.putBoolean("passed", failures.isEmpty()); if (failures.isEmpty()) code = Activity.RESULT_OK
     } catch (t: Throwable) { failures.add("Stopped: ${t.stackTraceToString().take(1500)}") }
     finally {
       runCatching { finishActivity() }
       DesktopLink.launcher = null
-      main { endpoint.set(Analytics, oldEndpoint); install.set(Analytics, oldInstall); clearEvents(); Analytics.enabled = wasEnabled }
+      main { endpoint.set(Analytics, oldEndpoint); install.set(Analytics, oldInstall) }; clearEvents(); main { Analytics.enabled = wasEnabled }
       for ((name, values) in kept) {
         val editor = targetContext.getSharedPreferences(name, 0).edit().clear()
         for ((key, value) in values) when (value) { is String -> editor.putString(key, value); is Boolean -> editor.putBoolean(key, value); is Int -> editor.putInt(key, value); is Long -> editor.putLong(key, value); is Float -> editor.putFloat(key, value); is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet()) }

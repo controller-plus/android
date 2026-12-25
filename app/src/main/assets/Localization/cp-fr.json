@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Passer à Pro",
  "✦ Button sparks": "✦ Étincelles des boutons",
  "Get Pro to keep this look. Closing brings back your previous look.": "Passez à Pro pour garder ce style. Si vous fermez, l’ancien revient.",
- "Play for free. Pro adds custom looks, sounds and effects.": "Jouez gratuitement. Pro ajoute des styles personnalisés, des sons et des effets."
+ "Play for free. Pro adds custom looks, sounds and effects.": "Jouez gratuitement. Pro ajoute des styles personnalisés, des sons et des effets.",
+ "Open controller.plus on your computer": "Ouvre controller.plus sur ton ordinateur",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "Ouvre controller.plus sur ton ordinateur. Pointe ton téléphone vers le code QR de cette page.",
+ "No QR code? See where to find it.": "Tu ne vois pas le code QR ? Découvre où le trouver.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "Pour tous tes autres jeux : l’appli gratuite pour Mac, Windows et Linux.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "Ouvre controller.plus sur ton ordinateur. Saisis le code qui se trouve sous le code QR sur cette page.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "Code introuvable. Ouvre controller.plus sur ton ordinateur. Utilise le code qui se trouve sous le code QR sur cette page.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Ce code n’est pas un code Controller+. Ouvre controller.plus sur ton ordinateur et scanne le code de cette page.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "Appuie sur SCAN QR et pointe ton téléphone vers le code QR de cette page.",
+ "Play. Friends scan the same code to join the game.": "Jouez. Vos amis scannent le même code pour rejoindre la partie."
 }

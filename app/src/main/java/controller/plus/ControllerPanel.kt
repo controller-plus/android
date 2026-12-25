@@ -342,7 +342,8 @@ class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolea
       var screenTop=shell.top+inset
       if(note.visibility==VISIBLE) {
         note.text=if(h<360)noteBody.replace('\n',' ') else noteBody
-        val nh=if(h<360)64f else if(h<420)76f else 108f
+        // The heading and at least two whole lines.
+        val nh=if(h<360)68f else if(h<420)76f else 108f
         put(note,left,screenTop,end-left,nh);screenTop+=nh+gap
       }
       val contentBottom=actionTop-gap

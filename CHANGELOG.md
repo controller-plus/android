@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.29.0 (2026-12-26)
+
+- **New here? The app tells you where the QR code is.** Open controller.plus on your computer and scan the code on that page. You see it on the controller's screen, over the camera, where you type a code and on the first page of the guide, until you have joined your first game.
+- **WEBSITE / APP** in the scanner opens a page with the same steps. It can also send the link to your computer.
+- When you scan or type a code that isn't ours, the app says where to find the right one.
+- **Report a problem** opens your mail app once you have written what happened.
+
 ## 1.28.2 (2026-12-24)
 
 - When our server restarts, for example for an update, the display says that the app is reconnecting, and it takes your seat again by itself. Before, it said that the game had closed the connection.

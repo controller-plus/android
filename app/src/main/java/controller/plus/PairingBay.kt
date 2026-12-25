@@ -61,7 +61,7 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
   fun refresh() {
     if (!active) return
     val next = when (val current = mode) {
-      Mode.Pair -> LCDPrompt(tr("Scan QR code"), tr("on your game or computer"), lastComputer?.let { tr("play on {0}", it) } ?: "",
+      Mode.Pair -> LCDPrompt(tr("Scan QR code"), if (Newcomer.here) Newcomer.home() else tr("on your game or computer"), lastComputer?.let { tr("play on {0}", it) } ?: "",
         footerKey = lastComputer != null, pointsAtScanKey = true,
         footerParts = lastComputer?.let { L10n.formatParts("play on {0}", arrayOf(L10n.Name(it))) }) { onScan() }
       is Mode.Waiting -> LCDPrompt(current.game, tr("Waiting for the game"), tr("Tap here to leave"), titleIsName = current.isName) { onLeave() }

@@ -1940,5 +1940,14 @@
  "★ Get Pro": "★ Pro 구매",
  "✦ Button sparks": "✦ 버튼 불꽃",
  "Get Pro to keep this look. Closing brings back your previous look.": "이 디자인을 유지하려면 Pro를 구매하세요. 닫으면 이전 디자인으로 돌아가요.",
- "Play for free. Pro adds custom looks, sounds and effects.": "무료로 플레이하세요. Pro에서는 디자인을 꾸미고 사운드와 효과를 사용할 수 있어요."
+ "Play for free. Pro adds custom looks, sounds and effects.": "무료로 플레이하세요. Pro에서는 디자인을 꾸미고 사운드와 효과를 사용할 수 있어요.",
+ "Open controller.plus on your computer": "컴퓨터에서 controller.plus 사이트를 여세요",
+ "Open controller.plus on your computer. Point your phone at the QR code on that page.": "컴퓨터에서 controller.plus 사이트를 여세요. 그 페이지에 있는 QR 코드에 휴대폰 카메라를 비추세요.",
+ "No QR code? See where to find it.": "QR 코드가 안 보이나요? 어디에 있는지 확인해 보세요.",
+ "For all your other games: the free app for Mac, Windows and Linux.": "다른 모든 게임을 위한 Mac, Windows, Linux용 무료 앱.",
+ "Open controller.plus on your computer. Type the code under the QR code on that page.": "컴퓨터에서 controller.plus 사이트를 여세요. 그 페이지에서 QR 코드 아래에 있는 코드를 입력하세요.",
+ "Code not found. Open controller.plus on your computer. Use the code under the QR code on that page.": "코드를 찾을 수 없어요. 컴퓨터에서 controller.plus 사이트를 여세요. 그 페이지에서 QR 코드 아래에 있는 코드를 사용하세요.",
+ "This is not a Controller+ code. Open controller.plus on your computer and scan the code on that page.": "Controller+ 코드가 아니에요. 컴퓨터에서 controller.plus 사이트를 열고 그 페이지에 있는 코드를 스캔하세요.",
+ "Press SCAN QR and point your phone at the QR code on that page.": "QR 스캔 버튼을 누르고 그 페이지에 있는 QR 코드에 휴대폰 카메라를 비추세요.",
+ "Play. Friends scan the same code to join the game.": "플레이하세요. 친구도 같은 코드를 스캔해 게임에 참가할 수 있습니다."
 }

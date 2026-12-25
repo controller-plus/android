@@ -201,6 +201,8 @@ internal object CodeScreenGeometry {
   /** A cell is a little taller than wide, like the digits of a real LCD. */
   private const val ASPECT = .84f
   private const val TALLEST = 96f
+  /** Two lines at 10 dp. */
+  private const val SENTENCE = 30f
   data class Parts(val glass: Box, val heading: Box?, val message: Box, val cells: List<Box>)
 
   private fun gap(width: Float) = max(4f, min(10f, width / 6 * .14f))
@@ -212,26 +214,29 @@ internal object CodeScreenGeometry {
     return BEZEL * 2 + 11f + 14f + 4f + 34f + 10f + cell + 11f
   }
 
-  fun of(w: Float, h: Float): Parts {
+  /** [sentence]: the message says where a code is ([Newcomer]) and needs two lines at a readable size. */
+  fun of(w: Float, h: Float, sentence: Boolean = false): Parts {
     val glass = Box(BEZEL, BEZEL, w - BEZEL, h - BEZEL)
     // At its full height the screen has its ENTER CODE heading and roomy margins; shorter (a phone
     // held sideways), it gives that room to the cells.
     val roomy = h >= idealHeight(w) - 1f
     val pad = if (roomy) 11f else if (h < 90f) 5f else 7f
     val inner = Box(glass.left + pad, glass.top + pad, glass.right - pad, glass.bottom - pad)
-    val over = over(glass, inner, roomy)
-    if (roomy) return over
+    val over = over(glass, inner, roomy, sentence)
+    if (roomy || sentence && over.message.height() >= SENTENCE) return over
     // Cramped: the message beside the cells instead, when that gives larger cells and it a fair column.
     val beside = beside(glass, inner)
     return if (beside.message.width() >= 100f && beside.cells[0].height() > over.cells[0].height() + 1f) beside else over
   }
 
   /** The message over the cells. */
-  private fun over(glass: Box, inner: Box, roomy: Boolean): Parts {
+  private fun over(glass: Box, inner: Box, roomy: Boolean, sentence: Boolean): Parts {
     val heading = if (roomy) Box(inner.left, inner.top, inner.right, inner.top + 14f) else null
     val messageTop = heading?.let { it.bottom + 4f } ?: inner.top
-    // Two lines of message; cramped, one when the width holds the longest at 8 or 9 sp (34 em, measured).
-    val cramped = if (inner.width() >= 280f) 20f else min(34f, max(16f, (inner.bottom - messageTop) * .36f))
+    // Two lines of message; cramped, one when the width holds the longest at 8 or 9 sp (34 em, measured),
+    // but both for a sentence while the cells stay 40 dp tall.
+    val cramped = if (inner.width() < 280f) min(34f, max(16f, (inner.bottom - messageTop) * .36f))
+      else if (sentence && inner.height() >= SENTENCE + 5f + 40f) SENTENCE else 20f
     val message = Box(inner.left, messageTop, inner.right, messageTop + if (roomy) 34f else cramped)
     val cellsTop = message.bottom + if (roomy) 10f else 5f
     val room = max(20f, inner.bottom - cellsTop)
@@ -276,6 +281,9 @@ internal class CodeScreen(context: Context) : View(context) {
     set(value) { if (field != value) { field = value; blinkOn = true; invalidate(); describe() } }
   var message = JoinCode.Message.PROMPT
     set(value) { if (field != value) { field = value; fitted = null; invalidate(); describe() } }
+  /** The messages are whole sentences: they get two lines ([CodeScreenGeometry.of]). */
+  var sentence = false
+    set(value) { if (field != value) { field = value; fitted = null; invalidate() } }
   /** A code is being typed: the next cell's bar blinks. */
   var typing = false
     set(value) { if (field != value) { field = value; blinkOn = true; invalidate() } }
@@ -333,7 +341,7 @@ internal class CodeScreen(context: Context) : View(context) {
     val k = d * zoom
     val w = width / k; val h = height / k
     if (w <= 1f || h <= 1f) return
-    val parts = CodeScreenGeometry.of(w, h)
+    val parts = CodeScreenGeometry.of(w, h, sentence)
     c.save(); c.scale(k, k)
     // Bezel and glass, as on every LCD of the controller.
     paint.shader = null; paint.color = Colors.hex("#45434b")
@@ -517,6 +525,7 @@ class JoinCodePanel(activity: Activity, private val onBack: () -> Unit = {}, pri
 
   private fun refresh() {
     screen.code = entry.code
+    screen.sentence = Newcomer.here
     screen.message = entry.shownMessage
     screen.lit = entry.phase == JoinCodeEntry.Phase.FOUND
     screen.typing = entry.accepting
