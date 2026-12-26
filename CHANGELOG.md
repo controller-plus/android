@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.2 (2026-12-26)
+
+- When a game draws its own controls on your phone, the bar with the game's address no longer covers the top of the game's display.
+
 ## 1.29.1 (2026-12-26)
 
 - The large Flight button now shows and speaks the action the game assigns, such as BOOST. It still says FIRE when the game supplies no labels.

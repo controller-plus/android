@@ -3156,12 +3156,14 @@ class Stage(context: Context) : FrameLayout(context) {
     }
   }
   private fun controller(v: View) = v is ControllerPad || v is DrawnSurface || v is GameSurfaceView
+  /** The height a game's screen leaves free at the top, where the phone's own strip names the game's address. */
+  private fun above(v: View) = (v.layoutParams as? MarginLayoutParams)?.topMargin ?: 0
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     super.onMeasure(widthMeasureSpec,heightMeasureSpec)
-    val available=measuredHeight
     for(i in 0 until childCount) {
       val child=getChildAt(i)
       if(controller(child)) {
+        val available=maxOf(0,measuredHeight-above(child))
         // A portrait tablet gets the same landscape controller box, centred between black bars.
         val h=if(child !is RemoteSurface && child !is GameSurfaceView && resources.configuration.smallestScreenWidthDp>=600 && measuredWidth<available)
           minOf(available,(measuredWidth*450f/940f).toInt()) else available
@@ -3174,7 +3176,8 @@ class Stage(context: Context) : FrameLayout(context) {
     for(i in 0 until childCount) {
       val child=getChildAt(i)
       if(controller(child)) {
-        val y=maxOf(0,(height-child.measuredHeight)/2)
+        val free=above(child)
+        val y=free+maxOf(0,(height-free-child.measuredHeight)/2)
         child.layout(0,y,child.measuredWidth,y+child.measuredHeight)
       }
     }

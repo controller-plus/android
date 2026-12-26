@@ -10,7 +10,9 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import okhttp3.Request
 import okhttp3.WebSocket
 import okio.ByteString
@@ -75,6 +77,13 @@ class GameSurfaceChecks(private val test: Instrumentation) {
   fun run() {
     val result=Bundle()
     try {
+      main {
+        val stage=Stage(test.targetContext);val game=GameSurfaceView(test.targetContext)
+        stage.addView(game,FrameLayout.LayoutParams(-1,-1).apply{topMargin=40})
+        stage.measure(View.MeasureSpec.makeMeasureSpec(640,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(360,View.MeasureSpec.EXACTLY));stage.layout(0,0,640,360)
+        check(game.top==40&&game.bottom==360){"The game's screen lies under the strip with its address: ${game.top} to ${game.bottom}"}
+      }
+      checks.add("The strip with the game's address keeps its own room above the game's screen")
       checks.addAll(ControllerSettingsChecks(test).run())
       val keyboard = SurfaceKeyboard(JSONObject(test.targetContext.assets.open("surfaces/keyboards.json").bufferedReader().use { it.readText() }))
       fun cp(vararg values:Int) = StringBuilder().apply { values.forEach { appendCodePoint(it) } }.toString()
