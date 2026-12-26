@@ -80,6 +80,10 @@ object FaceButtonLabels {
     if (set == FaceLabelSet.PLAYSTATION) return FaceLegend.of(own ?: listOf("A", "B", "X", "Y")[index], set)
     return FaceLegend.text(own ?: (if (set == FaceLabelSet.STANDARD) listOf("A", "B", "X", "Y") else listOf("B", "A", "Y", "X"))[index])
   }
+  /** A game can name Flight's guarded key. With no full set, keep the translated FIRE key. */
+  fun flightAction(set: FaceLabelSet, labels: List<String>?): FaceLegend? =
+    if (labels?.size == 4) legend(0, set, labels) else null
+
   /** The names of the Remote's two keys (its main key and the second one): A and B, or Cross and
    *  Circle when the buttons show shapes. */
   fun menuKeys(set: FaceLabelSet) = if (set == FaceLabelSet.PLAYSTATION) FaceShape.CROSS.title to FaceShape.CIRCLE.title else "A" to "B"

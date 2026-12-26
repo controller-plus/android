@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FaceButtonLabelsTest {
+  @Test fun flightUsesTheGamesActionAndFallsBackToTheTranslatedDefault() {
+    fun action(labels: List<String>?) = FaceButtonLabels.flightAction(FaceLabelSet.PLAYSTATION, labels)
+    assertNull(action(null))
+    assertNull(action(listOf("BOOST")))
+    for (name in listOf("BOOST", "AIRBRAKE")) {
+      val key = action(listOf(name, "BRAKE", "HORN", "CAM"))
+      assertEquals(FaceLegend.text(name), key)
+      assertEquals("Button $name", key?.spokenName)
+    }
+    assertEquals(FaceLegend.shape(FaceShape.CROSS), action(listOf("A", "B", "X", "Y")))
+  }
+
   @Test fun menuKeysMatchNavigationAndLeaveTheGameLabelsIntact() {
     val labels=listOf("B","A","X1","Y1")
     assertEquals("B",FaceButtonLabels.letter(0,true,labels))

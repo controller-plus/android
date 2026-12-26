@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.1 (2026-12-26)
+
+- The large Flight button now shows and speaks the action the game assigns, such as BOOST. It still says FIRE when the game supplies no labels.
+
 ## 1.29.0 (2026-12-26)
 
 - **New here? The app tells you where the QR code is.** Open controller.plus on your computer and scan the code on that page. You see it on the controller's screen, over the camera, where you type a code and on the first page of the guide, until you have joined your first game.

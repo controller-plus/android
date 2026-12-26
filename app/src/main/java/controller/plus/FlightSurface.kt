@@ -370,12 +370,14 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   /** FIRE's cap: red on the plain finishes, the finish's right-hand colour otherwise. */
   private val fireColor get() = if (none && !theme.mixed) Colors.hex("#d93a3f") else theme.buttons[1]
   private val fireInk get() = if (theme.mixed) theme.labels[1] else Color.WHITE
+  private val customAction: FaceLegend? get() = FaceButtonLabels.flightAction(labelSet, faceLabels)
+  private val flightAction: FaceLegend get() = customAction ?: FaceLegend.text(tr("FIRE"))
   private fun paintFire(c: Canvas, pen: Pen) =
-    Kit.faceKey(c, pen, fireC.x, fireC.y, fireR, fireColor, FaceLegend.text(tr("FIRE")), fireInk, fireDown, theme.controlFX == PadTheme.FX.NEON && !theme.mixed, theme.mixed, theme.buttonRims[1], fitTo = "FIRE")
+    Kit.faceKey(c, pen, fireC.x, fireC.y, fireR, fireColor, flightAction, fireInk, fireDown, theme.controlFX == PadTheme.FX.NEON && !theme.mixed, theme.mixed, theme.buttonRims[1], legendsHidden, fitTo = if (customAction == null) "FIRE" else null)
   /** FIRE sends the bottom button, so with A (or Cross) at the bottom the home's play key is FIRE
    *  (in the player's language; the LCD's capsule widens to the word). */
   override val playKey: LCDKey? get() =
-    if (labelSet.confirmsAtBottom) LCDKey(fireColor, fireInk, FaceLegend.text(tr("FIRE"))) else super.playKey
+    if (labelSet.confirmsAtBottom) LCDKey(fireColor, fireInk, flightAction) else super.playKey
 
   private fun paintKey(c: Canvas, pen: Pen, i: Int) {
     val (center, index) = keys[i]
@@ -629,7 +631,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   }
 
   override fun accessItems(): List<AccessItem> {
-    val out = mutableListOf(AccessItem(tr("Fire"), "flight.fire", RectF(fireC.x - fireR, fireC.y - fireR, fireC.x + fireR, fireC.y + fireR)) { pulse({ fireDown = true; pixelBurst(fireC,if(theme.controlFX==PadTheme.FX.NONE)Colors.hex("#d93a3f") else theme.buttons[1]) }, { fireDown = false }) })
+    val out = mutableListOf(AccessItem(customAction?.spokenName ?: tr("Fire"), "flight.fire", RectF(fireC.x - fireR, fireC.y - fireR, fireC.x + fireR, fireC.y + fireR)) { pulse({ fireDown = true; pixelBurst(fireC,if(theme.controlFX==PadTheme.FX.NONE)Colors.hex("#d93a3f") else theme.buttons[1]) }, { fireDown = false }) })
     keys.forEachIndexed { i, (center, index) ->
       out.add(AccessItem(legend(index).spokenName, "flight.button$index", RectF(center.x - keyR, center.y - keyR, center.x + keyR, center.y + keyR)) { pulse({ keyDown[i] = true; pixelBurst(center,theme.buttons[colourPosition(index)]) }, { keyDown[i] = false }) })
     }
