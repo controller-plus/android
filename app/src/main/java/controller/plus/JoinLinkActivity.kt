@@ -9,10 +9,12 @@ import android.os.Bundle
  * with the phone's camera, or the link tapped). It draws nothing: it hands the link to the one
  * controller screen and closes.
  *
- * Opened directly, MainActivity (launch mode standard) would open a second controller on top of a
- * running one, in this task or the camera's, with its own connection. From here a running controller
- * gets the link in onNewIntent (CLEAR_TOP with SINGLE_TOP) and a closed one starts with it. This
- * activity has no task of its own in Recents (an empty task affinity, excluded from Recents).
+ * Opened directly, MainActivity could open a second controller in the camera's task, or above a
+ * panel of a running one, with its own connection. From here a running controller gets the link in
+ * onNewIntent (CLEAR_TOP with SINGLE_TOP) and a closed one starts with it. MainActivity itself is
+ * singleTop: when a link started the app, its icon comes back to the running controller instead of
+ * opening an empty one on top of the game. This activity has no task of its own in Recents (an empty
+ * task affinity, excluded from Recents).
  */
 class JoinLinkActivity : Activity() {
   override fun onCreate(state: Bundle?) {

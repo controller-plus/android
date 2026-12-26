@@ -213,4 +213,11 @@ class JoinLinkTest {
     // One parser: a /j link becomes the older link before every check.
     assertTrue(session.contains("return fromLink(JoinLink.older(raw) ?: raw)"))
   }
+
+  /** When a link started the app, its task does not begin with the icon's own intent. In launch mode
+   *  standard the icon then opened a second, empty controller on top of the one in the game. */
+  @Test fun theIconComesBackToTheRunningController() {
+    val controller = File("src/main/AndroidManifest.xml").readText().substringAfter("android:name=\".MainActivity\"").substringBefore(">")
+    assertTrue(controller.contains("android:launchMode=\"singleTop\""))
+  }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.3 (2026-12-26)
+
+- If you joined with your phone's camera, leaving the app and coming back through its icon returns you to your game.
+
 ## 1.29.2 (2026-12-26)
 
 - When a game draws its own controls on your phone, the bar with the game's address no longer covers the top of the game's display.
