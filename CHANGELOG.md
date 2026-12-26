@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.4 (2026-12-26)
+
+- New to Controller+? The email address in the menu opens a page that first tells you where to find the QR code. You can write to us from there.
+- An email to us from the app starts with a subject.
+
 ## 1.29.3 (2026-12-26)
 
 - If you joined with your phone's camera, leaving the app and coming back through its icon returns you to your game.

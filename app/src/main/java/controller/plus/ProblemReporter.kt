@@ -10,15 +10,18 @@ import android.widget.EditText
 import androidx.core.content.FileProvider
 import java.io.File
 
-/** A plain email to hello@controller.plus, only ever started by a tap: the phone's mail app with
- *  the address alone (no subject, text, report or picture). When no app takes it, [unavailable]
- *  shows the address with Copy email. Separate from Report a problem, which prepares details. */
+/** An email to hello@controller.plus, only ever started by a tap: the phone's mail app with the
+ *  address and a subject, nothing else (no text, report or picture). When no app takes it,
+ *  [unavailable] shows the address with Copy email. Separate from Report a problem, which prepares
+ *  details. */
 object SupportEmail {
-  const val URI = "mailto:" + ProblemReport.EMAIL
-  /** [launch] opens [URI] and says whether an app took it; tests pass their own. */
-  fun start(launch: (String) -> Boolean, unavailable: () -> Unit) { if (!launch(URI)) unavailable() }
+  /** Says where the email comes from. Without it one short sentence arrives as an email about nothing. */
+  val subject get() = "Controller+ Android question · " + AppVersion.name
+  val uri get() = "mailto:" + ProblemReport.EMAIL + "?subject=" + java.net.URLEncoder.encode(subject, "UTF-8").replace("+", "%20")
+  /** [launch] opens [uri] and says whether an app took it; tests pass their own. */
+  fun start(launch: (String) -> Boolean, unavailable: () -> Unit) { if (!launch(uri)) unavailable() }
   fun open(activity: Activity): Boolean = try {
-    activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(URI)).putExtra(Intent.EXTRA_EMAIL, arrayOf(ProblemReport.EMAIL))); true
+    activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(uri)).putExtra(Intent.EXTRA_EMAIL, arrayOf(ProblemReport.EMAIL)).putExtra(Intent.EXTRA_SUBJECT, subject)); true
   } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false }
 }
 

@@ -120,14 +120,27 @@ class DesktopLinkTest {
     assertNull("Playing pads print no address", PadLayout.make(false, false, false, screen = ScreenFit.fitting(844f, 390f, 450f)).contact)
   }
 
-  @Test fun aPlainEmailGoesToTheAddressAloneAndFallsBackWithoutAMailApp() {
+  @Test fun anEmailHasTheAddressAndASubjectAndFallsBackWithoutAMailApp() {
     assertEquals("hello@controller.plus", ProblemReport.EMAIL)
-    assertEquals("mailto:hello@controller.plus", SupportEmail.URI)
+    assertEquals("Controller+ Android question · " + AppVersion.name, SupportEmail.subject)
+    assertEquals("mailto:hello@controller.plus?subject=Controller%2B%20Android%20question%20%C2%B7%20" + AppVersion.name, SupportEmail.uri)
     val opened = mutableListOf<String>(); var fallbacks = 0
     SupportEmail.start({ opened.add(it); true }) { fallbacks++ }
     assertEquals(0, fallbacks)
     SupportEmail.start({ opened.add(it); false }) { fallbacks++ }
-    assertEquals(listOf(SupportEmail.URI, SupportEmail.URI), opened); assertEquals(1, fallbacks)
+    assertEquals(listOf(SupportEmail.uri, SupportEmail.uri), opened); assertEquals(1, fallbacks)
+  }
+
+  /** Before the first game the address in the menu opens the Contact page, which says where the code is. */
+  @Test fun aNewcomerSeesWhereTheCodeIsBeforeWritingAnEmail() {
+    val main = java.io.File("src/main/java/controller/plus/MainActivity.kt").readText()
+    fun body(name: String) = main.substringAfter(name).let { it.substring(0, it.indexOf("\n  }\n")) }
+    val address = body("private fun emailUs(")
+    assertTrue(address.contains("if (Newcomer.here) { showContact(); return }"))
+    assertTrue(address.indexOf("Newcomer.here") < address.indexOf("SupportEmail.start"))
+    val contact = body("private fun showContact(")
+    assertTrue(contact.contains("else if(Newcomer.here)panel.note(tr(\"Scan QR code\"),Newcomer.scan())"))
+    assertTrue("the email stays one tap away", contact.contains("SupportEmail.start"))
   }
 
   /** Ink shrunk by [Pen.shrinkToFit] about the room's centre: (left end gap, right end gap, top gap, bottom gap) inside a w x h key. */

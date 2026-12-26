@@ -1299,10 +1299,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     controllerPanel?.close()
     controllerPanel=ProblemReporter(this).show(ProblemReport.subject(issue?.code),ProblemReport.parts(c,issue,session.journal),image)
   }
-  /** The address printed under the menu console's screen: a plain email to it, or the Contact
-   *  page with the address and Copy email when no mail app takes it. */
+  /** The address printed under the menu console's screen: an email to it, or the Contact page with
+   *  the address and Copy email when no mail app takes it. Before the first game the Contact page
+   *  comes first: whoever writes then is most often looking for the code, and it says where that is. */
   private fun emailUs() {
     pad.reset()
+    if (Newcomer.here) { showContact(); return }
     SupportEmail.start({ SupportEmail.open(this) }) { showContact(mailUnavailable = true) }
   }
 
@@ -1310,8 +1312,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     controllerPanel?.close()
     val panel=ControllerPanel(this,tr("Contact & desktop"),tr("Questions or a problem?\n{0}\n\nFor a bug, tell us what happened. Add a screenshot if you can.\n\nPlay on your computer\nInstall Controller+ on your Mac, Windows or Linux computer. Scan its QR code with this phone, then play a game that takes a controller or game keys.\n\ncontroller.plus/downloads",ProblemReport.EMAIL))
     if(mailUnavailable)panel.note(tr("Mail could not open"),ProblemReport.EMAIL)
+    else if(Newcomer.here)panel.note(tr("Scan QR code"),Newcomer.scan())
     panel.actions(
-      // A plain email to the address on show, apart from the report: nothing is attached.
+      // An email to the address on show, apart from the report: nothing is attached.
       ControllerPanel.Action(tr("EMAIL"),ControllerPanel.Action.GO) {
         SupportEmail.start({ SupportEmail.open(this) }) { panel.note(tr("Mail could not open"),ProblemReport.EMAIL) }
       },
@@ -1339,7 +1342,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Controller+ version", line))
         panel.note(tr("Details copied"), line)
       },
-      // A plain email to the address, nothing prefilled; with no mail app the address is shown instead.
+      // An email to the address with only a subject; with no mail app the address is shown instead.
       ControllerPanel.Action(tr("EMAIL"), ControllerPanel.Action.GO) {
         SupportEmail.start({ SupportEmail.open(this) }) { panel.note(tr("Mail could not open"), ProblemReport.EMAIL) }
       },
