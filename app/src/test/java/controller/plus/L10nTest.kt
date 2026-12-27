@@ -21,6 +21,21 @@ class L10nTest {
     assertEquals("Forgot {1}", tr("Forgot {0}", "{1}"))
   }
 
+  /** Whole sentences in the app's code stand in the language files, so no menu line reaches a reader in
+   *  English by mistake. The connection log is English in every language, for our support. */
+  @Test fun everySentenceOfTheAppHasTranslations() {
+    val keys = JSONObject(File("src/main/assets/Localization/cp-fr.json").readText()).keys().asSequence().toSet()
+    val log = setOf("ControllerSession.kt", "PeerLink.kt")
+    val literal = Regex("\"((?:[^\"\\\\\n]|\\\\.)*)\""); val sentence = Regex("^[A-Z].*\\s.*[.?]$", RegexOption.DOT_MATCHES_ALL)
+    val missing = File("src/main/java").walk().filter { it.extension == "kt" && it.name !in log }.flatMap { file ->
+      file.readLines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") || it.trimStart().startsWith("/*") }
+        .flatMap { line -> literal.findAll(line).map { it.groupValues[1] }.filter { "$" !in it } }
+        .map { it.replace("\\n", "\n").replace("\\\"", "\"").replace("\\'", "'") }
+        .filter { sentence.matches(it) && it !in keys }.map { "${file.name}: $it" }
+    }.toList()
+    assertEquals(missing.joinToString("\n"), 0, missing.size)
+  }
+
   @Test fun everyEnglishRegionIsEnglish() {
     for (tag in listOf("en", "en-US", "en-GB", "en-AU", "en-IN", "en-CA", "en_NZ", "en-US-u-nu-arab")) assertEquals(tag, "en", resolve(tag, "de"))
   }

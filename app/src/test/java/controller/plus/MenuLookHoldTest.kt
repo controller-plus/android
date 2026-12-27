@@ -78,7 +78,8 @@ class MenuLookHoldTest {
     assertTrue("A remote's Pro look is still a timed preview", remoteBranch.contains("root.postDelayed(endLookPreview,4000)"))
     assertTrue(body("internal fun finishLookPreview()", "lcd.say(").contains("menuLooks.pending!=null)return"))
     // Every menu control that changes the look passes inMenu; the remote path (applyControllerSettings) does not.
-    for (call in listOf("chooseLook(it,inMenu=true)", "chooseLook(pad.look.changed(id,value),inMenu=true)", "chooseLook(ControllerLook.surprise(),inMenu=true)",
+    for (call in listOf("chooseLook(it,inMenu=true)", "chooseLook(pad.look.changed(id,value),inMenu=true)", "chooseLook(ControllerLook.surprise(pad.look.surface),inMenu=true)",
+      "chooseLook(pad.look.copy(surface=value),inMenu=true)", "chooseLook(pad.look.copy(colours=LookColour.format(colours)),inMenu=true,quiet=quiet)",
       "chooseLook(pad.look.copy(body=ControllerLook.swatches[at].first),inMenu=true)", "chooseLook(pad.look.copy(buttons=colours.joinToString(\",\")),inMenu=true)"))
       assertTrue(call, activity.contains(call))
     assertTrue(body("private fun applyControllerSettings(", "internal fun chooseLook(").contains("?.let {chooseLook(it)}"))

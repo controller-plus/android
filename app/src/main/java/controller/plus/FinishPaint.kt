@@ -8,8 +8,9 @@ import kotlin.math.*
 internal object FinishPaint {
   private val fxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   /** Shell light is above the body and below every control, including the LCD. */
-  /** [shift] moves a glossy sweep across by that many pixels while the phone moves (LookTilt.sheenShift). */
-  fun shell(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, density: Float, shift: Float = 0f) {
+  /** [layout] maps the shell's layout units onto the canvas and [layoutWidth] is the layout's width:
+   *  the units a glossy sweep runs in (LookTilt.sweep), moved along by [light] while the phone moves. */
+  fun shell(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, density: Float, layout: Matrix? = null, layoutWidth: Float = width, light: LookLight = LookLight()) {
     when (theme.fx) {
       PadTheme.FX.NEON -> drawNeon(c, out, theme, time, density)
       PadTheme.FX.RAINBOW -> {
@@ -19,7 +20,7 @@ internal object FinishPaint {
         }
         c.drawPath(out,fxPaint);fxPaint.shader=null
       }
-      PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO, PadTheme.FX.SHEEN -> drawSheen(c,out,theme,width,height,time,shift)
+      PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO, PadTheme.FX.SHEEN -> drawSheen(c,out,theme,width,height,time,layout,layoutWidth,light)
       else -> {}
     }
   }
@@ -68,26 +69,22 @@ internal object FinishPaint {
     glowStroke(c, segment, Color.WHITE, 5f * density, 8f * density)
   }
 
-  private fun drawSheen(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, shift: Float = 0f) {
+  private fun drawSheen(c: Canvas, out: Path, theme: PadTheme, width: Float, height: Float, time: Long, layout: Matrix?, layoutWidth: Float, light: LookLight) {
     val w = width.toFloat()
     val h = height.toFloat()
     c.save()
     c.clipPath(out)
-    // Light sweeping across the shell.
-    val duration = if (theme.fx == PadTheme.FX.CRYSTAL) 4500L else 7000L
-    val f = (time % duration) / duration.toFloat()
-    val l0 = -0.6f + 1.8f * f
-    val l2 = -0.2f + 1.8f * f
-    val x0 = shift
-    val y0 = 0.2f * h
-    val dx = w
-    val dy = 0.6f * h
-    val tint = if (theme.fx == PadTheme.FX.AFTERGLOW) Colors.hex("#ffd2a8") else Color.WHITE
     fxPaint.reset()
     fxPaint.isAntiAlias = true
-    fxPaint.shader = LinearGradient(x0 + dx * l0, y0 + dy * l0, x0 + dx * l2, y0 + dy * l2,
-      intArrayOf(Color.TRANSPARENT, Colors.alpha(tint, if (theme.fx == PadTheme.FX.CRYSTAL) 0.28f else if(theme.fx == PadTheme.FX.SHEEN) .2f else 0.14f), Color.TRANSPARENT), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-    c.drawRect(0f, 0f, w, h, fxPaint)
+    // Light sweeping across the shell: LookTilt.sweep's band, the same on every platform, in layout
+    // units. A matte shell has no gloss for it to run along (LookColour); Afterglow's bands stay.
+    if (!theme.matte) {
+      val band = LookTilt.sweep(time, layoutWidth, light, theme.fx)
+      val tint = Colors.hex(band.tint) and 0xffffff
+      fxPaint.shader = LinearGradient(band.x0, band.y0, band.x1, band.y1, intArrayOf(tint, (band.alpha shl 24) or tint, tint), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        .apply { if (layout != null) setLocalMatrix(layout) }
+      c.drawRect(0f, 0f, w, h, fxPaint)
+    }
     if (theme.fx == PadTheme.FX.AFTERGLOW) {
       // Slowly drifting colour bands (9 s each way).
       val p = (time % 18000) / 9000f

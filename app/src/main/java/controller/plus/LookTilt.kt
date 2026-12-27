@@ -51,9 +51,31 @@ object LookTilt {
   fun moved(a: LookLight, b: LookLight) = abs(a.x - b.x) >= STEP || abs(a.y - b.y) >= STEP || abs(a.mx - b.mx) >= STEP || abs(a.my - b.my) >= STEP
   /** Looks whose light follows the phone: polished metal, gold keys, and the glossy and see-through sheens. */
   fun reacts(t: PadTheme) = t.texture == PadTheme.Texture.METAL || t.keyMetal != null ||
-    t.fx in listOf(PadTheme.FX.SHEEN, PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO)
+    // A matte shell has no gloss for the sheen to run along; its metal still catches the light.
+    !t.matte && t.fx in listOf(PadTheme.FX.SHEEN, PadTheme.FX.CRYSTAL, PadTheme.FX.AFTERGLOW, PadTheme.FX.INDIGO)
   /** How far a glossy sweep follows a move, as a share of the body's width (at most 0.6 either way). */
   fun sheenShift(l: LookLight) = max(-.6f, min(.6f, l.mx * .6f + l.my * .3f))
+
+  /**
+   * The gloss sweep over a glossy shell, one on every platform (look-tilt.mjs SWEEP and sweepBand).
+   * In layout units: a band from (middle - half, 0) to (middle + half, drop), clear at both ends and
+   * the tint at [SWEEP_ALPHA] (of 255) in the middle. Its middle crosses from [SWEEP_LEAD] before
+   * the shell's left edge to as far past its right in [SWEEP_PERIOD] ms; crystal is quicker and
+   * brighter, Afterglow warm.
+   */
+  const val SWEEP_LEAD = 400f; const val SWEEP_HALF = 180f; const val SWEEP_DROP = 160f
+  const val SWEEP_PERIOD = 7000L; const val SWEEP_CRYSTAL_PERIOD = 4500L
+  const val SWEEP_ALPHA = 0x24; const val SWEEP_CRYSTAL_ALPHA = 0x47
+  const val SWEEP_TINT = "#ffffff"; const val SWEEP_AFTERGLOW_TINT = "#ffd2a8"
+  data class Sweep(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val tint: String, val alpha: Int)
+  /** The sweep [time] ms into its run over a shell [width] layout units wide, moved along by the phone. */
+  fun sweep(time: Long, width: Float, light: LookLight = LookLight(), fx: PadTheme.FX = PadTheme.FX.SHEEN): Sweep {
+    val period = if (fx == PadTheme.FX.CRYSTAL) SWEEP_CRYSTAL_PERIOD else SWEEP_PERIOD
+    val phase = (time % period).toDouble() / period
+    val middle = (-SWEEP_LEAD + phase * (width + 2 * SWEEP_LEAD) + sheenShift(light).toDouble() * width).toFloat()
+    return Sweep(middle - SWEEP_HALF, 0f, middle + SWEEP_HALF, SWEEP_DROP, if (fx == PadTheme.FX.AFTERGLOW) SWEEP_AFTERGLOW_TINT else SWEEP_TINT,
+      if (fx == PadTheme.FX.CRYSTAL) SWEEP_CRYSTAL_ALPHA else SWEEP_ALPHA)
+  }
 }
 
 /** Smooths the light so it glides, never jitters. The metal's light starts at the still look and
@@ -178,14 +200,17 @@ internal object LookPattern {
     }
   }
   /** The SDK's alpha steps (a colour's alpha written as two hex digits). */
-  private fun alpha(c: Int, a: Float) = Color.argb((a * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
+  private fun alpha(c: Int, a: Float, strength: Float = 1f) = Color.argb((a * strength * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
   /** Polished metal, as a curved shell mirrors a bright room: a wide soft light along the top, the
    *  floor's dark band across the middle with a faint bounce under it, and a narrow glint leaning
    *  down each grip, in the metal's own light and shadow (`pattern`). Drawn in design units on a canvas
    *  already mapped to them. At REST this is the designed still look. */
   fun metal(c: Canvas, box: RectF, outline: Path, t: PadTheme, light: LookLight) {
     if (t.texture != PadTheme.Texture.METAL) return
-    val w = box.width(); val h = box.height(); val tx = light.x; val ty = light.y
+    // Matte metal is satin: its light is weaker and moves less (LookColour).
+    val move = if (t.matte) LookColour.MATTE_MOTION else 1f; val strength = if (t.matte) LookColour.MATTE_METAL else 1f
+    fun lit(c: Int, a: Float) = alpha(c, a, strength)
+    val w = box.width(); val h = box.height(); val tx = light.x * move; val ty = light.y * move
     val glow = t.pattern?.getOrNull(0) ?: Color.WHITE; val dark = t.pattern?.getOrNull(1) ?: Color.BLACK
     val dy = ty * LookTilt.MOVE_LEAN * h; val turn = -tx * LookTilt.MOVE_TURN
     c.save(); c.clipPath(outline)
@@ -193,7 +218,7 @@ internal object LookPattern {
     if (turn != 0f) c.rotate(turn, w / 2, h / 2)
     fun band(y0: Float, y1: Float, colour: Int, stops: List<Pair<Float, Float>>) {
       val top = h * y0 + dy; val bottom = h * y1 + dy
-      paint.shader = LinearGradient(0f, top, 0f, bottom, stops.map { alpha(colour, it.second) }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
+      paint.shader = LinearGradient(0f, top, 0f, bottom, stops.map { lit(colour, it.second) }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
       c.drawRect(-w * .3f, top, w * 1.3f, bottom, paint)
     }
     band(0f, .44f, glow, listOf(0f to 0f, .32f to .8f, .5f to .5f, 1f to 0f))
@@ -205,7 +230,7 @@ internal object LookPattern {
       c.save()
       c.translate(box.left + w * (x - tx * LookTilt.MOVE_SLIDE), box.top + h * .58f + dy)
       c.rotate(((lean * .42f - tx * LookTilt.MOVE_LEAN2) * 180 / PI).toFloat())
-      paint.shader = LinearGradient(-w * .05f, 0f, w * .05f, 0f, stops.map { alpha(glow, it.second) }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
+      paint.shader = LinearGradient(-w * .05f, 0f, w * .05f, 0f, stops.map { lit(glow, it.second) }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
       c.drawRect(-w * .05f, -h, w * .05f, h, paint)
       c.restore()
     }

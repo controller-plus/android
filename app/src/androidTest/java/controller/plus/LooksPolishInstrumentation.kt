@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 
 /**
  * Held controls on the production painters, drawn off screen at one pixel per design unit.
- * `-e only held|contained|surfaces|inplace|glow|glow2x|glow3x|glowShoulders|glowInside|glowOnce` narrows a run. All state stays in the test app.
+ * `-e only held|contained|surfaces|inplace|colours|glow|glow2x|glow3x|glowOwn|glowShoulders|glowInside|glowOnce` narrows a run. All state stays in the test app.
  */
 class LooksPolishInstrumentation : Instrumentation() {
   private lateinit var ctx: Context
@@ -240,13 +240,13 @@ class LooksPolishInstrumentation : Instrumentation() {
   private fun densityContext(dpi: Int): Context = targetContext.createConfigurationContext(Configuration(targetContext.resources.configuration).apply { densityDpi = dpi; fontScale = 1f })
   /** One shape on a phone's screen at [dpi]: landscape 2424 x 1080 at 3x (1616 x 720 at 2x), the Remote upright. */
   private class Shape(val view: View, val glow: BodyGlow, val silhouette: List<Path>, val bodies: List<Path>?, val ignore: List<Path>, val unit: Float)
-  private fun shape(name: String, f: PadTheme, dpi: Int): Shape {
+  private fun shape(name: String, f: PadTheme, dpi: Int, own: ControllerLook? = null): Shape {
     val c = densityContext(dpi); val long = dpi * 2424 / 480; val short = dpi * 1080 / 480
     if (name.startsWith("pad:")) {
       val layout = name.drop(4)
       PadLayout.Triggers.save(ctx, when (layout) { "full-top" -> PadLayout.Triggers.STACKED; "full-off" -> PadLayout.Triggers.OFF; else -> PadLayout.Triggers.INNER })
       val p = ControllerPad(c).apply {
-        ignoreSafeInsets = true; look = ControllerLook.matched(f.id)
+        ignoreSafeInsets = true; look = own ?: ControllerLook.matched(f.id)
         completeControls = layout.startsWith("full"); console = layout == "console"; twoButtons = layout == "two-buttons"; analog = layout == "stick"
         if (layout.startsWith("compact")) { val s = layout.split("-"); compact = CompactPad(s[1] == "dpad", FACE_IDS.take(s[2].toInt()).associateWith { "GO" }, true) }
         animation = false; captureTime = 1250
@@ -295,6 +295,102 @@ class LooksPolishInstrumentation : Instrumentation() {
     }
     report.put("glow-$tag", JSONObject().put("cases", cases).put("least8", near).put("most60", far).put("largestStep", step).put("worstProfile", profile).put("worstProfileCase", worstProfile)
       .put("bodyAgainstGlowShare", share).put("bodyAgainstGlowLongestPoints", longest))
+  }
+
+  /**
+   * Your own colours recolour a whole look as the browser does (the SDK's look-colour vectors, as
+   * iOS LookColourTests checks them): every colour of the sampled themes within a level, the
+   * pattern's alpha included, black or white ink and seams exactly, and each theme's light rim.
+   */
+  private fun colourThemes() {
+    val vectors = JSONObject(context.assets.open("look-colour-vectors.json").bufferedReader().use { it.readText() })
+    val themes = vectors.getJSONArray("themes")
+    fun strings(a: JSONArray?) = a?.let { (0 until it.length()).map { i -> if (it.isNull(i)) null else it.getString(i).lowercase() } }
+    // An opaque colour may be written with its alpha (Pop Camo's pattern is "#5c50bbff" in the catalogue).
+    fun opaque(c: String?) = if (c != null && c.length == 9 && c.endsWith("ff")) c.substring(0, 7) else c
+    fun apart(a: List<String?>, b: List<String?>): Double {
+      if (a.size != b.size) return 255.0
+      return a.indices.maxOfOrNull { i ->
+        val x = opaque(a[i]); val y = opaque(b[i])
+        if (x == null || y == null) (if (x == y) 0.0 else 255.0) else if (x.length != y.length) 255.0
+        else (0 until if (x.length == 9) 4 else 3).maxOf { abs(LookColour.channel(x, it) - LookColour.channel(y, it)) }
+      } ?: 0.0
+    }
+    // The app derives dish, recess, rubber and bumper itself, a level from the browser's rounding at
+    // most; recolouring near the edge of the colours a screen can show can double that.
+    var worst = 0.0; var worstCase = ""; var worstDerived = 0.0; var derivedCase = ""
+    val derived = setOf("dish", "recess", "rubber", "bumper")
+    for (i in 0 until themes.length()) {
+      val v = themes.getJSONObject(i); val id = v.getString("look"); val own = v.getJSONObject("colours")
+      val colours = own.keys().asSequence().associateWith { own.getString(it) }
+      val want = v.getJSONObject("theme")
+      val t = main { PadTheme.named(id).recoloured(colours) }
+      val hex = LookColour::hexAlphaOf
+      val mine = mapOf("top" to listOf(hex(t.bodyTop)), "bottom" to listOf(hex(t.bodyBottom)), "bumper" to listOf(hex(t.bumper)), "dish" to listOf(hex(t.dish)),
+        "recess" to listOf(hex(t.dpadRecess)), "rubber" to listOf(hex(t.rubber)), "buttons" to t.buttons.map(hex), "dpad" to listOf(hex(t.dpad)), "stick" to listOf(hex(t.stick)),
+        "accent" to listOf(t.plusHex), "accents" to t.accent.map(hex), "pattern" to t.patternHex.orEmpty())
+      for ((key, colour) in mine) {
+        val theirs = when (val w = want.opt(key)) { is String -> listOf(w.lowercase()); is JSONArray -> strings(w)!!; else -> continue }
+        val d = apart(colour, theirs); val at = "$id $colours $key: $colour for $theirs"
+        if (key in derived) { if (d > worstDerived) { worstDerived = d; derivedCase = at } } else if (d > worst) { worst = d; worstCase = at }
+      }
+      strings(want.optJSONArray("labels"))?.let { if (it != t.labels.map(LookColour::rgbOf)) fail("colours $id $colours labels", "${t.labels.map(LookColour::rgbOf)} for $it") }
+      (want.opt("print") as? String)?.let { if (apart(listOf(LookColour.rgbOf(t.print)), listOf(it.lowercase())) > 1) fail("colours $id $colours print", "${LookColour.rgbOf(t.print)} for $it") }
+      strings(want.optJSONArray("buttonRims"))?.let { theirs -> val seams = t.buttonRims.map { it?.let(LookColour::rgbOf) }; if (seams != theirs) fail("colours $id $colours seams", "$seams for $theirs") }
+      val rim = v.getJSONObject("rim"); val mineRim = LookColour.rim(t)
+      if (mineRim.top != rim.getString("top") || abs(mineRim.width - rim.getDouble("width")) > .002) fail("colours $id $colours rim", "$mineRim for $rim")
+    }
+    if (worst > 1) fail("colours within a level", "$worst at $worstCase")
+    if (worstDerived > 2) fail("derived colours within two levels", "$worstDerived at $derivedCase")
+    // The logo's + (LookColour.plusColour) on every finish as designed and on each sample body,
+    // within a level (the print may sit a level from the browser's).
+    val pluses = vectors.getJSONObject("pluses"); val bodies = listOf<String?>(null) + strings(pluses.getJSONArray("bodies"))!!
+    val plusLooks = pluses.getJSONArray("looks"); var worstPlus = 0.0; var plusCase = ""
+    for (i in 0 until plusLooks.length()) {
+      val v = plusLooks.getJSONObject(i); val id = v.getString("look"); val want = strings(v.getJSONArray("plus"))!!
+      for ((k, body) in bodies.withIndex()) {
+        val t = main { if (body == null) PadTheme.named(id) else PadTheme.named(id).recoloured(mapOf("body" to body)) }
+        val mine = LookColour.rgbOf(LookColour.plusColour(t)); val d = apart(listOf(mine), listOf(want[k]))
+        if (d > worstPlus) { worstPlus = d; plusCase = "$id ${body ?: "as designed"}: $mine for ${want[k]}" }
+      }
+    }
+    if (plusLooks.length() != PadTheme.all.size) fail("pluses", "${plusLooks.length()} looks for ${PadTheme.all.size}")
+    if (worstPlus > 1) fail("plus within a level", "$worstPlus at $plusCase")
+    report.put("colours", JSONObject().put("themes", themes.length()).put("worstLevels", worst).put("worstCase", worstCase).put("worstPlusLevels", worstPlus)
+      .put("worstDerivedLevels", worstDerived).put("derivedCase", derivedCase))
+  }
+
+  /** Body colours of the player's own where they come nearest the glow's grey (the SDK's body-glow
+   *  test and iOS BodyGlowTests sample the same ones). */
+  private val rgbBodies = listOf("#26262b", "#2f2f36", "#3b3b44", "#44444e", "#4f4f58", "#5a5a5a", "#1c2c42", "#2e3324", "#3a1f2a", "#6c6c78", "#101010", "#d6d3cd")
+  /**
+   * Your own body colours stand apart from the glow (the light rim, LookColour.rim): each on a
+   * plain, a camo, a pixel camo and a metal look, Matte too for the glow's own grey, on the
+   * gamepad and two other shapes in turn, at [dpi], under the same contract as [glows]. A shell of
+   * your own colour has the plain glow.
+   */
+  private fun glowsOwn(dpi: Int) {
+    var cases = 0; var share = 0.0; var longest = 0.0; var turn = 0
+    val geometries = HashMap<String, GlowMeasure.Geometry>()
+    val others = glowShapes.filter { it != "pad:classic" }
+    for (id in listOf("classic", "camo", "pixel-camo", "gunmetal")) for (body in rgbBodies) for (surface in if (body == "#3b3b44") listOf("glossy", "matte") else listOf("glossy")) {
+      val look = ControllerLook.matched(id).copy(colours = "$body,,,", surface = surface); val theme = look.theme
+      if (BodyGlow.color(theme) != Color.rgb(65, 65, 76)) fail("glow own $id $body", "not the plain glow")
+      for (name in listOf("pad:classic", others[turn % others.size], others[(turn + 5) % others.size])) main {
+        val s = shape(name, theme, dpi, look)
+        val g = geometries.getOrPut(name) { GlowMeasure.geometry(s.view.width, s.view.height, s.silhouette, s.unit, s.bodies ?: s.silhouette, s.ignore) }
+        val r = GlowMeasure.measure(g, image(s.view), BodyGlow.color(theme, surfaceOf(name)))
+        cases++; share = max(share, r.lowShare); longest = max(longest, r.longestLow)
+        val why = mutableListOf<String>()
+        if (r.near < 30) why.add("8 points %.1f".format(r.near))
+        if (r.far >= 6) why.add("60 points %.1f".format(r.far))
+        if (r.step > 2.001) why.add("step %.2f at %s".format(r.step, r.stepAt))
+        if (r.lowShare > .08 || r.longestLow > 48) why.add("body against glow %.1f%%, %.0f points".format(r.lowShare * 100, r.longestLow))
+        if (why.isNotEmpty()) fail("glow own $id $body${if (surface == "matte") " matte" else ""} on $name", why.joinToString(", "))
+      }
+      turn++
+    }
+    report.put("glow-own", JSONObject().put("cases", cases).put("bodyAgainstGlowShare", share).put("bodyAgainstGlowLongestPoints", longest))
   }
 
   /**
@@ -550,6 +646,8 @@ class LooksPolishInstrumentation : Instrumentation() {
       if (only in listOf("all", "inplace")) looksInPlace()
       if (only in listOf("all", "glow", "glow2x")) glows(320, PadTheme.all, "2x")
       if (only in listOf("all", "glow", "glow3x")) glows(480, listOf("arcade", "carbon", "graphite", "neon", "classic", "snow", "slate", "smoke", "crystal", "midnight-six").map { PadTheme.named(it) }, "3x")
+      if (only in listOf("all", "glow", "glowOwn")) glowsOwn(320)
+      if (only in listOf("all", "colours")) colourThemes()
       if (only in listOf("all", "glow", "glowShoulders")) glowShoulders()
       if (only in listOf("all", "glow", "glowInside")) glowInside()
       if (only in listOf("all", "glow", "glowOnce")) glowOnce()

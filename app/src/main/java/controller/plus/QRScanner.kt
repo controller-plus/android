@@ -18,12 +18,16 @@ import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import kotlin.math.*
 
-class QRScanner(private val activity:Activity,private val onProblem:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:(()->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
+/** [onProblem] gets the status to show, and null once the camera works again; [onNote] a line for the report. */
+class QRScanner(private val activity:Activity,private val onProblem:(String?)->Unit={},private val onNote:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:(()->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
  private val thread=HandlerThread("tap-qr").apply{start()};private val worker=Handler(thread.looper);private val main=Handler(Looper.getMainLooper())
  // The camera belongs to the worker thread: opened, configured and closed there.
  private var camera:CameraDevice?=null;@Volatile private var capture:CameraCaptureSession?=null;private var reader:ImageReader?=null;@Volatile private var found=false;private var lastScan=0L
  /** The app is in front and wants the camera ([wake], [sleep]); Android has not answered yet; the scanner is gone. */
  @Volatile private var wanted=false;private var opening=false;private var ended=false
+ /** Since when Android has refused the camera (0 while it works), and whether S4 says so already: [refused]. */
+ private var refusedAt=0L;private var told=false
+ private val again=Runnable{if(wanted)wake()}
  /** ENTER CODE is open over the scanner: the camera stops reading until it comes back. */
  @Volatile private var paused=false;@Volatile private var repeating:CaptureRequest?=null
  private val preview=TextureView(activity)
@@ -58,7 +62,7 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
      decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
    }
    displays.registerDisplayListener(turned,main)
-   setOnDismissListener{codePanel?.takeIf{it.isShowing}?.dismiss();displays.unregisterDisplayListener(turned);wanted=false;worker.post{release();ended=true;leave()}}
+   setOnDismissListener{codePanel?.takeIf{it.isShowing}?.dismiss();displays.unregisterDisplayListener(turned);wanted=false;main.removeCallbacks(again);worker.post{release();ended=true;leave()}}
  }
  private var console:ScannerConsole?=null
  /**
@@ -67,7 +71,7 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
   * used it, or from Settings with the camera allowed.
   */
  fun wake(){wanted=true;val surface=preview.surfaceTexture?:return;worker.post{if(wanted&&!found&&camera==null&&!opening)open(surface)}}
- fun sleep(){wanted=false;worker.post{release()}}
+ fun sleep(){wanted=false;main.removeCallbacks(again);worker.post{release();refusedAt=0L;told=false}}
  private fun release(){capture=null;repeating=null;camera?.close();camera=null;reader?.close();reader=null}
  /** The thread stays until a camera that is still opening has answered: only then can it be closed. */
  private fun leave(){if(ended&&!opening)thread.quitSafely()}
@@ -109,7 +113,24 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
    if(code=="S1"||code=="S4"||Newcomer.here)message.text=StatusCatalog.of(code).shownLine
    else message.text=instructions()+"\n"+StatusCatalog.of(code).shownLine
    console?.cameraOff(code=="S1");onProblem(code)}}
- private fun working(){main.post{message.text=instructions();console?.cameraOff(false)}}
+ private fun working(){
+   if(refusedAt!=0L){onNote("The camera opened after ${SystemClock.elapsedRealtime()-refusedAt} ms.");refusedAt=0L;told=false}
+   main.post{message.text=instructions();console?.cameraOff(false);onProblem(null)}
+ }
+ /**
+  * Android did not give the camera, or took it back. Right after it was allowed in Settings, or while
+  * another app is still closing it, that lasts a moment, so the scanner asks again ([ScannerCamera.retry],
+  * as Google's CameraX does). S4 shows only when it goes on; the scanner still asks then, so closing
+  * the other app is enough.
+  */
+ private fun refused(why:String){
+   if(!wanted)return
+   val now=SystemClock.elapsedRealtime()
+   if(refusedAt==0L){refusedAt=now;onNote("The camera did not open: $why. Controller+ tries again.")}
+   val plan=ScannerCamera.retry(now-refusedAt,activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+   if(plan.tell&&!told){told=true;failed("S4")}
+   main.removeCallbacks(again);plan.wait?.let{main.postDelayed(again,it)}
+ }
  @SuppressLint("MissingPermission") private fun open(surface:SurfaceTexture){
    if(activity.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){failed("S1");return}
    val manager=activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -126,16 +147,16 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
      opening=true
      manager.openCamera(id,object:CameraDevice.StateCallback(){
        override fun onOpened(device:CameraDevice){opening=false;if(wanted){camera=device;configure(device,surface,tries,0,focus)}else{device.close();leave()}}
-       override fun onDisconnected(device:CameraDevice)=lost(device)
-       override fun onError(device:CameraDevice,error:Int)=lost(device)
+       override fun onDisconnected(device:CameraDevice)=lost(device,"taken by another app")
+       override fun onError(device:CameraDevice,error:Int)=lost(device,ScannerCamera.refusal(error))
      },worker)
-   }catch(_:Exception){opening=false;failed("S4")}
+   }catch(e:Exception){opening=false;refused(if(e is CameraAccessException)"access error ${e.reason}" else e.javaClass.simpleName)}
  }
- private fun lost(device:CameraDevice){opening=false;if(camera===device)release() else device.close();failed("S4");leave()}
+ private fun lost(device:CameraDevice,why:String){opening=false;if(camera===device)release() else device.close();refused(why);leave()}
  /** Starts the preview and the code reader at one size; when the camera refuses it, the next smaller one. */
  private fun configure(device:CameraDevice,surface:SurfaceTexture,tries:List<Pair<Pair<Int,Int>,Pair<Int,Int>>>,step:Int,focus:Boolean){
    if(camera!==device)return
-   if(step>=tries.size){release();failed("S4");return}
+   if(step>=tries.size){release();refused("no picture size worked");return}
    val (scan,view)=tries[step]
    bufferW=view.first;bufferH=view.second;main.post{fit()}
    reader?.close()
@@ -146,7 +167,7 @@ class QRScanner(private val activity:Activity,private val onProblem:(String)->Un
    try{device.createCaptureSession(listOf(display,input.surface),object:CameraCaptureSession.StateCallback(){
      override fun onConfigured(session:CameraCaptureSession){if(camera!==device)return;capture=session
        try{val request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply{addTarget(display);addTarget(input.surface);if(focus)set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)}.build()
-         repeating=request;if(!paused)session.setRepeatingRequest(request,null,worker);working()}catch(_:Exception){failed("S4")}}
+         repeating=request;if(!paused)session.setRepeatingRequest(request,null,worker);working()}catch(e:Exception){release();refused(e.javaClass.simpleName)}}
      override fun onConfigureFailed(session:CameraCaptureSession){next()}
    },worker)}catch(_:Exception){next()}
  }
@@ -348,6 +369,20 @@ internal object ScannerGeometry {
 
 /** The scanner's camera arithmetic and decoding, apart from Android so JVM tests can check them. */
 internal object ScannerCamera {
+  /** What follows a refused camera: ask again after [wait] ms (null: never), and [tell] the player (S4). */
+  data class Retry(val wait:Long?,val tell:Boolean)
+  /** Quickly for the first three seconds and without a word, then every two seconds under S4. A device without any camera is told at once. */
+  fun retry(refusedFor:Long,hasCamera:Boolean=true):Retry =
+    if(!hasCamera)Retry(null,true) else if(refusedFor<3000)Retry(700,false) else Retry(2000,true)
+  /** Android's reason in words, for the report (CameraDevice.StateCallback's numbers). */
+  fun refusal(error:Int):String = when(error) {
+    CameraDevice.StateCallback.ERROR_CAMERA_IN_USE -> "in use by another app"
+    CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE -> "too many cameras are open"
+    CameraDevice.StateCallback.ERROR_CAMERA_DISABLED -> "not allowed by the phone right now"
+    CameraDevice.StateCallback.ERROR_CAMERA_DEVICE -> "the camera reported a fault"
+    CameraDevice.StateCallback.ERROR_CAMERA_SERVICE -> "the phone's camera service reported a fault"
+    else -> "error $error"
+  }
   data class Plan(val sx:Float,val sy:Float,val degrees:Float,val scale:Float)
   /**
    * TextureView stretches the camera picture over the view. The camera has already turned the

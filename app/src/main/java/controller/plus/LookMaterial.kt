@@ -6,7 +6,7 @@ import kotlin.math.*
 /** A static shell material, kept separate from the animated effect pass. */
 internal object LookMaterial {
   fun paint(c:Canvas,p:Pen,path:Path,t:PadTheme) {
-    if(t.texture==PadTheme.Texture.NONE && t.split==null && Color.alpha(t.bodyTop)==255)return
+    if(t.texture==PadTheme.Texture.NONE && t.split==null && Color.alpha(t.bodyTop)==255 && !t.matte)return
     val box=RectF();path.computeBounds(box,true)
     c.save();c.clipPath(p.dev(path))
     t.split?.takeIf {it.size==2}?.forEachIndexed {i,colour->
@@ -30,6 +30,8 @@ internal object LookMaterial {
       else->{}
     }
     if(Color.alpha(t.bodyTop)<255)Kit.circuit(c,p,path)
+    // A matte shell's fine grain lies over its pattern (LookColour).
+    if(t.matte)LookColour.paintGrain(c,p,path)
     c.restore()
   }
 }

@@ -40,6 +40,10 @@ A game can give every player a color. The edge around your controller glows in i
 
 Start with Classic, one of the free finishes. [See the Pro finishes](https://controller.plus/pro) or [learn how to change layouts](docs/reference.md).
 
+![Two controllers with the same camo pattern: Pixel Camo in green and brown, and the same finish painted teal and orange with a matte body](docs/images/own-colors.webp)
+
+Or paint it yourself. Open **Menu**, then **Colours**, and pick a color for the body, buttons, D-pad and accent. **Surface** makes the body glossy or matte. Try any mix for free. Keeping it needs [Pro](https://controller.plus/pro).
+
 ## Build your own
 
 Use JDK 17 or newer, Android SDK 36, NDK `27.1.12297006`, SDK CMake 3.22.1 and Bash. [Set up the native tools](docs/build.md) first.

@@ -79,6 +79,23 @@ class ScannerCameraTest {
     assertEquals(link, ScannerCamera.decode(frame(link, 1920, 1080, 3), 1920, 1080))
   }
 
+  @Test fun aRefusedCameraIsAskedAgainBeforeAnybodyIsTold() {
+    // Right after the camera was allowed in Settings, Android can refuse it for a moment (two
+    // reports of S4 on Android 13 phones, 25 and 27 December 2026). The scanner asks again without a word.
+    for (after in listOf(0L, 700L, 2999L)) assertEquals(ScannerCamera.Retry(700, false), ScannerCamera.retry(after))
+    // It goes on: S4 shows, and the scanner still asks, so closing the other camera app is enough.
+    for (after in listOf(3000L, 60_000L, 3_600_000L)) assertEquals(ScannerCamera.Retry(2000, true), ScannerCamera.retry(after))
+    // A device without any camera hears it at once and is not asked again.
+    assertEquals(ScannerCamera.Retry(null, true), ScannerCamera.retry(0, hasCamera = false))
+  }
+
+  @Test fun theReportNamesWhyTheCameraWasRefused() {
+    val words = (1..5).map(ScannerCamera::refusal)
+    assertEquals("every reason has its own words", 5, words.toSet().size)
+    assertEquals("in use by another app", words[0])
+    assertEquals("error 9", ScannerCamera.refusal(9))
+  }
+
   @Test fun theSameCodeFromAfarIsBeyond640x480() {
     // The 1.13.2 size: the same code across a desk is about one pixel a module, below what QR needs.
     assertNull(ScannerCamera.decode(frame(link, 640, 480, 1), 640, 480))

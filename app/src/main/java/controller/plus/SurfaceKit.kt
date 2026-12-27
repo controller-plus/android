@@ -150,11 +150,13 @@ object Kit {
       pen.drop(c, path, 0f, 8f, 14f, Colors.alpha(Color.BLACK, 0.6f), on)
     }
     pen.linear(c, path, intArrayOf(t.bodyTop, Colors.mix(t.bodyTop, t.bodyBottom, 0.55f), t.bodyBottom), 0f, b.top, 0f, b.bottom, floatArrayOf(0f, 0.55f, 1f))
-    pen.radial(c, path, intArrayOf(Colors.alpha(Color.WHITE, if (none) 0.2f else 0.09f), Color.TRANSPARENT), b.centerX(), b.top + b.height() * 0.15f, max(b.width(), b.height()) * 0.6f)
+    pen.radial(c, path, intArrayOf(Colors.alpha(Color.WHITE, (if (none) 0.2f else 0.09f) * if (t.matte) LookColour.MATTE_HIGHLIGHT else 1f), Color.TRANSPARENT), b.centerX(), b.top + b.height() * 0.15f, max(b.width(), b.height()) * 0.6f)
     grain(c, pen, path)
-    pen.inner(c, path, 0f, 4f, 5f, t.rimLight)
+    pen.inner(c, path, 0f, 4f, 5f, if (t.matte) Colors.alpha(t.rimLight, Color.alpha(t.rimLight) / 255f * LookColour.MATTE_EDGE) else t.rimLight)
     pen.inner(c, path, 0f, -5f, 9f, Colors.alpha(Color.BLACK, 0.32f))
     LookMaterial.paint(c,pen,path,t)
+    // The light rim, where a dark shell would meet the glow (LookColour).
+    LookColour.paintRim(c, pen, listOf(path), t, b.top, b.bottom)
   }
 
   /** The dark well beneath the full-screen wheel or instrument frame. */
@@ -522,7 +524,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     val pass = c.saveLayer(0f,0f,width.toFloat(),height.toFloat(),null); c.clipPath(shell)
     if (effectsOn) {
       FinishPaint.body(c, shell, theme, width.toFloat(), height.toFloat(), now()/1000f)
-      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), now(), density)
+      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), now(), density, mapping, canvasW)
     }
     c.restoreToCount(pass)
     if (effectsOn && isShown) postInvalidateOnAnimation()

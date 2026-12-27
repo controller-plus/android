@@ -752,6 +752,14 @@ data class PadTheme(
   val pattern: List<Int>? = null,
   /** Gold keys: the buttons and D-pad glint in this colour as the phone tilts (null: plain keys). */
   val keyMetal: Int? = null,
+  /** Matte (LookColour): no sheen sweep, a softer highlight and edge light, a weaker and slower
+   *  metal light, and a fine fixed grain. Glossy is the look as designed. */
+  val matte: Boolean = false,
+  /** The + in the logo when the accent slot has the player's own colour (null: as designed). */
+  val plus: Int? = null,
+  /** The colour slots the player recoloured ([LookColour.SLOTS]), so a part drawn its own way for
+   *  Classic (the Remote's mould) shows the colour instead. */
+  val ownColours: Set<String> = emptySet(),
 ) {
   val controlFX get() = buttonFX ?: fx
   val controlAccent get() = buttonAccent ?: accent
@@ -791,7 +799,8 @@ data class PadTheme(
       listOf(Color.WHITE, Color.WHITE, h("#4a3605"), h("#06311e")),
       h("#33404e"), h("#c4d3e2"), ha("#8ea3b8", 0.7f), h("#1d2530"),
       h("#1a222c"), h("#0d1a24"), h("#bfe8ff"), true,
-      listOf(Color.WHITE, h("#bfe8ff")),
+      // The browser's order: its + and press light are the ice blue (look-colour accent slot).
+      listOf(h("#bfe8ff"), Color.WHITE),
     )
     val afterglow = PadTheme(
       "afterglow", "Afterglow", true, FX.AFTERGLOW,
@@ -1104,4 +1113,302 @@ class Pen(val m: Matrix, val s: Float) {
     fun angleDeg(dx: Float, dy: Float) = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
     fun clamp01(v: Float) = min(1f, max(0f, v))
   }
+}
+
+/** The caption places, in design units: ControllerPad prints a desktop's captions there. */
+fun PadLayout.captionBoxes(): Map<String, DesignRect> {
+  val l = this; val out = linkedMapOf<String, DesignRect>()
+  // A built controller's slots: a game's caption is printed at the part control that sends it.
+  l.parts?.let { pl -> GamepadParts.captionBoxes(pl).forEach { (id, b) -> out[id] = b.rect() }; return out }
+  fun box(id: String, x: Float, y: Float, w: Float, h: Float) { out[id] = DesignRect(x, y, x + w, y + h) }
+  l.facePositions.forEachIndexed { i, p -> if (p != null) box(FACE_IDS[i], p.x - l.faceButtonRadius * .9f, p.y + l.faceButtonRadius + 7, l.faceButtonRadius * 1.8f, 18f) }
+  if (l.hasDpad) box("dpad", l.dpad.x - 70, l.dpad.y + if (l.complete) -l.dpadRecess - 25 else l.dpadRecess + 8, 140f, 16f)
+  listOf(l.leftStick, l.rightStick).forEachIndexed { i, p -> if (p != null) box("stick.${if(i == 0) "left" else "right"}", p.x - 75, p.y + if (i == 1) -l.stickWell - 25 else l.stickWell + 8, 150f, 16f) }
+  if (l.kind !in listOf(PadLayout.Kind.CONSOLE, PadLayout.Kind.COMPACT)) {
+    for (left in listOf(true, false)) {
+      val p = l.shoulderLabel(left, false); val x = p.x + if (left) 24 else -104
+      val y = max(l.bridgeY(left, x), l.bridgeY(left, x + 80)) + 6
+      // As tall as a face button's caption: a key name here was printed at about half that size.
+      box("shoulder.${if(left) "left" else "right"}", x, y, 80f, 18f)
+      if (l.triggers) { val t = l.shoulderLabel(left, true); box("trigger.${if(left) "left" else "right"}", if(l.innerTriggers) t.x - 38 else x, if(l.innerTriggers) t.y + 24 else y + 22, if(l.innerTriggers) 76f else 80f, 18f) }
+    }
+    box("menu.select", l.select.x - 21, l.select.y + 43, 42f, 12f)
+    box("menu.start", l.start.x - 21, l.start.y + 43, 42f, 12f)
+  }
+  return out
+}
+
+// Stick captions (the iPhone's PadDesign.swift: PrintedShape and stickCaption).
+
+/** Something printed or pressed that a caption keeps clear of, in design units: a round well or
+ *  button, or a straight-edged shape (a key along its lean, a printed name, a box). */
+sealed class PrintedShape {
+  data class Circle(val c: P, val r: Float) : PrintedShape()
+  data class Polygon(val points: List<P>) : PrintedShape()
+
+  /** The stretch of x it covers between the heights [y0] and [y1] (null when wholly above or below). */
+  fun span(y0: Float, y1: Float): ClosedFloatingPointRange<Float>? = when (this) {
+    is Circle -> {
+      val dy = maxOf(0f, y0 - c.y, c.y - y1)
+      if (dy >= r) null else kotlin.math.sqrt(r * r - dy * dy).let { (c.x - it)..(c.x + it) }
+    }
+    is Polygon -> {
+      val xs = mutableListOf<Float>()
+      points.forEachIndexed { i, a ->
+        val b = points[(i + 1) % points.size]
+        if (a.y in y0..y1) xs += a.x
+        for (y in listOf(y0, y1)) if ((a.y - y) * (b.y - y) < 0) xs += a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+      }
+      if (xs.isEmpty()) null else xs.min()..xs.max()
+    }
+  }
+  /** Whether it overlaps a rectangle (touching is not overlapping). Polygons here are convex. */
+  fun meets(rect: DesignRect): Boolean = when (this) {
+    is Circle -> {
+      val dx = maxOf(rect.left - c.x, c.x - rect.right, 0f); val dy = maxOf(rect.top - c.y, c.y - rect.bottom, 0f)
+      dx * dx + dy * dy < r * r
+    }
+    is Polygon -> span(rect.top, rect.bottom)?.let { it.endInclusive > rect.left && it.start < rect.right } ?: false
+  }
+  companion object {
+    fun box(r: DesignRect): PrintedShape = Polygon(listOf(P(r.left, r.top), P(r.right, r.top), P(r.right, r.bottom), P(r.left, r.bottom)))
+    /** A pill [length] x [thickness] centred on [c] and turned by [degrees]: SELECT's and START's wells, L2's and R2's inside the body. */
+    fun capsule(c: P, length: Float, thickness: Float, degrees: Float): PrintedShape {
+      val r = thickness / 2; val reach = max(0f, length / 2 - r)
+      val ends = (0..8).map { P(reach + r * kotlin.math.cos(Math.toRadians(-90.0 + it * 22.5)).toFloat(), r * kotlin.math.sin(Math.toRadians(-90.0 + it * 22.5)).toFloat()) }
+      val outline = ends + ends.map { P(-it.x, -it.y) }
+      val a = Math.toRadians(degrees.toDouble()); val cs = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
+      return Polygon(outline.map { P(c.x + it.x * cs - it.y * sn, c.y + it.x * sn + it.y * cs) })
+    }
+    /** A [w] x [h] box centred on [c] and turned by [degrees], as SELECT and START lean with their names. */
+    fun turned(c: P, w: Float, h: Float, degrees: Float): PrintedShape {
+      val a = Math.toRadians(degrees.toDouble()); val cs = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
+      return Polygon(listOf(-w / 2 to -h / 2, w / 2 to -h / 2, w / 2 to h / 2, -w / 2 to h / 2).map { (x, y) -> P(c.x + x * cs - y * sn, c.y + x * sn + y * cs) })
+    }
+  }
+}
+
+/** One line of a stick's caption as the pad prints it: centred on [center], at [size], in a stretch
+ *  [room] wide (squeezed to it only when nothing smaller was left, which no shipped caption needs). */
+data class CaptionLine(val text: String, val center: P, val size: Float, val room: Float)
+
+/** A printed word's ink, as (width, height), at a size in the rounded face of a weight with a tracking. */
+fun interface InkMeasure { fun ink(text: String, weight: Int, size: Float, tracking: Float): P }
+
+/** How far a stick's caption keeps from the printed names, keys and wells round it, and the body's edge. */
+const val CAPTION_CLEARANCE = 4f
+/** A stick's caption shrinks no smaller than the printed SELECT, MENU and START (the same rounded face). */
+val PadLayout.captionFloor get() = keyNameSize
+
+private fun PadLayout.captionStick(id: String): Pair<P, Float>? {
+  parts?.let { pl ->
+    val c = pl.controls.firstOrNull { it.kind == "stick" && it.target == id } ?: return null
+    return P(c.center.x.toFloat(), c.center.y.toFloat()) to (c.element.well ?: c.radius ?: 0.0).toFloat()
+  }
+  return (if (id == "stick.left") leftStick else if (id == "stick.right") rightStick else null)?.let { it to stickWell }
+}
+
+/** What is printed or pressed on the plastic: the face buttons (and their dish unless [dish] is false:
+ *  their own captions sit in it), the D-pad's and the sticks' wells, the screen, SELECT, MENU and START
+ *  with the longest name each prints, L3 and R3, the shoulders' names, L2 and R2 inside the body and
+ *  the brand; with [captions], every caption's place but [besides]'s. [measure] gives a word's ink. */
+fun PadLayout.printedShapes(besides: String, measure: InkMeasure, dish: Boolean = true, captions: Boolean = true): List<PrintedShape> {
+  val out = mutableListOf<PrintedShape>()
+  fun ink(text: String, weight: Int, size: Float, at: P, tracking: Float = 0f) {
+    val m = measure.ink(text, weight, size, tracking)
+    if (m.x > 0) out += PrintedShape.box(DesignRect(at.x - m.x / 2, at.y - m.y / 2, at.x + m.x / 2, at.y + m.y / 2))
+  }
+  // A translated name narrowed to its English slot (Pen.glyphsFit's slack).
+  fun fitted(english: String, size: Float, tracking: Float): P {
+    val m = measure.ink(L10n.upper(tr(english)), 700, size, tracking); val e = measure.ink(english, 700, size, tracking)
+    val k = if (e.x > 0 && m.x > e.x * 1.15f) e.x * 1.15f / m.x else 1f
+    return P(m.x * k, m.y * k)
+  }
+  val pl = parts
+  if (pl != null) {
+    for (e in pl.pods) {
+      val c = P(e.center.x.toFloat(), e.center.y.toFloat())
+      if (dish && (e.dish ?: 0.0) > 0) out += PrintedShape.Circle(c, e.dish!!.toFloat())
+      if (dish) e.plate?.let { val h = it.half.toFloat(); out += PrintedShape.box(DesignRect(c.x - h, c.y - h, c.x + h, c.y + h)) }
+      if (e.type == "dpad") out += PrintedShape.Circle(c, (e.recess ?: 0.0).toFloat())
+      if (e.type == "stick") out += PrintedShape.Circle(c, (e.well ?: 0.0).toFloat())
+    }
+    for (p in pl.controls) if (p.kind == "button") {
+      val c = P(p.center.x.toFloat(), p.center.y.toFloat())
+      if (p.radius != null) out += PrintedShape.Circle(c, (p.cap ?: p.radius).toFloat())
+      else p.width?.let { w -> val h = w.toFloat() / 2; out += PrintedShape.box(DesignRect(c.x - h, c.y - h, c.x + h, c.y + h)) }
+    }
+  } else {
+    if (dish && faceDish > 0) out += PrintedShape.Circle(face, faceDish)
+    facePositions.filterNotNull().forEach { out += PrintedShape.Circle(it, faceButtonRadius) }
+    if (hasDpad) out += PrintedShape.Circle(dpad, dpadRecess)
+    listOfNotNull(leftStick, rightStick).forEach { out += PrintedShape.Circle(it, stickWell) }
+  }
+  out += PrintedShape.box(DesignRect(lcd.left - 8, lcd.top - 8, lcd.right + 8, lcd.bottom + 8))
+  val word = measure.ink("Controller", 800, brandSize, 0f); val plus = measure.ink("+", 900, brandSize * 1.05f, 0f)
+  val brandWidth = word.x + brandSize * 0.08f + plus.x; val mark = brandMark
+  out += PrintedShape.box(DesignRect(mark.x - brandWidth / 2, mark.y - word.y / 2 - brandSize * 0.05f, mark.x + brandWidth / 2, mark.y + word.y / 2 + brandSize * 0.05f))
+  if (kind != PadLayout.Kind.CONSOLE) {
+    for ((key, isSelect, shown) in listOf(Triple(select, true, hasSelect), Triple(start, false, hasStart))) {
+      if (!shown) continue
+      // The key in its well, and the widest name it prints (SCAN QR, ENTER CODE...) along its lean.
+      out += PrintedShape.capsule(key, pillLength + 6, pillThickness + 6, pillAngle)
+      val names = if (isSelect) listOf("SELECT" to keyNameSize, "SCAN QR" to keyNameSize, "CLOSE" to keyNameSize, "DISCONNECT" to 9f)
+        else listOf("START" to keyNameSize, "ENTER CODE" to keyNameSize)
+      var w = 0f; var h = 0f
+      for ((english, size) in names) { val m = fitted(english, size, 0.5f); w = max(w, m.x); h = max(h, m.y) }
+      out += PrintedShape.turned(labelCenter(key, nameGap), w, h, pillAngle)
+    }
+    out += PrintedShape.Circle(menu, menuRadius + 3)
+    val m = fitted("MENU", menuNameSize, 0.5f * nameScale); val at = menuNameCenter
+    out += PrintedShape.box(DesignRect(at.x - m.x / 2, at.y - m.y / 2, at.x + m.x / 2, at.y + m.y / 2))
+  }
+  if (kind != PadLayout.Kind.COMPACT && kind != PadLayout.Kind.CONSOLE && grips.size == 2) {
+    for (left in listOf(true, false)) {
+      for (trigger in if (triggers) listOf(false, true) else listOf(false)) {
+        ink((if (left) "L" else "R") + if (trigger) "2" else "", 900, shoulderLabelSize(left, trigger), shoulderLabel(left, trigger))
+      }
+      if (innerTriggers) out += PrintedShape.capsule(innerTriggerCenter(left), 102f, 48f, innerTriggerAngle(left))
+    }
+  }
+  if (complete && pl == null) {
+    for ((name, c) in listOf("L3" to leftStick, "R3" to rightStick)) if (c != null) ink(name, 800, 11f, P(c.x + stickWell * 0.82f, c.y + stickWell * 0.86f))
+  }
+  for (s in pl?.controls.orEmpty()) if (s.kind == "stick" && s.control.press != null) {
+    val r = (s.radius ?: 0.0).toFloat()
+    ink(if (s.sends == "stick.right") "R3" else "L3", 800, 11f, P(s.center.x.toFloat() + r * 0.82f, s.center.y.toFloat() + r * 0.86f))
+  }
+  if (captions) captionBoxes().forEach { (other, b) -> if (other != besides && !other.startsWith("stick.")) out += PrintedShape.box(b) }
+  return out
+}
+
+/** How far the body ([outline]) reaches either side of [x] at the heights [y0], [y1] and between, [margin] inside its edge. */
+fun bodySpan(outline: List<P>, x: Float, y0: Float, y1: Float, margin: Float): ClosedFloatingPointRange<Float>? {
+  var lo = Float.NEGATIVE_INFINITY; var hi = Float.POSITIVE_INFINITY
+  for (y in listOf(y0, (y0 + y1) / 2, y1)) {
+    val xs = ArrayList<Float>()
+    for (i in outline.indices) {
+      val a = outline[i]; val b = outline[(i + 1) % outline.size]
+      if ((a.y > y) != (b.y > y)) xs += a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+    }
+    xs.sort()
+    val k = (0 until xs.size - 1 step 2).firstOrNull { x >= xs[it] && x <= xs[it + 1] } ?: return null
+    lo = max(lo, xs[k] + margin); hi = min(hi, xs[k + 1] - margin)
+  }
+  return if (lo < hi) lo..hi else null
+}
+
+/** The clear stretch of the band [y0]..[y1] that holds [x], else the widest one that reaches into
+ *  [near] (the stick's own width), inside [within] and at least [gap] from every shape. */
+fun clearSpan(x: Float, y0: Float, y1: Float, within: ClosedFloatingPointRange<Float>, shapes: List<PrintedShape>, gap: Float,
+              near: ClosedFloatingPointRange<Float> = within): ClosedFloatingPointRange<Float>? {
+  val blocked = shapes.mapNotNull { it.span(y0 - gap, y1 + gap) }.map { (it.start - gap) to (it.endInclusive + gap) }.sortedBy { it.first }
+  val free = mutableListOf<ClosedFloatingPointRange<Float>>(); var at = within.start
+  for ((lo, hi) in blocked) {
+    if (at >= within.endInclusive) break
+    if (lo > at) free += at..min(lo, within.endInclusive)
+    at = max(at, hi)
+  }
+  if (at < within.endInclusive) free += at..within.endInclusive
+  val wide = free.filter { it.endInclusive - it.start > 1 && it.endInclusive > near.start && it.start < near.endInclusive }
+  return wide.firstOrNull { x in it } ?: wide.maxByOrNull { it.endInclusive - it.start }
+}
+
+/** [word] on [lines] lines, or null when it has too few breaks. Without [spaces], it breaks only where
+ *  a " · " stands (dropped at the break), grouping the pieces so the widest line is shortest. With
+ *  [spaces], used only when the dots give fewer lines: each piece on a line of its own, then the
+ *  widest line broken between its words where that leaves the longer half shortest. */
+internal fun captionBreaks(word: String, lines: Int, spaces: Boolean, width: (String) -> Float): List<String>? {
+  if (lines == 1) return if (spaces) null else listOf(word)
+  val pieces = word.split(" · ").filter { it.isNotBlank() }
+  if (!spaces) {
+    if (pieces.size < lines) return null
+    var best: List<String>? = null; var bestWidth = Float.MAX_VALUE
+    fun choose(from: Int, left: Int, done: List<String>) {
+      if (left == 1) {
+        val all = done + pieces.subList(from, pieces.size).joinToString(" · ")
+        val w = all.maxOf(width); if (w < bestWidth - 0.01f) { best = all; bestWidth = w }
+        return
+      }
+      for (to in from + 1..pieces.size - left + 1) choose(to, left - 1, done + pieces.subList(from, to).joinToString(" · "))
+    }
+    choose(0, lines, emptyList())
+    return best
+  }
+  if (pieces.size >= lines) return null
+  val out = pieces.toMutableList()
+  while (out.size < lines) {
+    val i = out.indices.filter { ' ' in out[it] }.maxByOrNull { width(out[it]) } ?: return null
+    val words = out[i].split(" ").filter { it.isNotEmpty() }
+    if (words.size < 2) return null
+    val cut = (1 until words.size).minBy { max(width(words.subList(0, it).joinToString(" ")), width(words.subList(it, words.size).joinToString(" "))) }
+    out[i] = words.subList(0, cut).joinToString(" "); out.add(i + 1, words.subList(cut, words.size).joinToString(" "))
+  }
+  return out
+}
+
+/** The most lines a stick's caption takes: past three it would read as a paragraph. */
+const val CAPTION_MOST_LINES = 3
+
+/** A stick's caption, printed in the clear stretch beside its stick: above the lower stick, below the
+ *  upper one, as before, now bounded by the printed names, keys and wells round it and the body's
+ *  edge as this layout places them, instead of a fixed 150 units. One line shrinks no smaller than
+ *  the printed names; then it breaks into two lines at a " · " (the break that leaves the longer
+ *  line shortest), then three; then between words as well; only then smaller. A person's own words
+ *  are never cut. [width] measures a line's ink at a size; [measure] the printed words'. */
+fun PadLayout.stickCaption(id: String, word: String, width: (String, Float) -> Float, measure: InkMeasure): List<CaptionLine> {
+  val box = captionBoxes()[id] ?: return emptyList()
+  val base = 14f; val last = base * 0.6f; val floor = min(base, max(last, captionFloor)); val gap = CAPTION_CLEARANCE
+  // A line's height for its size: the earlier box held one line at the base size.
+  val lead = box.height() / base
+  val earlier = listOf(CaptionLine(word, P(box.centerX(), box.centerY()), base, box.width()))
+  val (center, well) = captionStick(id) ?: return earlier
+  val above = box.centerY() < center.y; val shapes = printedShapes(id, measure); val outline = bodyOutline()
+  val reach = (center.x - well)..(center.x + well)
+  // The clear stretch for the line [i] places from the stick (0 nearest), lines [step] apart.
+  fun span(i: Int, step: Float): ClosedFloatingPointRange<Float>? {
+    val near = if (above) box.bottom - i * step else box.top + i * step
+    val y0 = if (above) near - step else near; val y1 = if (above) near else near + step
+    val inside = bodySpan(outline, center.x, y0, y1, gap) ?: return null
+    return clearSpan(center.x, y0, y1, inside, shapes, gap, reach)
+  }
+  // The lines at a size, read from the top, each centred on the stick as far as its stretch allows;
+  // null if one does not fit (or, [squeeze], only if one has no stretch at all).
+  fun place(lines: List<String>, size: Float, squeeze: Boolean = false): List<CaptionLine>? {
+    val step = size * lead
+    return lines.mapIndexed { j, text ->
+      val i = if (above) lines.size - 1 - j else j
+      val s = span(i, step) ?: return null
+      val room = s.endInclusive - s.start; val w = width(text, size)
+      if (w > room && !squeeze) return null
+      val half = min(w, room) / 2
+      CaptionLine(text, P(min(max(center.x, s.start + half), s.endInclusive - half), if (above) box.bottom - (i + 0.5f) * step else box.top + (i + 0.5f) * step), size, room)
+    }
+  }
+  // The largest size from [top] down to [bottom], in quarter steps, at which the lines fit.
+  fun fit(lines: List<String>, top: Float, bottom: Float): List<CaptionLine>? {
+    var size = top
+    while (size >= bottom - 0.001f) { place(lines, size)?.let { return it }; size -= 0.25f }
+    return null
+  }
+  val ways = (1..CAPTION_MOST_LINES).mapNotNull { captionBreaks(word, it, false) { t -> width(t, base) } } +
+    (2..CAPTION_MOST_LINES).mapNotNull { captionBreaks(word, it, true) { t -> width(t, base) } }
+  for (lines in ways.distinct()) fit(lines, base, floor)?.let { return it }
+  // Nothing fits at the printed names' size: the largest size below it, then squeezed into the stretch.
+  ways.distinct().mapNotNull { fit(it, floor - 0.25f, last) }.maxByOrNull { it.first().size }?.let { return it }
+  for (lines in ways.distinct().reversed()) place(lines, last, squeeze = true)?.let { return it }
+  return earlier
+}
+
+/** Where a caption in a fixed place is centred across: its place's middle, moved sideways only as far
+ *  as it takes for its ink ([w] x [h], centred in [box]) to clear what is printed or pressed beside it,
+ *  at most half its place's width. Touching (half a unit) is not overlapping: L2's and R2's captions
+ *  sit against their wells by design. */
+fun PadLayout.captionCenterX(id: String, box: DesignRect, w: Float, h: Float, measure: InkMeasure): Float {
+  val cy = box.centerY()
+  val spans = printedShapes(id, measure, dish = !id.startsWith("face."), captions = false).mapNotNull { it.span(cy - h / 2 + 0.5f, cy + h / 2 - 0.5f) }
+  fun clear(x: Float) = spans.none { it.endInclusive > x - w / 2 + 0.5f && it.start < x + w / 2 - 0.5f }
+  if (clear(box.centerX())) return box.centerX()
+  for (d in 1..(box.width() / 2).toInt() * 4) for (x in listOf(box.centerX() - d / 4f, box.centerX() + d / 4f)) if (clear(x)) return x
+  return box.centerX()
 }

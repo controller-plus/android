@@ -564,7 +564,8 @@ class GameSurfaceView(context: Context) : View(context) {
           val button=k.optInt("button")
           accessibleReleases.remove(button)?.let { removeCallbacks(it) }
           onButton(button,true)
-          val release=Runnable { accessibleReleases.remove(button);onButton(button,false) }
+          // A finger that still holds the same key keeps it down.
+          val release=Runnable { accessibleReleases.remove(button);if(pointers.values.none{it.key?.optInt("button",-1)==button})onButton(button,false) }
           accessibleReleases[button]=release;postDelayed(release,120)
         }
         if(k.has("toggle"))toggles[k.optString("toggle")]=k.optString("id")

@@ -6,27 +6,38 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.pow
 
-/** Values are phone-owned settings; a whole frame resolves to one candidate. */
-data class ControllerLook(val body:String,val buttons:String,val screen:String,val effect:String) {
+/**
+ * Values are phone-owned settings; a whole frame resolves to one candidate. [colours] are the
+ * player's own colours ([LookColour.parse]: "" for the look's own) and [surface] is glossy or
+ * matte; a look saved before they existed reads as its own colours, Glossy.
+ */
+data class ControllerLook(val body:String,val buttons:String,val screen:String,val effect:String,val colours:String="",val surface:String="glossy") {
   val finish:String get() = if(body==buttons && screen=="finish:$body" && PadTheme.all.any {it.id==body && it.fx.name.lowercase()==effect})body else "mix"
-  val needsPro get()=finish !in free
-  val valid get()=rowIDs.all {valid(it,this[it])}
-  operator fun get(id:String)=when(id){"look-body"->body;"look-buttons"->buttons;"look-screen"->screen;else->effect}
-  fun changed(id:String,value:String)=when(id){"look-body"->copy(body=value);"look-buttons"->copy(buttons=value);"look-screen"->copy(screen=value);else->copy(effect=value)}
+  /** A finish outside the free shelf, a Matte surface or any colour of your own needs Pro. */
+  val needsPro get()=finish !in free || surface=="matte" || colours.isNotEmpty()
+  val valid get()=fieldIDs.all {valid(it,this[it])}
+  operator fun get(id:String)=when(id){"look-body"->body;"look-buttons"->buttons;"look-screen"->screen;"look-colours"->colours;"look-surface"->surface;else->effect}
+  fun changed(id:String,value:String)=when(id){"look-body"->copy(body=value);"look-buttons"->copy(buttons=value);"look-screen"->copy(screen=value)
+    "look-colours"->copy(colours=value);"look-surface"->copy(surface=value);else->copy(effect=value)}
+  /** The colours row's value on the wire: "designed" for the look's own colours. */
+  val coloursValue get()=colours.ifEmpty {LookColour.DESIGNED}
+  /** A whole finish starts from its own colours and keeps the surface; a saved look is all of itself. */
   fun applying(set:JSONObject,saved:List<SavedLook> = emptyList()):ControllerLook? {
     var next=this
     if(set.has("finish")) {
       val id=set.opt("finish") as? String ?: return null
-      next=saved.firstOrNull {it.id==id}?.look ?: when {id=="mix"->next;id=="classic_dual" || PadTheme.all.any {it.id==id}->matched(id);else->return null}
+      next=saved.firstOrNull {it.id==id}?.look ?: when {id=="mix"->next;id=="classic_dual" || PadTheme.all.any {it.id==id}->matched(id).copy(surface=surface);else->return null}
     }
-    for(id in rowIDs)if(set.has(id)) {
-      val value=set.opt(id) as? String ?: return null
+    for(id in fieldIDs)if(set.has(id)) {
+      var value=set.opt(id) as? String ?: return null
+      // On the wire the colours row is "designed" or four entries, never empty.
+      if(id=="look-colours") {if(value.isEmpty())return null;if(value==LookColour.DESIGNED)value=""}
       if(!valid(id,value))return null
       next=next.changed(id,value)
     }
     return next.takeIf {it.valid}
   }
-  val fields get()=mapOf("body" to body,"buttons" to buttons,"screen" to screen,"effect" to effect)
+  val fields get()=mapOf("body" to body,"buttons" to buttons,"screen" to screen,"effect" to effect,"colours" to colours,"surface" to surface)
   fun json()=JSONObject(fields)
   fun options(id:String):List<Pair<String,String>> {
     val choices=when(id) {
@@ -36,20 +47,30 @@ data class ControllerLook(val body:String,val buttons:String,val screen:String,v
     }
     return if(choices.any {it.first==this[id]})choices else choices+listOf(this[id] to if(id=="look-body")"Own colour" else "Own colours")
   }
-  val theme:PadTheme get() {
-    if(finish!="mix")return PadTheme.named(finish)
+  val theme:PadTheme get()=composed.copy(matte=surface=="matte")
+  /** Each slot's colour recolours the part it belongs to ([LookColour]), before the parts are put together. */
+  private val composed:PadTheme get() {
+    val mine=LookColour.parse(colours)
+    if(finish!="mix")return PadTheme.named(finish).recoloured(mine)
+    fun only(slot:String)=mine[slot]?.let {mapOf(slot to it)}.orEmpty()
     var t=if(colour(body)) {
       val c=Colors.hex(body)
       Finishes.finish("mix","Mix",fx=PadTheme.FX.NONE,body=body to LookContrast.hex(Colors.shade(c,-.25f)),buttons=List(4){"#26262b"}).copy(bumper=c,dish=Colors.shade(c,-.24f),dpadRecess=Colors.shade(c,-.12f),rubber=Colors.shade(c,-.5f),rimLight=Colors.alpha(Color.WHITE,.6f))
     } else PadTheme.named(body)
-    val set=PadTheme.named(buttons);val own=buttons.split(',');val colours=if(own.size==4)own.map(Colors::hex)else set.buttons
+    t=t.recoloured(only("body"),fixInk=false)
+    val own=buttons.split(',')
+    var set=PadTheme.named(buttons)
+    if(own.size==4)own.map(Colors::hex).let {set=set.copy(buttons=it,dpad=it[0],stick=it[0],keyMetal=null)}
+    set=set.recoloured(only("buttons"),fixInk=false).recoloured(only("dpad"),fixInk=false)
+    val colours=set.buttons
     val fx=PadTheme.FX.entries.first {it.name.lowercase()==effect}
+    val lit=(PadTheme.all.firstOrNull {it.fx==fx} ?: PadTheme.classic).recoloured(only("accent"),fixInk=false)
     val s=screens.firstOrNull {it.id==screen};val retained=PadTheme.named(screen.removePrefix("finish:"))
     t=t.copy(bodyID=body,buttonsID=buttons,screenID=screen,buttonFX=if(own.size==4)PadTheme.FX.NONE else set.fx,buttonAccent=if(own.size==4)emptyList()else set.accent,id="mix",name="Mix",pro=true,mixed=true,buttons=colours,labels=colours.map(LookContrast::ink),
-      dpad=if(own.size==4)colours[0]else set.dpad,stick=if(own.size==4)colours[0]else set.stick,
+      dpad=set.dpad,stick=set.stick,
       // Gold keys glint as the phone tilts wherever their buttons go (look-mix.mjs keyMetal).
       keyMetal=if(own.size==4)null else set.keyMetal,
-      print=LookContrast.ink(Colors.mix(t.bodyTop,t.bodyBottom,.5f)),bodyFX=t.fx,fx=fx,accent=PadTheme.all.firstOrNull {it.fx==fx}?.accent.orEmpty(),
+      print=LookContrast.ink(Colors.mix(t.bodyTop,t.bodyBottom,.5f)),bodyFX=t.fx,fx=fx,accent=lit.accent,plus=lit.plus,ownColours=mine.keys,
       lcdBack=s?.let {Colors.hex(it.glass)} ?: retained.lcdBack,lcdInk=s?.let {Colors.hex(it.ink)} ?: retained.lcdInk,
       lcdGlow=if(s!=null)false else retained.lcdGlow,bezel=if(s!=null)Colors.hex("#35343e")else retained.bezel)
     if(LookContrast.ratio(t.lcdBack,t.lcdInk)<7)t=t.copy(lcdInk=LookContrast.ink(t.lcdBack))
@@ -58,6 +79,9 @@ data class ControllerLook(val body:String,val buttons:String,val screen:String,v
   }
   companion object {
     val rowIDs=listOf("look-body","look-buttons","look-screen","look-effect")
+    /** The two rows that change a look without changing its parts. */
+    val extraIDs=listOf("look-colours","look-surface")
+    val fieldIDs=rowIDs+extraIDs
     val free=listOf("classic","brick","graphite","snow","sand","slate","olive")
     val effectIDs=listOf("none","sheen","neon","crystal","afterglow","indigo","galaxy","lava","synthwave","aurora","rainbow")
     data class Screen(val id:String,val name:String,val glass:String,val ink:String)
@@ -85,10 +109,20 @@ data class ControllerLook(val body:String,val buttons:String,val screen:String,v
       "look-buttons"->PadTheme.all.any {it.id==value} || value.split(',').let {it.size==4 && it.all(::colour)}
       "look-screen"->screens.any {it.id==value} || PadTheme.all.any {"finish:${it.id}"==value}
       "look-effect"->value in effectIDs
+      "look-colours"->LookColour.valid(value)
+      "look-surface"->value in LookColour.SURFACES
       else->false
     }
-    fun from(o:JSONObject?):ControllerLook?=o?.let {o-> listOf("body","buttons","screen","effect").map {o.opt(it)}.takeIf {it.all {v->v is String}}?.let {ControllerLook(it[0] as String,it[1] as String,it[2] as String,it[3] as String)} }?.takeIf {it.valid}
-    fun surprise()=ControllerLook(PadTheme.all.random().id,PadTheme.all.random().id,screens.random().id,effectIDs.random())
+    /** A stored look; one saved before colours and surfaces reads as its own colours, Glossy. */
+    fun from(o:JSONObject?):ControllerLook? {
+      o ?: return null
+      val parts=listOf("body","buttons","screen","effect").map {o.opt(it)}.takeIf {it.all {v->v is String}} ?: return null
+      fun extra(key:String,default:String):String? {val v=o.opt(key);return if(v==null || v==JSONObject.NULL)default else v as? String}
+      val colours=extra("colours","") ?: return null;val surface=extra("surface","glossy") ?: return null
+      return ControllerLook(parts[0] as String,parts[1] as String,parts[2] as String,parts[3] as String,colours,surface).takeIf {it.valid}
+    }
+    /** A random body, buttons, screen and effect in their own colours; the surface stays. */
+    fun surprise(surface:String="glossy")=ControllerLook(PadTheme.all.random().id,PadTheme.all.random().id,screens.random().id,effectIDs.random(),surface=surface)
   }
 }
 object LookContrast {
@@ -127,15 +161,17 @@ class LookStore(private val prefs:SharedPreferences) {
 val PadTheme.sourceBody get()=bodyID ?: id
 val PadTheme.sourceButtons get()=buttonsID ?: id
 val PadTheme.sourceScreen get()=screenID ?: "finish:$id"
-/** Preserve Remote's original Classic parts independently of the other three selections. */
+/** Preserve Remote's original Classic parts independently of the other three selections; colours
+ *  of the player's own replace the mould's keys and stick. */
 val PadTheme.remotePalette:PadTheme get() {
   var t=this
-  if(sourceButtons=="classic") {
+  if(sourceButtons=="classic" && "buttons" !in ownColours) {
     val face=buttons.toMutableList();face[2]=Colors.hex("#a32c59");face[1]=Colors.hex("#3d64a2")
     val ink=labels.toMutableList();for(i in listOf(1,2))ink[i]=if(mixed)LookContrast.ink(face[i])else Colors.hex("#fff8ef")
-    t=t.copy(buttons=face,labels=ink,stick=Colors.hex("#615d68"),buttonRims=if(mixed)face.map {LookContrast.ink(it)}else buttonRims,
-      stickRim=if(mixed)LookContrast.ink(Colors.hex("#615d68"))else stickRim)
+    t=t.copy(buttons=face,labels=ink,buttonRims=if(mixed)face.map {LookContrast.ink(it)}else buttonRims)
   }
+  if(sourceButtons=="classic" && "dpad" !in ownColours)
+    t=t.copy(stick=Colors.hex("#615d68"),stickRim=if(mixed)LookContrast.ink(Colors.hex("#615d68"))else stickRim)
   if(sourceScreen=="finish:classic")t=t.copy(lcdBack=Colors.hex("#b8c6a2"),lcdInk=Colors.hex("#203323"),bezel=Colors.hex("#49464e"),lcdGlow=false)
   return t
 }

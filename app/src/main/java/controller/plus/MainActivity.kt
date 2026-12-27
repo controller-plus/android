@@ -886,8 +886,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val screen = lcd
     if (pressed(12) || pushed(1, -1.0)) screen.move(-1)
     if (pressed(13) || pushed(1, 1.0)) screen.move(1)
-    if (pressed(14) || pushed(0, -1.0)) screen.adjust(-1, feedback = false)
-    if (pressed(15) || pushed(0, 1.0)) screen.adjust(1, feedback = false)
+    if (pressed(14) || pushed(0, -1.0)) { screen.adjust(-1, feedback = false); screen.hold(-1) }
+    if (pressed(15) || pushed(0, 1.0)) { screen.adjust(1, feedback = false); screen.hold(1) }
+    // Letting go of left or right ends a held bar's steps.
+    if (c.buttons[14] <= 0.5 && c.buttons[15] <= 0.5 && kotlin.math.abs(c.axes[0]) <= 0.6 &&
+      (was.buttons[14] > 0.5 || was.buttons[15] > 0.5 || kotlin.math.abs(was.axes[0]) > 0.6)) screen.hold(0)
     if (pressed(confirm) || pressed(9)) screen.confirm(feedback = false)
     if (pressed(cancel) || pressed(8)) screen.goBack(feedback = false)
   }
@@ -1481,8 +1484,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if(value=="own")showOwnColours(id) else if(ControllerLook.valid(id,value))chooseLook(pad.look.changed(id,value),inMenu=true)
       })
     }
+    // Your own colour for each part, and the surface (LookColour). On the wire "designed" is the
+    // look's own colours; on the glass the row opens the COLOURS page.
+    val colours=choice("look-colours","Colours","Change the colour of the body, buttons, D-pad or accent. Your own colours need Pro.",
+      listOf(LookColour.DESIGNED to "As designed")+if(pad.look.colours.isEmpty())emptyList() else listOf(pad.look.colours to "Your own colours"),
+      {pad.look.coloursValue},custom="slots") {value->
+      pad.look.copy(colours=if(value==LookColour.DESIGNED)"" else value).takeIf {it.valid}?.let {chooseLook(it,inMenu=true)}
+    }
+    rows.add(LCDMenu.Row(colours.title,help=colours.help,setting=colours.setting,adjustable=false,key="Colours") {showColourPage()})
+    rows.add(choice("look-surface","Surface","Glossy shines and catches the light as you tilt. Matte is soft, with a fine grain. Matte needs Pro.",
+      listOf("glossy" to "Glossy","matte" to "Matte"),{pad.look.surface},
+      offered={listOf("glossy" to "Glossy")+if(proAvailable)listOf("matte" to "Matte") else emptyList()},
+      reportedValue={if(proAvailable)pad.look.surface else "glossy"}) {value->
+      if(value in LookColour.SURFACES)chooseLook(pad.look.copy(surface=value),inMenu=true)
+    })
     rows.add(choice("look-surprise","Surprise me","Try a random body, buttons, screen and effect. Keeping a mix needs Pro.",
-      listOf("random" to "Surprise me"),{"random"}) {Analytics.track("look_surprise");chooseLook(ControllerLook.surprise(),inMenu=true)})
+      listOf("random" to "Surprise me"),{"random"}) {Analytics.track("look_surprise");chooseLook(ControllerLook.surprise(pad.look.surface),inMenu=true)})
     rows.add(choice("look-save","Save this look","Name this look and keep it on this phone. You can save up to six.",
       listOf("save" to "Save this look"),{"save"}) {saveCurrentLook()})
     rows.add(choice("effects", "Effects", "Moving light on the controller body. Needs Pro on this phone.",
@@ -1613,7 +1630,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     for (row in rows) {
       val name=row.key.lowercase()
       row.section=when {
-        name in listOf("finish","body","buttons","screen","effect","surprise me","save this look","effects","button sparks","lcd","orientation") -> "LOOK"
+        name in listOf("finish","body","buttons","screen","effect","colours","surface","surprise me","save this look","effects","button sparks","lcd","orientation") -> "LOOK"
         name.contains("sound") || name.contains("haptic") || name.contains("rumble") -> "FEEL"
         listOf("scan","disconnect","connection","problem","computer","contact").any { name.contains(it) } || name in listOf("name","mouse & keys") -> "CONNECTION"
         name.contains("pro") || name in listOf("guide","usage data","crash reports","sharing","privacy","version","close") -> "ABOUT"
@@ -1910,7 +1927,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private fun applyControllerSettings(set:JSONObject?) {
     if(set==null)return
-    val lookKeys=listOf("finish")+ControllerLook.rowIDs
+    val lookKeys=listOf("finish")+ControllerLook.fieldIDs
     if(lookKeys.any {set.has(it)}) {
       val finish=set.opt("finish") as? String
       val allowed=finish==null || controllerSettings().firstOrNull {it.id=="finish"}?.report()?.optJSONArray("options")?.let {a->(0 until a.length()).any {a.getJSONArray(it).optString(0)==finish}}==true
@@ -1923,25 +1940,26 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * A look chosen in the menu ([inMenu], while it is open) or sent by a remote. A free look (or
    * any look with Pro) is saved. A Pro look without Pro shows unsaved: in the menu it stays for
    * as long as the menu is open and Back or Close asks about it once; from a remote it is a
-   * four-second preview.
+   * four-second preview. [quiet]: a step of a colour bar, reported once when its page closes
+   * ([showSlotColour]).
    */
-  internal fun chooseLook(next:ControllerLook,inMenu:Boolean=false) {
+  internal fun chooseLook(next:ControllerLook,inMenu:Boolean=false,quiet:Boolean=false) {
     if(!next.valid)return
     root.removeCallbacks(endLookPreview)
     previewingLook=next.needsPro && !proAvailable
     pad.look=next;gameSurface?.theme=pad.theme
     if(previewingLook && inMenu && settingsMenu!=null) {
       menuLooks.edit(next)
-      Analytics.track("look_mix_preview",next.fields)
+      if(!quiet)Analytics.track("look_mix_preview",next.fields)
     } else if(previewingLook) {
       menuLooks.replaced()
       proSource=if(next.finish=="mix")"mix" else null
-      Analytics.track("look_mix_preview",next.fields)
+      if(!quiet)Analytics.track("look_mix_preview",next.fields)
       root.postDelayed(endLookPreview,4000)
     } else {
       menuLooks.replaced()
       lookStore.commit(next);proSource=null
-      Analytics.track("look_mix_set",next.fields)
+      if(!quiet)Analytics.track("look_mix_set",next.fields)
     }
     refreshLookMenu();lcd.invalidate();session.settingsChanged()
   }
@@ -2023,6 +2041,53 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       openMenu(LCDMenu(tr("Own colours"),rows,footer="< > colour · B back") {returnToLookRow("Buttons")})
     }
   }
+  // The look's own colours (LookColour). COLOURS lists the four slots with a swatch each; a slot's
+  // page has three bars and Reset. B steps out one page at a time, and the controller around the
+  // glass is the preview. The words go through tr() by name, out of these maps.
+  private val slotNames=mapOf("body" to "Body","buttons" to "Buttons","dpad" to "D-pad","accent" to "Accent")
+  private val slotHelp=mapOf("body" to "The controller's body and its pattern.","buttons" to "The four round buttons.",
+    "dpad" to "The D-pad and the sticks.","accent" to "The + in the logo and the effect's light.")
+  private val colourWords=mapOf("page" to "Colours","reset" to "Reset","resetHelp" to "Go back to the original colour.")
+  private val barWords=listOf(Triple(LookColour.Bar.HUE,"Colour","Left and right change the colour."),
+    Triple(LookColour.Bar.STRENGTH,"Strength","From grey to the full colour."),Triple(LookColour.Bar.LIGHT,"Brightness","From dark to light."))
+  /** The look as designed: what each slot starts from and goes back to. */
+  private val designedTheme:PadTheme get()=pad.look.copy(colours="").theme
+  private fun slotNow(slot:String)=LookColour.parse(pad.look.colours)[slot] ?: designedTheme.slotColour(slot)
+  /** A colour equal to the slot's own is not kept: Reset and "back to where it was" are the same. */
+  private fun setSlot(slot:String,colour:String?,quiet:Boolean=false) {
+    val colours:MutableMap<String,String?> =LookColour.parse(pad.look.colours).toMutableMap()
+    colours[slot]=colour?.takeIf {it!=designedTheme.slotColour(slot)}
+    chooseLook(pad.look.copy(colours=LookColour.format(colours)),inMenu=true,quiet=quiet)
+  }
+  private fun showColourPage(at:String?=null) {
+    val rows=LookColour.SLOTS.map {slot->
+      val name=slotNames.getValue(slot)
+      LCDMenu.Row(tr(name),value={if(LookColour.parse(pad.look.colours)[slot]==null)"" else tr("Own colour")},help=tr(slotHelp.getValue(slot)),adjustable=false,key=name) {showSlotColour(slot)}
+        .apply {swatch={LookColour.colourOf(slotNow(slot))}}
+    }
+    val page=colourWords.getValue("page")
+    val menu=LCDMenu(tr(page),rows,footer="A choose · B back",key=page) {returnToLookRow("Colours")}
+    menu.cursor=at?.let {LookColour.SLOTS.indexOf(it).coerceAtLeast(0)} ?: 0
+    openMenu(menu)
+  }
+  private fun showSlotColour(slot:String) {
+    var hsl=LookColour.hsl(slotNow(slot))
+    val start=pad.look.colours
+    val rows=barWords.map {(which,title,help)->
+      LCDMenu.Row(tr(title),value={if(which==LookColour.Bar.HUE)"${hsl[0]}°" else "${hsl[if(which==LookColour.Bar.STRENGTH)1 else 2]}%"},help=tr(help),adjustable=true,key=title) {delta->
+        hsl=LookColour.stepBar(which,hsl,delta)
+        setSlot(slot,if(hsl==LookColour.hsl(designedTheme.slotColour(slot)))null else LookColour.hexOfHsl(hsl[0],hsl[1],hsl[2]),quiet=true)
+      }.apply {bar={LookColour.barStops(which,hsl).map(LookColour::colourOf) to LookColour.barAt(which,hsl)};repeats=true}
+    }+LCDMenu.Row(tr(colourWords.getValue("reset")),help=tr(colourWords.getValue("resetHelp")),adjustable=false,key=colourWords.getValue("reset")) {
+      setSlot(slot,null,quiet=true);hsl=LookColour.hsl(slotNow(slot))
+    }
+    val name=slotNames.getValue(slot)
+    openMenu(LCDMenu(tr(name),rows,footer="< > change · B back",key=name) {
+      // The page's changes were quiet: the look is reported once, as it is now.
+      if(pad.look.colours!=start)Analytics.track(if(pad.look.needsPro && !proAvailable)"look_mix_preview" else "look_mix_set",pad.look.fields)
+      showColourPage(slot)
+    })
+  }
   private fun saveCurrentLook() {
     val look=pad.look
     if(lookStore.saved.size==6) {
@@ -2101,9 +2166,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // Until a computer is saved, the scanner says where to get the desktop app.
     val desktop: (() -> Unit)? = if (session.computers.all().isEmpty()) ({ DesktopLink.open(this, "scanner") }) else null
     val share: (() -> Unit)? = desktop?.let { { DesktopLink.share(this, "scanner") } }
-    scanner = QRScanner(this,{ session.showStatus(StatusCatalog.of(it)) },{ reportProblem() },desktop,share,{ joinByCode(it) }) {
+    scanner = QRScanner(this,::scannerProblem,{ root.post { session.journal.add(it) } },{ reportProblem() },desktop,share,{ joinByCode(it) }) {
       Analytics.track("qr_scan");join(it,"qr")
     }.apply { show() }
+  }
+
+  /** What the scanner cannot do right now, or null once its camera works again. Each new problem counts once. */
+  private fun scannerProblem(code: String?) {
+    val shown = session.linkStatus?.code
+    if (code == null) { if (shown == "S1" || shown == "S4") session.showStatus(null); return }
+    if (code != shown) Analytics.track("status_code", mapOf("code" to code))
+    session.showStatus(StatusCatalog.of(code))
   }
 
   /** The app's own scanner and ENTER CODE while open, so a link from the camera can close them. */

@@ -90,6 +90,38 @@ object DesktopWords {
     val own = L10n.text(key)
     return if (own == key) null else own
   }
+  /** A key or mouse name the desktop prints beside a control ("Space", "Arrows", "Mouse · Tap Q",
+   *  "2× Space", "Ctrl+C") with each of the app's own words in the language's capitals and every
+   *  other part (a letter, a key this list does not know) in English capitals. A caption with none
+   *  of the app's words, and every caption in English, stays exactly as sent. */
+  fun caption(text: String, list: Listing = shipped): String {
+    if (L10n.tag == "en" || text.isEmpty()) return text
+    return captionWords(text, list) ?: text
+  }
+  private fun captionWords(text: String, list: Listing): String? {
+    word(text, list)?.let { return L10n.surfaceCapitals(it) }
+    // Each part of "Mouse · Tap Q" on its own, "2× " as it is, "Tap {0}" as a template (its key in
+    // the language when it is one of the words), then each key of "Ctrl+C". Nothing changes
+    // unless a part does.
+    captionParts(text, " · ", list)?.let { return it.ifEmpty { null } }
+    if (text.startsWith("2× ")) return captionWords(text.substring(3), list)?.let { "2× $it" }
+    for (t in list.templates) {
+      val values = t.values(text) ?: continue
+      if (L10n.text(t.key) == t.key) return null
+      val shown = values.map { captionWords(it, list) ?: it.uppercase(Locale.ROOT) }.toTypedArray()
+      return L10n.surfaceCapitals(L10n.format(t.key, shown))
+    }
+    captionParts(text, "+", list)?.let { return it.ifEmpty { null } }
+    return null
+  }
+  /** null when [text] has no such parts, "" when none of its parts changes. */
+  private fun captionParts(text: String, join: String, list: Listing): String? {
+    val parts = text.split(join)
+    if (parts.size < 2 || parts.any { it.isEmpty() }) return null
+    val shown = parts.map { captionWords(it, list) }
+    if (shown.all { it == null }) return ""
+    return parts.indices.joinToString(join) { shown[it] ?: parts[it].uppercase(Locale.ROOT) }
+  }
   /** The words a phone shows for a moment when the desktop switched its preset for a game: the
    *  built-in preset's name in the language, the game's name as sent ("Rocket League · Retro"). */
   fun modeName(text: String, list: Listing = shipped): String? {
@@ -103,9 +135,9 @@ object DesktopWords {
 
   class Localized(val view: JSONObject, val ownHint: Boolean)
   /** A view from the desktop app with its own words in the phone's language: the surface's LCD
-   *  lines, key labels, badges and meter, the view's title, its mode name and its hint
-   *  ([Localized.ownHint]: the hint is now the app's words, in the language's capitals). A game's
-   *  view is returned as it is. */
+   *  lines, key labels, badges and meter, the captions beside the controller's controls, the
+   *  view's title, its mode name and its hint ([Localized.ownHint]: the hint is now the app's
+   *  words, in the language's capitals). A game's view is returned as it is. */
   fun localized(view: JSONObject, list: Listing = shipped): Localized {
     if (L10n.tag == "en" || !(view.optBoolean("desktop") || view.optString("kind") == "desktop")) return Localized(view, false)
     val next = JSONObject(view.toString())
@@ -114,6 +146,9 @@ object DesktopWords {
     (next.opt("hint") as? String)?.let { hint -> translate(hint, list)?.let { next.put("hint", it); ownHint = true } }
     (next.opt("modeName") as? String)?.let { mode -> modeName(mode, list)?.let { next.put("modeName", it) } }
     next.optJSONObject("surface")?.let { surfaceWords(it, list) }
+    next.optJSONObject("captions")?.let { captions ->
+      for (id in captions.keys().asSequence().toList()) (captions.opt(id) as? String)?.let { captions.put(id, caption(it, list)) }
+    }
     return Localized(next, ownHint)
   }
   /** The fields a surface draws as words. Ids, events and payloads are never words. */

@@ -18,7 +18,8 @@ internal object RemoteFacePaint {
   }
   fun shell(c:Canvas,p:Pen,l:RemoteLayout,path:Path,theme:PadTheme = PadTheme.classic) {
     // Nothing stands behind the Remote: its shadow would only fall on the screen, where its glow is.
-    p.linear(c,path,if(theme.sourceBody=="classic")intArrayOf(color("#e3e0d8"),color("#cac6bd"),color("#aaa69e"))else intArrayOf(theme.bodyTop,Colors.mix(theme.bodyTop,theme.bodyBottom,.55f),theme.bodyBottom),l.left,l.top,l.left+l.w*.85f,l.bottom,floatArrayOf(0f,.48f,1f))
+    // Classic's own mould stays, unless the player gave the body a colour of their own.
+    p.linear(c,path,if(theme.sourceBody=="classic" && "body" !in theme.ownColours)intArrayOf(color("#e3e0d8"),color("#cac6bd"),color("#aaa69e"))else intArrayOf(theme.bodyTop,Colors.mix(theme.bodyTop,theme.bodyBottom,.55f),theme.bodyBottom),l.left,l.top,l.left+l.w*.85f,l.bottom,floatArrayOf(0f,.48f,1f))
     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style=Paint.Style.STROKE;strokeWidth=6*p.s
       val from=p.pt(l.left,l.top);val to=p.pt(l.left+l.w*.5f,l.bottom)
@@ -34,7 +35,7 @@ internal object RemoteFacePaint {
     val dx=sin(Math.toRadians(125.0)).toFloat();val dy=-cos(Math.toRadians(125.0)).toFloat()
     val length=l.deck.width()*dx+l.deck.height()*dy
     val x=l.deck.centerX();val y=l.deck.centerY()
-    p.linear(c,path,if(theme.sourceBody!="classic")intArrayOf(theme.dish,theme.dish,theme.dish)else intArrayOf(color("#dbd6cd"),color("#c7c1b8"),color("#b9b2ac")),x-dx*length/2,y-dy*length/2,x+dx*length/2,y+dy*length/2,floatArrayOf(0f,.55f,1f))
+    p.linear(c,path,if(theme.sourceBody!="classic" || "body" in theme.ownColours)intArrayOf(theme.dish,theme.dish,theme.dish)else intArrayOf(color("#dbd6cd"),color("#c7c1b8"),color("#b9b2ac")),x-dx*length/2,y-dy*length/2,x+dx*length/2,y+dy*length/2,floatArrayOf(0f,.55f,1f))
     p.inner(c,path,1f,2f,2f,Color.argb(153,255,255,255));p.inner(c,path,-1f,-2f,3f,Color.argb(85,119,113,110))
     p.stroke(c,path,color("#a39d9b"),1f)
   }
@@ -52,7 +53,7 @@ internal object RemoteFacePaint {
     p.fillPath(c,outer,color("#827b80"));p.fillPath(c,collar,color("#56515a"))
     val palette=if(index==0)arrayOf("#c15b7a","#a03157","#812244","#762b45")else arrayOf("#7e9aca","#496da7","#304f80","#344b70")
     val button = theme.buttons[if(index==0)2 else 1]
-    p.linear(c,cap,if(theme.mixed)intArrayOf(button,button,button)else if(theme.sourceButtons=="classic")intArrayOf(color(palette[0]),color(palette[1]),color(palette[2]))else intArrayOf(Colors.shade(button,.3f),button,Colors.shade(button,-.24f)),at.x,y-r,at.x,y+r,floatArrayOf(0f,.65f,1f))
+    p.linear(c,cap,if(theme.mixed)intArrayOf(button,button,button)else if(theme.sourceButtons=="classic" && "buttons" !in theme.ownColours)intArrayOf(color(palette[0]),color(palette[1]),color(palette[2]))else intArrayOf(Colors.shade(button,.3f),button,Colors.shade(button,-.24f)),at.x,y-r,at.x,y+r,floatArrayOf(0f,.65f,1f))
     p.stroke(c,Kit.circle(at.x,y,r-1),color(palette[3]),2f)
     p.inner(c,cap,0f,2f,0f,Color.argb(102,255,204,218))
     if(down && !theme.mixed)p.inner(c,cap,0f,3f,6f,Color.argb(68,0,0,0))

@@ -729,19 +729,25 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       c.restore()
     } else pen.linear(c, path, intArrayOf(t.bodyTop, Colors.mix(t.bodyTop, t.bodyBottom, 0.55f), t.bodyBottom), 0f, 0f, 0f, l.height, floatArrayOf(0f, 0.55f, 1f))
     FinishPaint.texture(c,pen,l,t)
-    pen.radial(c, path, intArrayOf(Colors.alpha(Color.WHITE, if (none) 0.22f else 0.10f), Color.TRANSPARENT), l.width / 2, l.height * 0.18f, l.width * 0.42f)
+    // Matte keeps a soft light from above and drops the shine (LookColour).
+    pen.radial(c, path, intArrayOf(Colors.alpha(Color.WHITE, (if (none) 0.22f else 0.10f) * if (t.matte) LookColour.MATTE_HIGHLIGHT else 1f), Color.TRANSPARENT), l.width / 2, l.height * 0.18f, l.width * 0.42f)
     for (g in l.grips) {
       val r = max(g.base.y - g.peak.y, abs(g.peak.x - g.side.x) * 2) * 0.65f
       pen.radial(c, path, intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Colors.alpha(Color.BLACK, 0.16f)), g.peak.x, g.side.y - r * 0.15f, r, floatArrayOf(0f, 0.72f, 1f))
     }
     if (t.materialFX == PadTheme.FX.CRYSTAL) paintCircuit(c, pen, path)
     grain(c, pen, path)
-    pen.inner(c, path, 0f, 5f, 6f, t.rimLight)
+    if (t.matte) LookColour.paintGrain(c, pen, path)
+    // Moulded edges: light catches the top, the bottom falls into shade.
+    pen.inner(c, path, 0f, 5f, 6f, if (t.matte) Colors.alpha(t.rimLight, Color.alpha(t.rimLight) / 255f * LookColour.MATTE_EDGE) else t.rimLight)
     pen.inner(c, path, 0f, -6f, 10f, Colors.alpha(Color.BLACK, 0.32f))
   }
 
   private fun paintFittings(c: Canvas, pen: Pen) {
-    val t=theme;val l=layout;val none=t.fx==PadTheme.FX.NONE
+    val t=theme;val l=layout
+    // The light rim inside the outline, where a dark shell would meet the glow (LookColour).
+    val shell = l.bodyPath(); val span = bounds(shell)
+    LookColour.paintRim(c, pen, listOf(shell), t, span.top, span.bottom)
     // Recesses.
     val built = l.parts
     if (built != null) for (e in built.pods) paintPod(c, pen, e) else {
@@ -785,7 +791,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     brand.offset(left + bw / 2, mark.y)
     plus.offset(left + bw + gap + pw / 2, mark.y - l.brandSize * 0.05f)
     deboss(c, pen, brand, t.print)
-    deboss(c, pen, plus, if (none) Colors.hex("#c8323a") else (t.accent.firstOrNull() ?: t.print))
+    deboss(c, pen, plus, LookColour.plusColour(t))
     if (!console) {
       val name = l.menuNameCenter
       printName(c, pen, Pen.glyphsFit(L10n.upper(tr("MENU")), "MENU", Fonts.rounded(700), l.menuNameSize,
@@ -815,10 +821,22 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       val word = captions[id] ?: return@forEach
       // The key already says it: the same word under it is noise.
       if (printedName(id)?.trim().equals(word.trim(), ignoreCase = true)) return@forEach
+      // A stick's caption takes the clear stretch beside its stick, on up to three lines.
+      if (id.startsWith("stick.")) {
+        for (line in captionLines(id, word.uppercase())) {
+          val glyph = Pen.glyphs(line.text, Fonts.rounded(800), line.size, 0f, 0f)
+          val squeeze = min(1f, line.room / max(1f, bounds(glyph).width()))
+          glyph.transform(Matrix().apply { setScale(squeeze, 1f); postTranslate(line.center.x, line.center.y) })
+          deboss(c, pen, glyph, t.print)
+        }
+        return@forEach
+      }
       val size = if (id.startsWith("face.") || box.height() >= 18) 16f else if (box.height() <= 12) 10f else 14f
       val glyph = Pen.glyphs(word.uppercase(), Fonts.rounded(800), size, 0f, 0f)
-      val b = bounds(glyph); val squeeze = min(1f, box.width() / max(1f, b.width()))
-      glyph.transform(Matrix().apply { setScale(squeeze, min(1f, box.height() / max(1f, b.height()))); postTranslate(box.centerX(), box.centerY()) })
+      val b = bounds(glyph); val squeeze = min(1f, box.width() / max(1f, b.width())); val squash = min(1f, box.height() / max(1f, b.height()))
+      // Moved sideways only where its ink would meet something printed beside it.
+      val x = captionCenter(id, word, box, b.width() * squeeze, b.height() * squash)
+      glyph.transform(Matrix().apply { setScale(squeeze, squash); postTranslate(x, box.centerY()) })
       deboss(c, pen, glyph, t.print)
     }
   }
@@ -829,29 +847,25 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     return FACE_IDS.indexOf(id).takeIf { layout.facePositions.getOrNull(it) != null }?.let { faceLegend(it).text }
   }
 
-  internal fun captionBoxes(): Map<String, DesignRect> {
-    val l = layout; val out = linkedMapOf<String, DesignRect>()
-    // In the menu the buttons work the menu, so the game's names for them are not printed.
-    if (console) return out
-    // A built controller's slots: a game's caption is printed at the part control that sends it.
-    l.parts?.let { pl -> GamepadParts.captionBoxes(pl).forEach { (id, b) -> out[id] = b.rect() }; return out }
-    fun box(id: String, x: Float, y: Float, w: Float, h: Float) { out[id] = DesignRect(x, y, x + w, y + h) }
-    l.facePositions.forEachIndexed { i, p -> if (p != null) box(FACE_IDS[i], p.x - l.faceButtonRadius * .9f, p.y + l.faceButtonRadius + 7, l.faceButtonRadius * 1.8f, 18f) }
-    if (l.hasDpad) box("dpad", l.dpad.x - 70, l.dpad.y + if (l.complete) -l.dpadRecess - 25 else l.dpadRecess + 8, 140f, 16f)
-    listOf(l.leftStick, l.rightStick).forEachIndexed { i, p -> if (p != null) box("stick.${if(i == 0) "left" else "right"}", p.x - 75, p.y + if (i == 1) -l.stickWell - 25 else l.stickWell + 8, 150f, 16f) }
-    if (l.kind !in listOf(PadLayout.Kind.CONSOLE, PadLayout.Kind.COMPACT)) {
-      for (left in listOf(true, false)) {
-        val p = l.shoulderLabel(left, false); val x = p.x + if (left) 24 else -104
-        val y = max(l.bridgeY(left, x), l.bridgeY(left, x + 80)) + 6
-        // As tall as a face button's caption: a key name here was printed at about half that size.
-        box("shoulder.${if(left) "left" else "right"}", x, y, 80f, 18f)
-        if (l.triggers) { val t = l.shoulderLabel(left, true); box("trigger.${if(left) "left" else "right"}", if(l.innerTriggers) t.x - 38 else x, if(l.innerTriggers) t.y + 24 else y + 22, if(l.innerTriggers) 76f else 80f, 18f) }
-      }
-      box("menu.select", l.select.x - 21, l.select.y + 43, 42f, 12f)
-      box("menu.start", l.start.x - 21, l.start.y + 43, 42f, 12f)
-    }
-    return out
+  /** In the menu the buttons work the menu, so the game's names for them are not printed. */
+  internal fun captionBoxes(): Map<String, DesignRect> = if (console) emptyMap() else layout.captionBoxes()
+  // Where each caption goes is worked out once per layout, language and word, not on every frame.
+  private var captionFor: Pair<PadLayout, Int>? = null
+  private val captionPlaced = HashMap<String, Any>()
+  private fun <T : Any> captionCached(key: String, make: () -> T): T {
+    val now = layout to L10n.generation
+    if (captionFor?.let { it.first === now.first && it.second == now.second } != true) { captionPlaced.clear(); captionFor = now }
+    @Suppress("UNCHECKED_CAST") return captionPlaced.getOrPut(key, make) as T
   }
+  private fun captionLines(id: String, word: String): List<CaptionLine> =
+    captionCached("$id\u0000$word") { layout.stickCaption(id, word, ::captionWidth, ::printedInk) }
+  private fun captionCenter(id: String, word: String, box: DesignRect, w: Float, h: Float): Float =
+    captionCached("$id\u0001$word") { layout.captionCenterX(id, box, w, h, ::printedInk) }
+  /** A caption line's ink width at a size, in the face the pad prints captions in. */
+  private fun captionWidth(text: String, size: Float) = bounds(Pen.glyphs(text, Fonts.rounded(800), size, 0f, 0f)).width()
+  /** A printed word's ink (width, height) in the rounded face, for the places captions keep clear of. */
+  private fun printedInk(text: String, weight: Int, size: Float, tracking: Float) =
+    bounds(Pen.glyphs(text, Fonts.rounded(weight), size, 0f, 0f, tracking = tracking)).let { P(it.width(), it.height()) }
 
   /** A well in the shell. See-through finishes show the moulded plastic through their wells. */
   private fun recess(c: Canvas, pen: Pen, path: Path, color: Int, depth: Float) =
@@ -961,6 +975,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       Kit.heldLight(c, pen, path, base)
       c.restore()
     }
+    val span = bounds(l.bodyPath())
+    LookColour.paintRim(c, pen, listOf(path), theme, span.top, span.bottom)
     val label = l.shoulderLabel(left, trigger)
     val g = Pen.glyphs((if (left) "L" else "R") + if (trigger) "2" else "", Fonts.rounded(900), l.shoulderLabelSize(left, trigger), label.x, label.y)
     deboss(c, pen, g, Colors.shade(theme.print, -.1f))
@@ -1314,7 +1330,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (theme.texture == PadTheme.Texture.METAL) { c.save(); c.concat(mapping); LookPattern.metal(c, RectF(0f, 0f, layout.width, layout.height), layout.bodyPath(), theme, shine); c.restore() }
     if (effectsOn) {
       FinishPaint.body(c, shell, theme, width.toFloat(), height.toFloat(), time / 1000f)
-      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), time, density, LookTilt.sheenShift(shine) * bounds(shell).width())
+      FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), time, density, mapping, layout.width, shine)
       animating = true
     }
     // Before a game the one light is SCAN QR's ([drawScanRing]); otherwise the face buttons light in turn.

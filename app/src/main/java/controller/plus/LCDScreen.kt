@@ -50,6 +50,12 @@ class LCDMenu(
     val action: (Int) -> Unit,
   ) {
     var section = ""; var swatches: (() -> List<Int>)? = null; var selectedSwatch: (() -> Int)? = null
+    /** One colour before the value (a look's colour slot). */
+    var swatch: (() -> Int)? = null
+    /** A colour bar in the value's place: its colours left to right and where the choice is, 0 to 1. */
+    var bar: (() -> Pair<List<Int>, Float>)? = null
+    /** Holding left or right keeps stepping, faster after a while (the colour bars). */
+    var repeats = false
     /** What the glass shows for [title] when it is or holds a computer's name: the app's words
      *  and the name by the name rule ([L10n.namePart]). [title] stays what TalkBack reads. */
     var titleParts: List<L10n.Part>? = null
@@ -280,7 +286,30 @@ class LCDScreen(context: Context) : View(context) {
     set(value) { if (field != value) { field = value; invalidate() } }
   private val shownHint get() = if (hintFromGame) L10n.englishCapitals(hint) else L10n.upper(hint)
   var menu: LCDMenu? = null
-    set(value) { field = value; scroll = 0; invalidate(); announce() }
+    set(value) { field = value; scroll = 0; hold(0); invalidate(); announce() }
+  /**
+   * Holding left or right on a bar keeps stepping it: the first repeat after a moment, then
+   * quickly, and five steps at a time once held a while ([LookColour.REPEAT_DELAY]). 0 lets go.
+   */
+  fun hold(delta: Int) {
+    removeCallbacks(repeatStep); repeatDelta = 0
+    val m = menu ?: return
+    if (delta == 0 || m.rows.getOrNull(m.cursor)?.repeats != true) return
+    repeatDelta = delta; repeatSince = android.os.SystemClock.uptimeMillis()
+    postDelayed(repeatStep, LookColour.REPEAT_DELAY)
+  }
+  private var repeatDelta = 0
+  private var repeatSince = 0L
+  private val repeatStep = object : Runnable {
+    override fun run() {
+      val m = menu; val row = m?.rows?.getOrNull(m.cursor)
+      if (repeatDelta == 0 || row?.repeats != true) { hold(0); return }
+      val fast = android.os.SystemClock.uptimeMillis() - repeatSince >= LookColour.REPEAT_AFTER
+      row.action(repeatDelta * if (fast) LookColour.REPEAT_FAST else 1)
+      invalidate()
+      postDelayed(this, LookColour.REPEAT_EVERY)
+    }
+  }
   /** The home's big words (when no menu, message or practice game is on the glass). */
   var prompt: LCDPrompt? = null
     set(value) { val changed = field != value; field = value; if (changed) { invalidate(); announce() } }
@@ -1010,6 +1039,25 @@ class LCDScreen(context: Context) : View(context) {
     }
   }
 
+  /** A colour bar on the glass (the look's colour pages): its colours left to right and a marker
+   *  at [at] (0 to 1), framed in the row's ink; the marker's body is the row's background. */
+  private fun drawBar(c: Canvas, r: RectF, stops: List<Int>, at: Float, ink: Int, glass: Int) {
+    if (r.width() <= 0 || stops.size < 2) return
+    val radius = r.height() * .25f
+    // A shader still takes the paint's alpha: opaque first.
+    fill.color = Color.BLACK
+    fill.shader = LinearGradient(r.left, 0f, r.right, 0f, stops.toIntArray(), FloatArray(stops.size) { it / (stops.size - 1f) }, Shader.TileMode.CLAMP)
+    c.drawRoundRect(r, radius, radius, fill)
+    fill.shader = null
+    fill.color = ink; fill.style = Paint.Style.STROKE; fill.strokeWidth = max(density, r.height() * .1f)
+    c.drawRoundRect(r, radius, radius, fill)
+    val x = r.left + at.coerceIn(0f, 1f) * r.width()
+    for ((width, colour) in listOf(max(1.5f * density, r.height() * .16f) to glass, max(density, r.height() * .08f) to ink)) {
+      fill.color = colour; fill.strokeWidth = width
+      c.drawLine(x, r.top - r.height() * .3f, x, r.bottom + r.height() * .3f, fill)
+    }
+    fill.style = Paint.Style.FILL
+  }
   private fun drawMenu(c: Canvas, m: LCDMenu) {
     val w=width.toFloat();val h=height.toFloat();val l=line;val pad=max(6*density,w*.025f)
     // Seventeen characters across the glass: longer titles shrink or wrap rather than all rows
@@ -1057,12 +1105,37 @@ class LCDScreen(context: Context) : View(context) {
       val right=w-pad-10*density;val room=right-pad;val gap=8*density
       font(size*.92f,false);val vw=min(text.measureText(shown)+2,(room-gap)*.44f)
       val swatches=row.swatches?.invoke().orEmpty();val title="${index+1} ${row.shownTitle}"
-      font(size,true);val titleWidth=if(swatches.isEmpty())room-vw-gap else min(room*.28f,text.measureText(title)+2)
       // Right to left, the row reads from the right: its name there, its value at the left. The
-      // glass itself (scroll bar, swatch order) keeps its place.
+      // glass itself (scroll bar, swatch order, a colour bar) keeps its place.
       val rtl=L10n.rtl
       fun across(a:Float,b:Float)=if(rtl)RectF(pad+right-b,y,pad+right-a,y+l) else RectF(a,y,b,y+l)
+      val bar=row.bar?.invoke()
+      if(bar!=null) {
+        // A bar takes the value's place, between the arrows when the row is chosen.
+        val bw=(room-gap)*.5f;val arrow=if(selected)size*.9f else 0f
+        drawFit(c,title,across(pad,pad+room-bw-gap),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,color=ink)
+        val area=across(right-bw,right)
+        if(selected) {
+          drawFit(c,"‹",RectF(area.left,y,area.left+arrow,y+l),size*.92f,Paint.Align.LEFT,ink,bold=false)
+          drawFit(c,"›",RectF(area.right-arrow,y,area.right,y+l),size*.92f,Paint.Align.RIGHT,ink,bold=false)
+        }
+        drawBar(c,RectF(area.left+arrow,y+l*.3f,area.right-arrow,y+l*.7f),bar.first,bar.second,ink,if(selected)style.ink else style.back)
+        continue
+      }
+      val swatch=row.swatch?.invoke()
+      // A row with one swatch (a look's colour slot) keeps the swatch's room beside its value.
+      font(size,true);val titleWidth=if(swatches.isEmpty())room-vw-gap-(if(swatch==null)0f else l*.5f+gap) else min(room*.28f,text.measureText(title)+2)
       drawFit(c,title,across(pad,pad+titleWidth),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,color=ink)
+      if(swatch!=null) {
+        // The slot's colour, just before its value.
+        val side=l*.5f;val shownWidth=if(value.isEmpty())0f else vw
+        val end=right-shownWidth-(if(shownWidth>0)gap else 0f);val at=across(end-side,end)
+        val box=RectF(at.left,y+(l-side)/2,at.right,y+(l+side)/2)
+        fill.color=swatch;c.drawRoundRect(box,side*.2f,side*.2f,fill)
+        fill.color=ink;fill.style=Paint.Style.STROKE;fill.strokeWidth=max(density,side*.08f);c.drawRoundRect(box,side*.2f,side*.2f,fill);fill.style=Paint.Style.FILL
+        if(shownWidth>0)drawFit(c,shown,across(right-shownWidth,right),size*.92f,if(rtl)Paint.Align.LEFT else Paint.Align.RIGHT,ink,bold=false)
+        continue
+      }
       if(swatches.isNotEmpty()) {
         val start=if(rtl)pad+vw+gap else pad+titleWidth+gap;val available=max(1f,if(rtl)right-titleWidth-gap-start else right-vw-gap-start);val step=available/swatches.size;val side=min(size,step*.78f)
         swatches.forEachIndexed {i,colour->val box=RectF(start+i*step,y+(l-side)/2,start+i*step+side,y+(l+side)/2)

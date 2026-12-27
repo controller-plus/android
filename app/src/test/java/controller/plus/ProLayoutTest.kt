@@ -85,9 +85,10 @@ class ProLayoutTest {
   @Test fun previewedLookNamesItselfOnTheScreen() {
     assertEquals("MY LOOK", ProLayout.screenLabel(true))
     assertEquals("EVERY FINISH", ProLayout.screenLabel(false))
-    // Both words are translated in every language the app ships.
+    // Both words are translated in every language the app ships: the language catalogs (L10n.file),
+    // not desktop-words.json beside them, which holds the desktop app's own words.
     val dir = listOf("src/main/assets/Localization", "app/src/main/assets/Localization").map { java.io.File(it) }.first { it.isDirectory }
-    val files = dir.listFiles()!!.filter { it.name.endsWith(".json") && it.name != "desktop-words.json" }
+    val files = dir.listFiles()!!.filter { it.name.startsWith("cp-") && it.name.endsWith(".json") }
     assertTrue(files.isNotEmpty())
     for (file in files) {
       val words = org.json.JSONObject(file.readText())

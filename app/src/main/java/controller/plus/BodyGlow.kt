@@ -175,9 +175,11 @@ class BodyGlow {
       "wheel" to mapOf("graphite" to 18, "midnight-six" to 12, "crystal" to 14),
       "flight" to mapOf("graphite" to 16, "midnight-six" to 12, "crystal" to 9))
       internal set
-    /** The glow's colour for [theme] on [surface] ("wheel", "flight"; null for the gamepad and the Remote). */
+    /** The glow's colour for [theme] on [surface] ("wheel", "flight"; null for the gamepad and the
+     *  Remote). A shell in the player's own colour has the plain glow: its light rim
+     *  ([LookColour.rim]) is judged against that, and a designed body's shift was tuned for that body alone. */
     fun color(theme: PadTheme, surface: String? = null): Int {
-      val shift = surface?.let { SEAMS[it]?.get(theme.sourceBody) } ?: SHIFTS[theme.sourceBody] ?: 0
+      val shift = if ("body" in theme.ownColours) 0 else surface?.let { SEAMS[it]?.get(theme.sourceBody) } ?: SHIFTS[theme.sourceBody] ?: 0
       return Color.rgb(65 + shift, 65 + shift, 76 + shift)
     }
     /** The brightest a player's colour glows, on the scale of 0 to 255: a pale body keeps its own edge. */

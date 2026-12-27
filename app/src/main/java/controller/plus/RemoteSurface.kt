@@ -175,7 +175,12 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   /** One glow point is one unit of the Remote's own layout scale. */
   override val glowUnit: Float get() = layout.scale
   override val glowCut get() = glowPaths
-  override fun paintBodyShells(c: Canvas, pen: Pen) { RemoteFacePaint.shell(c,pen,layout,shellPath(),palette);LookMaterial.paint(c,pen,shellPath(),theme) }
+  override fun paintBodyShells(c: Canvas, pen: Pen) {
+    val shell=shellPath();RemoteFacePaint.shell(c,pen,layout,shell,palette);LookMaterial.paint(c,pen,shell,theme)
+    // The light rim where a dark shell would meet the glow (LookColour), in the Remote's own scale.
+    val span=RectF().also {shell.computeBounds(it,true)}
+    LookColour.paintRim(c,pen,listOf(shell),theme,span.top,span.bottom,layout.scale)
+  }
   override fun paintBodyFittings(c: Canvas, pen: Pen) {
       RemoteFacePaint.deck(c,pen,layout,deckPath(),palette)
       // The stick, as every controller draws it: a well moulded into the plastic.
@@ -184,7 +189,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       RemoteFacePaint.bezel(c,pen,layout.aim.rect(),palette.bezel)
       val footer=layout.bottom-layout.deck.bottom
       val mid=if(layout.wide)layout.deck.centerX()else (layout.left+layout.right)/2
-      pen.fillPath(c,Pen.glyphs("CONTROLLER+",Fonts.keycap(false),9f,mid,layout.bottom-16.5f,.45f),if(theme.mixed)theme.print else Colors.hex("#77716f"))
+      pen.fillPath(c,Pen.glyphs("CONTROLLER+",Fonts.keycap(false),9f,mid,layout.bottom-16.5f,.45f),if(theme.mixed || "body" in theme.ownColours)theme.print else Colors.hex("#77716f"))
       if(!layout.wide&&footer>=72) {
         val ribs=Kit.rect(RectF(layout.left+57*layout.scale,layout.bottom-64,layout.right-57*layout.scale,layout.bottom-36),14f)
         c.save();c.clipPath(pen.dev(ribs))
