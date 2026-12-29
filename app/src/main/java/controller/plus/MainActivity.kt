@@ -133,7 +133,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     return kind == "gamepad" || (kind == "surface" && !session.isComputer)
   }
   private fun played(input: Controls) {
-    if (liveGameControls()) playReview.game.controls(input, SystemClock.elapsedRealtime())
+    if (!liveGameControls()) return
+    if (input.buttons.any { it > .5 }) VisitLog.shared.pressed()
+    playReview.game.controls(input, SystemClock.elapsedRealtime())
   }
   /** Practice on the controller's own screen (no computer); its mode, controls and frame clock. */
   private var practice: PracticeGame? = null
@@ -314,7 +316,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     // Part buttons with no gamepad button of their own travel as one list (part-keys).
     pad.onParts = { held -> sendParts(held) }
-    session.onDiagnostic = { refreshStatus() }
+    session.onDiagnostic = { VisitLog.shared.status(it?.code); refreshStatus() }
     session.onIndicator = { if (!bluetoothMode && practice == null) pad.showConnection(it) }
     session.onConnection = { text -> if (!bluetoothMode) { pad.connectionText = text; status = text } }
     session.onStatus = { text ->
@@ -328,6 +330,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     feedbackPlayer.result = { session.event("feedback-result", it) }
     session.onReady = { ready ->
       playReview.pause()
+      logConnection(ready)
       if (!bluetoothMode) {
         playing = ready
         refreshScanKey()
@@ -352,11 +355,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     // Once per new pairing; a reconnect or a return from the background is the same game.
     session.onJoined = {
-      Analytics.track("join")
+      Analytics.track("join", VisitLog.shared.joined(session.joinRoute))
       Newcomer.here = false; prefs.edit().putBoolean(Newcomer.KEY, true).apply()
     }
     session.onPing = { route, ms -> Perf.ping(route, ms) }
     session.onRetry = { Perf.reconnect() }
+    session.onHost = { VisitLog.shared.host(it) }
     session.onResumed = { root.welcome(L10n.formatParts("Welcome back, {0}", arrayOf(L10n.playerPart(playerNameSetting())))) }
     networkWatch = NetworkWatch(this) { applyNetwork() }
     networkWatch.start()
@@ -415,7 +419,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.neutral()
     pad.reset()
     Analytics.track("qr_scan", mapOf("via" to "link"))
-    join(link, "qr")
+    join(link, "qr", way = VisitLog.Way.LINK)
   }
 
   /** What stands between a scan and the controller: the app's own scanner or ENTER CODE, a panel, the menu, Pro or the guide. */
@@ -1073,7 +1077,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** One tap back to a computer this phone remembers. */
   private fun connect(computer: RememberedComputer, named: Boolean = false) {
     playReview.reset()
-    if (!named && nameNeedsAge()) { askAge({ connect(computer, true) }, { connect(computer, true) }); return }
+    val asks = if (!named && nameNeedsAge()) "age" else null
+    VisitLog.shared.trying(VisitLog.Way.AGAIN, desktop = true, asks = asks)
+    if (asks != null) { askAge({ connect(computer, true) }, { connect(computer, true) }); return }
     try {
       session.computers.secret(computer.id)?.let { feedbackPlayer.connect(Pairing.remembered(computer, it)) }
       session.connect(computer, playerNameSetting())
@@ -1110,6 +1116,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     pad.reset()
     surface?.reset()
     gameSurface?.cancelTouches()
+    VisitLog.shared.left()
     session.close(forgetSeat = true)
     stopPractice(toHome = false)
     gameWantsComplete = false
@@ -1866,8 +1873,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if(firstJoin)null else ControllerPanel.Action(tr("Cancel")){panel.close()}).toTypedArray())
     panel.edit()
     editor.setSelection(0,editor.length())
+    // Back closes it: that scan is over.
+    if(firstJoin){askingName=panel;panel.dialog.setOnCancelListener {VisitLog.shared.left()}}
     controllerPanel=panel.show()
   }
+  /** The name question before the first game, for Usage data's visits. */
+  private var askingName:ControllerPanel?=null
 
   /**
    * The age question Google Play's Families rules ask for (a neutral one: no age is suggested and
@@ -2200,18 +2211,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun joinByCode(link: String) = join(link, "code")
 
 
-  private fun join(raw: String, method: String = "link", named: Boolean = false) {
+  private fun join(raw: String, method: String = "link", named: Boolean = false, way: VisitLog.Way = VisitLog.way(method)) {
     playReview.reset()
     if (bluetoothMode) leaveBluetooth()
     try {
       val pairing = Pairing.parse(raw)
       // A first game join asks for a name; pairing with a computer and a kept seat never wait.
-      if (prefs.getString("name", null).isNullOrBlank() && !session.skipsNamePrompt(raw)) {
-        namePrompt(true) { join(raw, method, true) }
-        return
-      }
       // A typed name saved before the age question: asked once, and the join goes ahead either way.
-      if (!named && nameNeedsAge()) { askAge({ join(raw, method, true) }, { join(raw, method, true) }); return }
+      val asks = if (prefs.getString("name", null).isNullOrBlank() && !session.skipsNamePrompt(raw)) "name" else if (!named && nameNeedsAge()) "age" else null
+      VisitLog.shared.trying(way, desktop = pairing.fingerprint != null || pairing.computerJoin != null, asks = asks)
+      if (asks == "name") { namePrompt(true) { join(raw, method, true, way) }; return }
+      if (asks == "age") { askAge({ join(raw, method, true, way) }, { join(raw, method, true, way) }); return }
       feedbackPlayer.connect(pairing)
       gameModes.clear()
       endGameMode()
@@ -2369,6 +2379,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   private fun surfaceEvent(name: String, payload: Any) {
+    VisitLog.shared.pressed()
     if(name=="surface-switch")Analytics.track("mode_change",mapOf("mode" to ((payload as? JSONObject)?.optString("to")?:""),"source" to "surface-quick"))
     val data = payload as? JSONObject ?: JSONObject()
     if (inputPaused || settingsMenu != null || session.surfaceSuspended) {
@@ -2479,7 +2490,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
       val page=ControllerLegacyPage(this).apply {
         onMenu={options()};onDisconnect={leave(byPlayer = true)}
-        showDesktop(v) {name,payload->if(!inputPaused || payload.opt("down")==false)session.event(name,payload)}
+        showDesktop(v) {name,payload->VisitLog.shared.pressed();if(!inputPaused || payload.opt("down")==false)session.event(name,payload)}
         screen.onStatusTap={showConnectionDetails()}
       }
       root.removeAllViews();root.addView(page,FrameLayout.LayoutParams(-1,-1))
@@ -2706,6 +2717,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private val motionReport = object : Runnable {
     override fun run() {
       reportMotion()
+      if (started) VisitLog.shared.see(visitScreen())
       if (started) root.postDelayed(this, 400)
     }
   }
@@ -2998,6 +3010,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onStart() {
     super.onStart()
     started = true
+    VisitLog.shared.opened(newInstall = Analytics.firstRun)
     if (::root.isInitialized) root.post { refreshLookTilt() }
     // At launch and back in front: a saved relay list older than its max age is fetched again.
     session.relays.refreshIfStale()
@@ -3017,6 +3030,30 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   // App health (Performance.kt): frame counts, foreground time and round trips, summarised every
   // 45 seconds of visible time at most and when the window stops; nothing unless Crash reports is on.
+
+  /** The same screens for Usage data's visits, with the dialogs over them and each of a computer's own pages by name. */
+  private fun visitScreen(): String {
+    if (askingName?.dialog?.isShowing == true) return "name"
+    if (codePanel?.isShowing == true || scanner?.typing == true) return "code"
+    if (scanner?.isShowing == true) return "scanner"
+    val screen = healthScreen()
+    if (screen != "game" && kind != "desktop") return screen
+    val page = privateView.optJSONObject("surface")?.optString("id").orEmpty()
+    return when {
+      page == "desktop/trackpad" -> "trackpad"
+      page == "desktop/keyboard" -> "keyboard"
+      page.startsWith("deck/") -> "deck"
+      else -> if (kind == "desktop") "desktop" else screen
+    }
+  }
+  /** The connection's own callback, for Usage data: the game answers, the line is down for now, or it is
+   *  over. A game the player leaves has been told about before its connection closes. */
+  private fun logConnection(ready: Boolean) {
+    if (ready) VisitLog.shared.ready(currentMode.id)
+    // The reason goes on the screen right after the connection has closed.
+    else if (session.connectionState == ControllerSession.ConnectionState.STOPPED) root.post { VisitLog.shared.ended() }
+    else VisitLog.shared.dropped()
+  }
 
   private fun healthScreen() = PerfScreen.of(appGuide != null, proView != null, settingsMenu != null, practice != null,
     bluetoothMode, kind, currentMode.id)
@@ -3092,6 +3129,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   /** In the background: effects, sensors and the connection stop; coming back resumes them. */
   override fun onStop() {
+    // A language or size change builds the activity again: the visit goes on.
+    if (!isChangingConfigurations) VisitLog.shared.closed(visitScreen())
     playReview.reset()
     started = false
     scanner?.sleep()

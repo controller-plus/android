@@ -127,8 +127,14 @@ class JoinCodeTest {
       assertTrue("$typed: never sent", r.asked.isEmpty())
       assertEquals(JoinCode.Message.NOT_FOUND, e.message)
       assertEquals(JoinCodeEntry.Phase.FAILED, e.phase)
-      assertEquals(listOf("join_code" to mapOf<String, Any>("result" to "miss")), r.events)
+      assertEquals(listOf(miss()), r.events)
     }
+  }
+  /** A code that was not found also says what it looked like, never what it was. */
+  private fun miss(shape: String = "mixed") = "join_code" to mapOf<String, Any>("result" to "miss", "len" to 6, "shape" to shape)
+
+  @Test fun theShapeOfACodeSaysOnlyWhatItIsMadeOf() {
+    assertEquals(listOf("digits", "letters", "mixed"), listOf("482915", "KXQWMB", "K7QX4M").map(JoinCode::shape))
   }
 
   @Test fun joinLightsWhenSixAreIn() {
@@ -181,7 +187,7 @@ class JoinCodeTest {
       assertEquals(JoinCodeEntry.Phase.FAILED, e.phase)
       assertEquals(listOf(outcome), r.failed)
       assertTrue("$outcome: nothing joins", r.found.isEmpty())
-      assertEquals("$outcome: usage data", result?.let { listOf("join_code" to mapOf<String, Any>("result" to it)) } ?: emptyList<Pair<String, Map<String, Any>>>(), r.events)
+      assertEquals("$outcome: usage data", result?.let { listOf(if (it == "miss") miss() else "join_code" to mapOf<String, Any>("result" to it)) } ?: emptyList<Pair<String, Map<String, Any>>>(), r.events)
       assertTrue("$outcome: JOIN lights again for another try", e.canJoin)
       e.edit("HJ59B")
       assertEquals("$outcome: a changed code asks for it again", JoinCode.Message.PROMPT, e.message)
@@ -213,7 +219,8 @@ class JoinCodeTest {
       val r = Recorder(); val e = r.entry()
       e.edit("HJ59B2"); e.submit(); r.answer!!(outcome)
       for ((name, props) in r.events) {
-        assertEquals("join_code", name); assertEquals(setOf("result"), props.keys)
+        assertEquals("join_code", name)
+        assertEquals(if (outcome == JoinCode.Outcome.NotFound) setOf("result", "len", "shape") else setOf("result"), props.keys)
         assertFalse(props.values.any { it.toString().contains("HJ59B2") || it.toString().contains("192.168") })
       }
     }
@@ -311,7 +318,7 @@ class JoinCodeTest {
       e.onChange = { if (e.phase == JoinCodeEntry.Phase.FAILED || e.phase == JoinCodeEntry.Phase.FOUND) answers.add(e.message) }
       e.edit("HJ59B3"); e.submit()
       assertEquals(JoinCode.Message.NOT_FOUND, answers.poll(10, TimeUnit.SECONDS))
-      assertEquals(listOf("join_code" to mapOf<String, Any>("result" to "miss")), events)
+      assertEquals(listOf(miss()), events)
     } finally { stub.stop() }
   }
 

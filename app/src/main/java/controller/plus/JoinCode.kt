@@ -33,6 +33,9 @@ internal object JoinCode {
   /** The whole lookup, connecting included, gives up after this long. */
   const val TIMEOUT_MS = 5_000L
 
+  /** What a typed code is made of, for Usage data about codes that were not found. */
+  fun shape(code: String) = if (code.all(Char::isDigit)) "digits" else if (code.all(Char::isLetter)) "letters" else "mixed"
+
   /** controller.plus. Debug builds' tests and captures may point it at a stub on this phone or its computer ([testOrigin]). */
   @Volatile var origin = ORIGIN
 
@@ -245,7 +248,8 @@ internal class JoinCodeEntry(
         onChange()
         onFound(outcome.link)
       }
-      JoinCode.Outcome.NotFound -> { track("join_code", mapOf("result" to "miss")); fail(outcome, JoinCode.Message.NOT_FOUND) }
+      // What a wrong code looks like (never the code): another product's number, or a mistyped code.
+      JoinCode.Outcome.NotFound -> { track("join_code", mapOf("result" to "miss", "len" to code.length, "shape" to JoinCode.shape(code))); fail(outcome, JoinCode.Message.NOT_FOUND) }
       JoinCode.Outcome.Limited -> { track("join_code", mapOf("result" to "limited")); fail(outcome, JoinCode.Message.LIMITED) }
       JoinCode.Outcome.Offline -> fail(outcome, JoinCode.Message.OFFLINE)
       JoinCode.Outcome.Unavailable -> fail(outcome, JoinCode.Message.UNAVAILABLE)

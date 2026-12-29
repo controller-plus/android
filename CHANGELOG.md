@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.0 (2026-12-29)
+
+- With Usage data on, the app also counts how a visit went: how long the app was open, which screens you went through, how the phone got into a game or what it showed when that did not work, and how the game ended. That tells us where people get stuck. A game's name, a code or an address is never part of it. [What the app counts](https://controller.plus/privacy)
+
 ## 1.30.0 (2026-12-27)
 
 - **Paint your controller.** Open the menu, then **Colours**, and choose a color for the body, the buttons, the D-pad and the accent. Each has a bar for the color, its strength and its brightness, and **Reset** goes back to the original. It works on every finish, camo and metal included. Try it for free. Keeping your own colors needs Pro.

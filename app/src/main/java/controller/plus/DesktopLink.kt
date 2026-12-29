@@ -26,6 +26,7 @@ internal object DesktopLink {
   /** [surface]: "settings" or "scanner", for the usage event (nothing is recorded with Usage data off). */
   fun open(activity: Activity, surface: String) {
     Analytics.track("desktop_link_open", mapOf("surface" to surface))
+    VisitLog.shared.leaves("site")
     launch(activity, openIntent()) { it }
   }
   fun share(activity: Activity, surface: String) {

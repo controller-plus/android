@@ -107,6 +107,8 @@ class QRScanner(private val activity:Activity,private val onProblem:(String?)->U
  }
  /** ENTER CODE over this scanner: it closes with the scanner (a link from the phone's camera closes both). */
  private var codePanel:JoinCodePanel?=null
+ /** ENTER CODE is open over the camera. */
+ val typing get()=codePanel?.isShowing==true
  private fun resume(){val session=capture?:return;val request=repeating?:return;runCatching{session.setRepeatingRequest(request,null,worker)}}
  private fun failed(code:String){if(wanted)main.post{
    // A newcomer's S2 already says where the right code is.

@@ -55,6 +55,20 @@ In a build with a usage endpoint (the official store release), the app creates a
 
 Events are captured on the calling thread and built, saved and sent on one low-priority worker. The queue (at most 300 events, kept in the app's private files) is written at most once every two seconds while events arrive and at once when the app goes to the background. A batch holds at most 50 events and 32,768 bytes. Each event keeps the version and process it was recorded under, so events saved before an update are sent with their own version. After a failed send the next try waits 30 seconds, doubling to at most 10 minutes. Each process adds a random session to its batches, which a later run never reuses.
 
+### Visits and games
+
+These events say where people stop on their way to a game (`VisitLog.kt`). Screens, modes and reasons come from fixed lists. A game's name, an address, a typed code and anything a person wrote are never part of them.
+
+| Event | When | Fields |
+| --- | --- | --- |
+| `visit_end` | the app leaves the front | `s` seconds in front, `last` screen, `path` (up to 12 screen names), `joins`, `first` (the first visit after installing) |
+| `join` | a game or computer answers a new connection | `by` (`qr`, `code`, `link`, `again` for a saved computer), `ms` from the scan or tap (or from the answer, when the phone asked for a name) to the controller, `route` (`local`, `direct`, `relay`), `kind` (`desktop` or `game`) |
+| `join_fail` | somebody gives up before a game or computer answered | `by`, `kind`, `s` seconds, `code`: the status code on the screen, `name` or `age` when they stopped at that question, `none` while it was still connecting |
+| `play_end` | the connection is over | `mode`, `kind`, `s` seconds connected, `why` (`left`, `lost`, `closed`, or `app` when the app was put away), `back` (times it reconnected), `input` (whether anything was pressed in this game at all), `code` when a status code was on the screen |
+| `join_code` | a typed code was looked up | `result` (`ok`, `miss`, `limited`), and of a code that was not found its `len` and `shape` (`digits`, `letters`, `mixed`) |
+
+The screen in front is read every 0.4 seconds and only a change is kept, in memory. A visit ends when the app leaves the screen. Its events are saved and sent at that moment.
+
 ### App health
 
 With Settings > Crash reports on, the app also sends small health summaries (`perf_*` events, implemented in `Performance.kt`). Crash reports is off until the player turns it on, on new installs and upgrades alike, and it needs Usage data: switching Usage data off switches it off too, and it stays off when Usage data comes back on. They carry counts and times only, never a URL, code, name, address, controller input, exception text or stack. Each one also carries the build number, how the app was installed (`play`, `sideload`, `debug` or `emulator`), `os: android`, the major Android version, the device class (`phone`, `tablet`, `computer` for ChromeOS, `other` for TV), the interface language chosen through L10n and the screen in front. Opens carry the same fields. Each summary has a random record ID so a resent batch can be counted once.

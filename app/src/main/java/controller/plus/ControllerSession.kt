@@ -373,6 +373,14 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   var onPing: (String, Double) -> Unit = { _, _ -> }
   /** A connection that was up ended unexpectedly and a reconnect was scheduled. */
   var onRetry: () -> Unit = {}
+  /** The game or computer left its room (false), or came back to it. */
+  var onHost: (Boolean) -> Unit = {}
+  /** How the welcome reached this phone, for Usage data's join: the same network, a relay or the game's own server. */
+  val joinRoute: String get() = when {
+    route == "relay" || fellBack -> "relay"
+    route == "local" || pairing?.let(::sameNetwork) == true -> "local"
+    else -> "direct"
+  }
   /** The route of the last [updateConnection], for [onPing]. */
   private var meterRoute = "unknown"
   /** The remembered computer this connection belongs to, if any. */
@@ -1134,6 +1142,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
         val host = f.optJSONObject("room")?.opt("host") as? Boolean
         if (host != null && hostAvailable != host) {
           hostAvailable = host
+          onHost(host)
           if (!host) { awaitingView = true; neutral() }
           else connectedStatus()
           journal.add(if (host) if(isComputer) "The computer returned." else "The game returned." else (if(isComputer)StatusCatalog.forComputer(StatusCatalog.of("G2")) else StatusCatalog.of("G2")).text, "G2")
@@ -1825,15 +1834,20 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     slowReplies = if (sample >= ConnectionIndicator.SLOW_MS) minOf(2, slowReplies + 1) else 0
   }
 
+  /** The address is on this phone's own network. */
+  private fun sameNetwork(p: Pairing): Boolean {
+    val host = runCatching { java.net.URI(p.endpoint).host }.getOrNull()?.trim('[', ']') ?: ""
+    val parts = host.split('.').mapNotNull { it.toIntOrNull() }
+    return host == "localhost" || host == "::1" || host.endsWith(".local") || host.endsWith(".test") ||
+      (parts.size == 4 && (parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && parts[1] in 16..31)))
+  }
+
   private fun updateConnection() {
     updateIndicator()
     if(network != "unknown" && !admissionWaiting && !awaitingView && linkStatus?.code !in setOf("G1", "V3") && slowReplies >= 2 && (roundTrip ?: 0.0) >= ConnectionIndicator.SLOW_MS) coded("N4")
     else if(linkStatus?.code == "N4" && (roundTrip ?: 0.0) < 100) connectedStatus()
     val p = pairing ?: return
-    val host = runCatching { java.net.URI(p.endpoint).host }.getOrNull()?.trim('[', ']') ?: ""
-    val parts = host.split('.').mapNotNull { it.toIntOrNull() }
-    val local = host == "localhost" || host == "::1" || host.endsWith(".local") || host.endsWith(".test") ||
-      (parts.size == 4 && (parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && parts[1] in 16..31)))
+    val local = sameNetwork(p)
     val labels = mapOf("local" to "Same Wi-Fi", "developer" to "Game server", "peer" to "Direct", "relay" to if (tier == "premium") "Pro server" else "Via server")
     // On a direct WebRTC link the label says how it was reached.
     val peerLabels = mapOf("lan" to "Same Wi-Fi", "p2p" to "Direct", "turn" to "Nearby server")

@@ -476,6 +476,10 @@ object Analytics {
   /** True while events are recorded: started, sending somewhere, and allowed. */
   val active get() = install.isNotEmpty() && endpoint != null && on
 
+  /** This process is the install's first: its first visit is the one that decides. */
+  @Volatile var firstRun = false
+    private set
+
   /** Starts the install record. [capture]: a test or capture run, which records and sends nothing. */
   fun start(context: Context, capture: Boolean) {
     if (prefs != null) return
@@ -498,6 +502,7 @@ object Analytics {
     else {
       install = hex(16)
       p.edit().putString("install", install).apply()
+      firstRun = true
       track("first_open")
     }
     track("app_open")

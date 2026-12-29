@@ -201,10 +201,10 @@ class JoinLinkTest {
     assertFalse("not for debug builds only", open.contains("BuildConfig"))
     assertTrue("only the /j link from outside", open.contains("!JoinLink.matches(link)"))
     assertTrue("once: not from a recreated screen or Recents", open.contains("restored ||") && open.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY") && open.contains("i.data = null"))
-    // The very join() a scan in the app calls, counted as a QR read.
+    // The very join() a scan in the app calls, counted as a QR read. Only the visit says that it was a link.
     val joins = body("private fun joinFromLink(")
     assertTrue(joins.contains("Analytics.track(\"qr_scan\", mapOf(\"via\" to \"link\"))"))
-    assertTrue(joins.contains("join(link, \"qr\")"))
+    assertTrue(joins.contains("join(link, \"qr\", way = VisitLog.Way.LINK)"))
     assertTrue(main.contains("Analytics.track(\"qr_scan\");join(it,\"qr\")"))
     // The forwarding activity hands the link to the running controller instead of opening a second one.
     assertTrue(forward.contains("Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP"))
