@@ -30,6 +30,7 @@ class ControlFeelInstrumentation : Instrumentation() {
     val alias = settings.triggerThrottle
     val wheelTilt = settings.tiltSteering
     val flightTilt = settings.tiltFlight
+    val gasStays = settings.gasStays
     var state = Controls()
     fun size(v: View) {
       v.measure(View.MeasureSpec.makeMeasureSpec(1000,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(450,View.MeasureSpec.EXACTLY))
@@ -75,6 +76,7 @@ class ControlFeelInstrumentation : Instrumentation() {
       check(abs(state.axes[0]-.45)<.005)
       touch(pad,MotionEvent.ACTION_UP,point(60f),90)
       settings.tiltSteering=true; settings.tiltFlight=true
+      settings.gasStays=false
       val wheel=WheelSurface(ctx);size(wheel);wheel.onInput={state=it}
       val moving=DeviceGravity(.45,-.8,-.25)
       val flat=DeviceGravity(.0001,.001,-1.0)
@@ -92,15 +94,45 @@ class ControlFeelInstrumentation : Instrumentation() {
         touch(wheel,MotionEvent.ACTION_CANCEL,pedal(.9f),110)
         check(state.buttons[button]==0.0)
       }
+      // The gas that stays: the thumb leaves, the level does not; the brake wins and gives it back.
+      settings.gasStays=true;wheel.refreshGeometry()
+      val gas=wheel.geometry.gas;val brake=wheel.geometry.brake
+      fun slide(level:Float)=wheel.view(P(gas.centerX(),gas.bottom-42-level*(gas.height()-84)))
+      fun tap(id:Long,at:P,action:Int)=touch(wheel,action,wheel.view(at),id)
+      fun pushGas(level:Float){touch(wheel,MotionEvent.ACTION_DOWN,slide(.1f),0);touch(wheel,MotionEvent.ACTION_MOVE,slide(level),40);touch(wheel,MotionEvent.ACTION_UP,slide(level),60)}
+      pushGas(.7f);check(abs(state.buttons[7]-.7)<.005){"the gas went back to ${state.buttons[7]}"}
+      tap(0,P(brake.centerX(),brake.top+4),MotionEvent.ACTION_DOWN);check(state.buttons[6]>.95 && state.buttons[7]==0.0){"the brake must win"}
+      tap(50,P(brake.centerX(),brake.top+4),MotionEvent.ACTION_UP);check(state.buttons[6]==0.0 && abs(state.buttons[7]-.7)<.005){"the level must come back"}
+      pushGas(.2f);check(abs(state.buttons[7]-.2)<.005){"slid down to slow"}
+      wheel.dropGas();check(state.buttons[7]==0.0){"a lost game drops it"}
+      pushGas(.9f);wheel.reset();check(state.neutral){"a menu or a pause drops it"}
+      pushGas(.9f);val start=wheel.geometry.start
+      tap(0,start,MotionEvent.ACTION_DOWN);check(state.buttons[9]==1.0 && state.buttons[7]==0.0){"START is a pause menu"}
+      tap(50,start,MotionEvent.ACTION_UP);check(state.neutral)
+      // The D-pad under the left thumb: one direction, then a slide to the diagonal, then nothing.
+      val cross=wheel.geometry.cross;val r=wheel.geometry.arm*.8f
+      tap(0,cross.at(-90f,r),MotionEvent.ACTION_DOWN);check((12..15).map{state.buttons[it]}==listOf(1.0,0.0,0.0,0.0))
+      tap(20,cross.at(-45f,r),MotionEvent.ACTION_MOVE);check((12..15).map{state.buttons[it]}==listOf(1.0,0.0,0.0,1.0))
+      tap(40,cross.at(-45f,r),MotionEvent.ACTION_UP);check(state.neutral)
+      for((i,end) in wheel.geometry.ends.withIndex()) {
+        val at=P(end.centerX(),end.centerY())
+        tap(0,at,MotionEvent.ACTION_DOWN);check(state.buttons[4+i]==1.0 && state.buttons[5-i]==0.0)
+        tap(30,at,MotionEvent.ACTION_UP);check(state.neutral)
+      }
       val flight=FlightSurface(ctx);size(flight);flight.onInput={state=it}
       settings.triggerThrottle=true;flight.restoreThrottle(.75)
       flight.motion(moving,1.0);flight.loseMotion()
       check(state.axes.contentEquals(doubleArrayOf(0.0,0.0,0.0,-.75)) && state.buttons[7]==.75)
       settings.triggerThrottle=false;flight.restoreThrottle(.75)
       check(state.axes[3]==-.75 && state.buttons[7]==0.0)
+      // Below zero the lever is the brake, and it springs back to zero.
+      val way=flight.geometry.track
+      touch(flight,MotionEvent.ACTION_DOWN,flight.view(P(way.centerX(),way.top)),0);check(state.axes[3]==-1.0)
+      touch(flight,MotionEvent.ACTION_MOVE,flight.view(P(way.centerX(),way.bottom+60)),30);check(state.axes[3]==0.0 && state.buttons[6]==1.0)
+      touch(flight,MotionEvent.ACTION_UP,flight.view(P(way.centerX(),way.bottom+60)),60);check(state.axes[3]==0.0 && state.buttons[6]==0.0)
     } finally {
       settings.relativeStick=origin;settings.triggerThrottle=alias
-      settings.tiltSteering=wheelTilt;settings.tiltFlight=flightTilt;audio.sound=previous
+      settings.tiltSteering=wheelTilt;settings.tiltFlight=flightTilt;settings.gasStays=gasStays;audio.sound=previous
     }
   }
 }

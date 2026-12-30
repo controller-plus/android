@@ -34,6 +34,7 @@ import android.text.InputType
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -228,13 +229,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     onBackPressedDispatcher.addCallback(this, back)
     haptics = Haptics.get(this)
     feedbackPlayer = FeedbackPlayer(this)
-    feedbackPlayer.notice = { root.welcome(tr(it)) }
+    feedbackPlayer.notice = { root.welcome(it) }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     window.decorView.setBackgroundColor(Color.BLACK)
     purchases = Purchases(this)
     purchases.onStatus = { message -> runOnUiThread { status = message; proView?.status(message); if (::bay.isInitialized && bay.active) bay.say(message) else if (::pad.isInitialized) lcd.say(message) } }
     val live = ViewModelProvider(this)[LiveGame::class.java]
     session = live.session ?: ControllerSession(applicationContext).also { live.session = it }
+    session.volumeKeys = hasVolumeKeys
     purchases.onProofChanged = { session.submitEntitlement(it) }
     purchases.onChanged = {
       // Pro gained (bought or restored) while a held menu look waits: that exact look is kept, once.
@@ -281,7 +283,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     bay.onLeave = { leave(byPlayer = true) }
     pad.onMenu = { menuKey() }
     pad.onPro = { showPro() }
-    pad.onWebsite = { DesktopLink.open(this, "settings") }
+    pad.onWebsite = { showComputer() }
     pad.onLanguage = { showLanguage() }
     pad.onShare = { DesktopLink.share(this, "settings") }
     pad.onContact = { emailUs() }
@@ -330,9 +332,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     feedbackPlayer.result = { session.event("feedback-result", it) }
     session.onReady = { ready ->
       playReview.pause()
+      if (ready) firstGame.ready()
       logConnection(ready)
       if (!bluetoothMode) {
         playing = ready
+        dropGas()
         refreshScanKey()
         (surface as? RemoteSurface)?.screen?.remoteConnected=ready
         Analytics.playing(ready)
@@ -356,7 +360,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // Once per new pairing; a reconnect or a return from the background is the same game.
     session.onJoined = {
       Analytics.track("join", VisitLog.shared.joined(session.joinRoute))
-      Newcomer.here = false; prefs.edit().putBoolean(Newcomer.KEY, true).apply()
+      Newcomer.here = false
     }
     session.onPing = { route, ms -> Perf.ping(route, ms) }
     session.onRetry = { Perf.reconnect() }
@@ -370,6 +374,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     prepareBluetooth()
     applyPadStyle()
     applyLabels()
+    firstGame.remembers(session.computers.all().size)
     showEntry()
     debugEntryPoints(intent)
     session.game?.let(feedbackPlayer::connect)
@@ -447,6 +452,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     i.getStringExtra("fake-price")?.let { capturePrice = it.take(48) }
     if (i.getBooleanExtra("practice", false)) root.postDelayed({ startPractice() }, 800)
+    if (i.hasExtra("gas-springs")) motionSettings.gasStays = !i.getBooleanExtra("gas-springs", false)
     i.getStringExtra("mode")?.let {
       gameMode = null
       ControllerMode.save(this, ControllerMode.from(it))
@@ -510,7 +516,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       "report" -> root.postDelayed({reportProblem()},900)
       "contact" -> root.postDelayed({showContact()},900)
       "version" -> root.postDelayed({showVersion()},900)
-      "options" -> root.post { options() }
+      "computer" -> root.postDelayed({showComputer()},900)
+      "worked" -> root.post { askIfItWorked() }
+      "options" -> root.post { options(); i.getStringExtra("menu-group")?.let { id -> MenuGroup.entries.firstOrNull { it.name == id }?.let(::openGroup) } }
       "pro" -> root.post { showPro() }
       "waiting" -> { kind = "waiting"; pad.attract = true; showController(PairingBay.Mode.Waiting("Bumper Circuit", isName = true)) }
       "gamepad" -> { showPlayer(null) { "PLAYER 1" }; pad.connectionText = "SAME WI-FI · 3 MS"; showPad() }
@@ -745,14 +753,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (!padScreen) return
     if (settingsMenu == null) {
       if (kind != "surface") {
-        session.neutral(); pad.reset()
+        session.neutral(); pad.reset(); surface?.reset()
         showController(if (bay.active) bay.mode else null)
         practice?.let { startPractice() }
+        refreshVolumeKeys()
       }
       return
     }
     val cursor = settingsMenu?.cursor ?: 0
-    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettingsByPlayer() }
+    val menu = makeMenu()
     menu.cursor = minOf(cursor, menu.rows.size - 1)
     openMenu(menu)
   }
@@ -917,6 +926,18 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     } else if (pressed(9)) enterCode()
   }
 
+  private val firstGame by lazy {
+    FirstGame(packageManager.getPackageInfo(packageName, 0).firstInstallTime, { prefs.getBoolean(Newcomer.KEY, false) }, { prefs.edit().putBoolean(Newcomer.KEY, true).apply() })
+  }
+  /** After somebody's first game, one question on the controller's own screen. */
+  private fun askIfItWorked() {
+    openMenu(LCDMenu(tr("Did it work?"), listOf(
+      LCDMenu.Row(tr("Yes, it did"), tone = LCDMenu.Tone.PRIMARY, help = tr("Thank you. Have fun!"), key = "Yes, it did") { VisitLog.shared.worked(true); closeSettings() },
+      LCDMenu.Row(tr("No"), help = tr("Tell us what went wrong. It takes a minute."), key = "No") { VisitLog.shared.worked(false); reportProblem() },
+      LCDMenu.Row(tr("Skip"), help = tr("Back to the controller."), key = "Skip") { closeSettings() },
+    ), footer = "A choose · B close", key = "Did it work?") { closeSettings() }.apply { asks = true })
+  }
+
   /** MENU opens the menu; in the menu the same key is BACK: one step back, as B is. */
   private fun menuKey() {
     if (settingsMenu != null) lcd.goBack() else options()
@@ -947,6 +968,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     menuPrevious = Controls()
     session.neutral()
     pad.reset()
+    refreshVolumeKeys()
     pad.attract = false
     enterConsole()
     val palette=pad.theme
@@ -989,6 +1011,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       pad.console = false
       mountGameSurface()
       refreshStatus()
+      refreshVolumeKeys()
       return
     }
     // Back to the playing controller, in the Mode chosen while the menu was open.
@@ -1008,6 +1031,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // Practice follows the controller: the game for the mode now showing, on its screen.
     practice?.let { if (practiceMode != currentMode) startPractice() else lcd.practice = it }
     refreshStatus()
+    refreshVolumeKeys()
   }
 
   /** The throttle lever stays where the player left it while the menu, the notification shade or a
@@ -1015,13 +1039,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** In the older drawing view everybody but the artist watches: the game's picture is the whole one. */
   private fun watchesDrawing() = legacyView?.let { it.optString("kind") == "drawing" && !it.optBoolean("artist") } == true
   private fun resendThrottle() {
-    if (settingsMenu == null) (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
+    if (settingsMenu != null) return
+    (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
+    (surface as? WheelSurface)?.resend()
   }
+  /** The wheel's gas goes to zero whenever a game or its connection comes or goes: what stands on
+   *  the screen is always what the game gets, and a car never drives off by itself. */
+  private fun dropGas() { (surface as? WheelSurface)?.dropGas() }
 
   /** Clears the open menu (and a Pro finish that was only being previewed) from whichever LCD shows it. */
   private fun endMenu() {
     val menu = settingsMenu ?: return
     settingsMenu = null
+    menuGroup = null
     // Left without Back or Close (a scan, a disconnect, a game taking over): a held Pro look goes, quietly.
     if (menuLooks.drop()) { previewingLook = false; showLook(keptLook) }
     if(previewPixels && !proAvailable) { pad.pixelFX=PixelFX.OFF;lcd.say(tr("Button sparks is part of Pro")) }
@@ -1124,9 +1154,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     privateView = JSONObject()
     pad.playerColor = null
     legacyView = null
+    volumeWords = ""; volumeSaid.clear()
+    applyLabels()
     applyPadStyle()
     showEntry()
-    if (eligible) playReview.afterLeaving(this) {
+    refreshVolumeKeys()
+    // Without Usage data nobody would read the answer. One question at a time: the Play review waits for another game.
+    if (byPlayer && firstGame.over() && Analytics.enabled) askIfItWorked()
+    else if (eligible) playReview.afterLeaving(this) {
       resumed && focused && !inputPaused && !isFinishing && !isDestroyed && hasWindowFocus() &&
         kind == "entry" && !playing && !bluetoothMode && bay.active && bay.mode == PairingBay.Mode.Pair &&
         settingsMenu == null && practice == null && scanner?.isShowing != true && codePanel?.isShowing != true &&
@@ -1145,7 +1180,88 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) playReview.cancel()
+    volumeKey(event)?.let { if (volumeKeys.event(it, event.action == KeyEvent.ACTION_DOWN, event.repeatCount > 0, volumeJob(it), event.eventTime, SystemClock.uptimeMillis())) return true }
     return super.dispatchKeyEvent(event)
+  }
+
+  // The phone's volume buttons as controller buttons (VolumeKeys).
+
+  private val volumeKeys = VolumeKeys({ ms, run -> root.postDelayed(run, ms) }, ::pressVolume)
+  /** The phone's own volume button this event is about; a headset's and a keyboard's stay volume buttons. */
+  private fun volumeKey(event: KeyEvent): VolumeKeys.Key? {
+    val key = when (event.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> VolumeKeys.Key.UP; KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKeys.Key.DOWN; else -> return null }
+    val device = event.device ?: return key
+    if (Build.VERSION.SDK_INT >= 29 && device.isExternal || device.name.contains("headset", ignoreCase = true) || device.name.contains("jack", ignoreCase = true)) return null
+    return key
+  }
+  /** This phone has volume buttons. */
+  private val hasVolumeKeys by lazy { listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN).all(KeyCharacterMap::deviceHasKey) }
+  /** What the game gives the keys to do. A Bluetooth controller has no game that could ask. */
+  private val volumeWish get() = if (bluetoothMode) emptyMap() else VolumeKeys.wish(privateView)
+  /** The button [key] stands for by the player's [choice]: a standard button's name, on a game's own
+   *  screen the id of one of its keys. Null when the controller that is up does not have it: the key
+   *  then keeps changing the volume, because nothing may exist only on a volume key. */
+  private fun volumeButton(key: VolumeKeys.Key, choice: VolumeKeys.Choice = motionSettings.volumeKeys): String? {
+    val button = VolumeKeys.button(key, choice, volumeWish) ?: return null
+    if (kind == "surface") {
+      val screen = gameSurface ?: return null
+      return if (choice == VolumeKeys.Choice.GAME) button.takeIf { screen.keyName(it) != null } else VolumeKeys.index(button)?.let(screen::keySending)
+    }
+    val index = VolumeKeys.index(button) ?: return null
+    return button.takeIf { surface?.draws(index) ?: pad.draws(index) }
+  }
+  /** What [key] presses now. Null while it changes the volume: with a menu or a page open, before a
+   *  game, while the game does not answer, and in the background. */
+  private fun volumeJob(key: VolumeKeys.Key): String? {
+    if (inputPaused || settingsMenu != null) return null
+    val reachesAGame = if (bluetoothMode) kind == "bluetooth-pad" && bluetooth?.connected != null
+      else practice != null || playing && session.hostAvailable != false && !session.surfaceSuspended && !bay.active && (kind == "gamepad" || kind == "surface")
+    return if (reachesAGame) volumeButton(key) else null
+  }
+  private fun pressVolume(key: VolumeKeys.Key, button: String, down: Boolean, at: Long): Boolean {
+    // Numbers no finger has.
+    val pointer = -1000 - key.ordinal
+    if (!down) {
+      // Whichever controller holds it: another one may be up by now.
+      gameSurface?.volumeUp(pointer, at); surface?.volumeUp(pointer, at); pad.volumeUp(pointer, at)
+      return true
+    }
+    if (kind == "surface") return gameSurface?.volumeDown(pointer, button, at) == true
+    val index = VolumeKeys.index(button) ?: return false
+    return surface?.volumeDown(pointer, index, at) ?: pad.volumeDown(pointer, index, at)
+  }
+  /** What the game does with the keys, in the words of its controller; "" while it does nothing with them. */
+  private var volumeWords = ""
+  private fun readVolumeWords() {
+    // The menu stands on a controller of its own.
+    if (settingsMenu != null) return
+    volumeWords = VolumeKeys.words(VolumeKeys.Key.entries.mapNotNull { key ->
+      volumeButton(key, VolumeKeys.Choice.GAME)?.let { key to volumeName(it) }
+    }.toMap())
+  }
+  /** The game's own word for [button], or what is printed on it, in capitals. */
+  private fun volumeName(button: String): String {
+    if (kind == "surface") return L10n.englishCapitals(gameSurface?.keyName(button).orEmpty())
+    val index = VolumeKeys.index(button) ?: return ""
+    val word = pad.faceLabels?.getOrNull(index)?.takeIf { it.length > 2 } ?: pad.captions[button]
+    return if (word != null) L10n.englishCapitals(word) else L10n.upper(surface?.printedName(index) ?: pad.printedName(index))
+  }
+  /** The jobs this game has been heard to give: each is said once. */
+  private val volumeSaid = mutableSetOf<Map<VolumeKeys.Key, String>>()
+  /** After a view, another controller, a menu or a pause: a held key whose button has gone lets go.
+   *  A job the game gives the keys is said once on the display, after the name of its screen. */
+  private fun refreshVolumeKeys() {
+    volumeKeys.follow(SystemClock.uptimeMillis(), ::volumeJob)
+    val wish = volumeWish
+    if (wish.isEmpty() || settingsMenu != null || !hasVolumeKeys || motionSettings.volumeKeys != VolumeKeys.Choice.GAME || !volumeSaid.add(wish)) return
+    // A screen with the game's words on its glass has no name before them ([announceMode]).
+    val named = kind != "surface" || gameSurface?.hasWords != true
+    root.postDelayed({
+      readVolumeWords()
+      if (wish != volumeWish || volumeWords.isEmpty() || settingsMenu != null || inputPaused || bay.active) volumeSaid -= wish
+      else if (kind == "surface") gameSurface?.say(volumeWords, 4.0, fromGame = true)
+      else lcd.say(volumeWords, 4.0, fromGame = true)
+    }, if (named) 2700 else 300)
   }
 
   private var selectWasDown = false
@@ -1209,6 +1325,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun refreshStatus() {
     val primary=session.currentStatus ?: remoteProblem
     val suspended=session.surfaceSuspended
+    if (suspended != linkWasPaused) dropGas()
     if (suspended) pauseInputDelivery() else if (linkWasPaused) resendThrottle()
     linkWasPaused=suspended
     val secondary=session.notice?.takeIf { it != primary }
@@ -1337,6 +1454,21 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       ControllerPanel.Action(tr("Close")){panel.close()})
     controllerPanel=panel.show()
   }
+  /** WEBSITE / APP: how to play on a computer with this phone, drawn, with the link for that computer
+   *  and the scanner for its code. Opened over the scanner, it leads back there ([onBack]). */
+  private fun showComputer(onBack: (() -> Unit)? = null) {
+    controllerPanel?.close()
+    pad.reset()
+    val panel = ControllerPanel(this, tr("Play on your computer"), tr("The game runs on your computer. Nothing to install there."), picture = ComputerWay(this))
+    panel.actions(
+      // The link goes to the computer the way this phone sends things: a message, an email, Quick Share.
+      ControllerPanel.Action(tr("SEND LINK"), Colors.hex(DesktopLink.TEAL), ink = Color.WHITE) { DesktopLink.share(this, "computer") },
+      ControllerPanel.Action(tr("SCAN QR"), Colors.hex(ComputerPage.GREEN), ink = Colors.hex(ComputerPage.GREEN_INK)) { panel.close(); if (onBack == null) { closeSettings(); scan() } },
+      ControllerPanel.Action(tr("OPEN ON PHONE")) { DesktopLink.open(this, "computer") },
+      ControllerPanel.Action(tr("CLOSE")) { panel.close() })
+    onBack?.let { back -> panel.dialog.setOnDismissListener { back() } }
+    controllerPanel = panel.show()
+  }
   /** The installed version as one line, without parentheses when there is no version code. */
   private fun versionLine() = if (AppVersion.code > 0) "Controller+ ${AppVersion.name} (${AppVersion.code})" else "Controller+ ${AppVersion.name}"
   /** The version line and the address. The install ID for data requests sits apart and Copy never takes it. */
@@ -1393,14 +1525,33 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       return
     }
     if (settingsMenu != null) return closeSettingsByPlayer()
+    readVolumeWords()
     gameSurface?.cancelTouches()
     if (kind == "surface" || !padScreen) showController(null)
-    val menu = LCDMenu(tr("Menu"), settingRows(), footer = "< > change · B close", key = "Menu") { closeSettingsByPlayer() }
+    menuGroup = null
+    val menu = makeMenu()
     // Before a game the cursor starts on Scan QR code, the top row. In a game or practice it starts
     // on Shape, never on End practice or Disconnect: pressing A out of habit must not end anything.
     menu.cursor = if (joining) 0 else menu.rows.indexOfFirst { it.key == "Shape" }.coerceAtLeast(0)
     openMenu(menu)
   }
+
+  /** The open list of the menu, null on its first page and while the menu is closed. */
+  private var menuGroup: MenuGroup? = null
+  /** The menu's page: the first one, or the open list. */
+  private fun makeMenu() = LCDMenu(tr(menuGroup?.title ?: "Menu"), menuRows(), footer = "< > change · B close", key = "Menu") { leaveGroup() }.apply { isMain = menuGroup == null }
+  private fun menuRows() = MenuGroup.page(menuGroup, settingRows()) { group ->
+    LCDMenu.Row(tr(group.title), value = if (group == MenuGroup.LOOK) ({ lookName }) else null, help = tr(group.help), adjustable = false, key = group.title) { openGroup(group) }
+  }
+  private fun openGroup(group: MenuGroup) { menuGroup = group; openMenu(makeMenu()) }
+  /** One step back: from a list to the first page, on the list's own row; from there out of the menu. */
+  private fun leaveGroup() {
+    val group = menuGroup ?: return closeSettingsByPlayer()
+    menuGroup = null
+    returnToLookRow(group.title)
+  }
+  /** The look on the controller by its name, marked while it is only being tried. */
+  private val lookName get() = (if (pad.look.finish == "mix") tr("Mix") else pad.theme.name) + if (previewingLook) " *" else ""
 
   private fun <T> cycle(all: List<T>, now: T, delta: Int): T = all[((all.indexOf(now).coerceAtLeast(0)) + delta + all.size) % all.size]
   private fun onOff(on: Boolean) = if (on) tr("On") else tr("Off")
@@ -1427,6 +1578,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (session.settingsOffered) top.add(LCDMenu.Row(tr("Settings"), key = SettingsConsent.MENU_KEY, help = SettingsConsent.question(session.gameOrigin, connectedName(tr("Game"))),
       adjustable = false) { askSettingsConsent() })
     top.add(LCDMenu.Row(tr("Scan QR code"), key = "Scan QR code", help = tr("Join a game or computer by scanning the QR code on its screen."), tone = LCDMenu.Tone.PRIMARY) { closeSettings(); scan() })
+    // Something to do with the computer, so it stands with the ways in and out. A game has no use for it.
+    if (kind != "entry" && !bluetoothMode && session.isComputer) {
+      top.add(LCDMenu.Row(tr("Mouse & keys"), key = "Mouse & keys", help = tr("Ask the computer to let this phone use its mouse and keyboard.")) {
+        if((session.computerId!=null || privateView.optBoolean("desktop")) && !session.pinnedDesktop) {
+          session.showStatus(StatusCatalog.of("D6"))
+        } else {
+          session.event("desktop-mode", JSONObject().put("enabled", true))
+          pad.hintFromGame = false
+          pad.hint = tr("Approve on your computer")
+          lcd.say(tr("Approve this phone on your computer"), 4.0)
+        }
+      })
+    }
     val computers = session.computers.all().size
     if (joining) {
       top.add(LCDMenu.Row(tr("Enter code"), key = "Enter code", help = tr("Type the code shown under the QR on your computer or game.")) { closeSettings(); enterCode(backToMenu = true) })
@@ -1437,6 +1601,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     rows.add(LCDMenu.Row(tr("Language"), key = "Language", value = { LanguageOptions.nativeName(L10n.tag) }, adjustable = false) { showLanguage() })
     rows.add(LCDMenu.Row(if(proAvailable)tr("Pro is active") else tr("Get Pro"),key=if(proAvailable)"Pro is active" else "Get Pro",help=tr("Every finish and effect, the Pro network, and support for Controller+."),tone=LCDMenu.Tone.PRO,adjustable=false) {showPro()})
+    rows.add(LCDMenu.Row(tr("Website / app"), key = "Website / app", help = tr("controller.plus: the free app for Mac, Windows and Linux."), adjustable = false) { showComputer() })
     rows.add(choice("mode", "Shape", "Gamepad, steering wheel, flight stick or one-handed Remote.",
       gameModes.choices.map { it.id to it.title }, { currentMode.id }) { next ->
       gameMode = null
@@ -1480,7 +1645,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     rows.add(choice("finish","Finish","Choose a whole finish, or choose each part below. Your saved looks come first.",
       finishes,{pad.look.finish},offered=allowedFinishes,
       reportedValue={if(pad.look.finish=="mix" || !pad.look.needsPro || proAvailable)pad.look.finish else lookStore.committed.finish.takeIf {it in ControllerLook.free} ?: "classic"},
-      display={(if(pad.look.finish=="mix")tr("Mix") else pad.theme.name)+if(previewingLook)" *" else ""},looks={lookStore.saved.map {it.metadata()}}) {next->
+      display={lookName},looks={lookStore.saved.map {it.metadata()}}) {next->
       if(next!="mix")pad.look.applying(JSONObject().put("finish",next),lookStore.saved)?.let {chooseLook(it,inMenu=true)}
     })
     for((id,title,help) in lookRows) {
@@ -1547,10 +1712,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       prefs.edit().putString("controller-labels", next).apply()
       applyLabels()
     })
+    // While a game gives the keys a job, the help is that job.
+    if (hasVolumeKeys) rows.add(choice("volume-keys", "Volume buttons", VolumeKeys.HELP, VolumeKeys.Choice.entries.map { it.id to it.title }, { motionSettings.volumeKeys.id },
+      shownHelp = volumeWords.takeIf { it.isNotEmpty() && motionSettings.volumeKeys == VolumeKeys.Choice.GAME }) { motionSettings.volumeKeys = VolumeKeys.Choice.of(it) })
     when (mode) {
       ControllerMode.WHEEL -> {
         rows.add(choice("steering", "Steering", "Steer by tilting the phone, or by dragging the rim.",
           listOf("tilt" to "Tilt", "drag" to "Drag"), { if (motionSettings.tiltSteering) "tilt" else "drag" }) { motionSettings.tiltSteering = it == "tilt" })
+        rows.add(choice("gas", "Gas pedal", "Stays: it holds where you leave it, so your right thumb is free. Returns: it goes back to zero when you let go, and the buttons move to your left thumb.",
+          listOf("stays" to "Stays", "springs" to "Returns"), { if (motionSettings.gasStays) "stays" else "springs" }) { motionSettings.gasStays = it == "stays" })
         rows.add(choice("wheel-turn", "Wheel turn", "How far you turn the phone for full lock.",
           listOf(60, 90, 135, 180).map { "$it" to "${it}°" }, { "${motionSettings.wheelRange.toInt()}" }) { motionSettings.wheelRange = it.toDouble() })
         rows.add(smoothingRow())
@@ -1567,7 +1737,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           { "${motionSettings.flightRange.toInt()}" }) { motionSettings.flightRange = it.toDouble() })
         rows.add(smoothingRow())
         rows.add(choice("flight-trigger", tr("Throttle")+" R2", "R2", onOffOptions,
-          { boolValue(motionSettings.triggerThrottle) }) { motionSettings.triggerThrottle = it == "on" })
+          { boolValue(motionSettings.triggerThrottle) }, key = "Throttle R2") { motionSettings.triggerThrottle = it == "on" })
       }
       ControllerMode.REMOTE -> {
         rows.add(choice("remote-hand", "Hand", "Mirrors the thumb controls and top keys for the hand holding the phone.",
@@ -1587,9 +1757,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         rows.add(choice("stick-origin","Left stick","Left stick",listOf("fixed" to "Normal","relative" to "Drag"),
           { if(motionSettings.relativeStick) "relative" else "fixed" }) { motionSettings.relativeStick = it == "relative" })
         rows.add(choice("stick-tick",tr("Center")+" · "+tr("Button vibration"),"Center",onOffOptions,
-          { boolValue(motionSettings.centerTick) }) { motionSettings.centerTick = it == "on" })
+          { boolValue(motionSettings.centerTick) }, key = "Center · Button vibration") { motionSettings.centerTick = it == "on" })
         rows.add(choice("trigger-drag","L2 / R2 · "+tr("Drag"),"L2 / R2",onOffOptions,
-          { boolValue(motionSettings.analogTrigger) }) { motionSettings.analogTrigger = it == "on" })
+          { boolValue(motionSettings.analogTrigger) }, key = "L2 / R2 · Drag") { motionSettings.analogTrigger = it == "on" })
         rows.add(choice("steering", "Tilt steering", "Tilt the phone to move the left stick.",
           onOffOptions, { boolValue(tilt) }) { if ((it == "on") != tilt) toggleTilt() })
       }
@@ -1600,19 +1770,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       prefs.edit().putBoolean("orientation.device", !prefs.getBoolean("orientation.device", false)).apply()
       applyOrientation()
     })
-    if (kind != "entry") {
-      rows.add(LCDMenu.Row(tr("Mouse & keys"), key = "Mouse & keys", help = tr("Ask the computer to let this phone use its mouse and keyboard.")) {
-        if((session.computerId!=null || privateView.optBoolean("desktop")) && !session.pinnedDesktop) {
-          session.showStatus(StatusCatalog.of("D6"))
-        } else {
-          session.event("desktop-mode", JSONObject().put("enabled", true))
-          pad.hintFromGame = false
-          pad.hint = tr("Approve on your computer")
-          lcd.say(tr("Approve this phone on your computer"), 4.0)
-        }
-      })
-
-    }
     rows.add(LCDMenu.Row(tr("Connection details"), key = "Connection details", help = tr("Timestamped steps, route, ping and status codes.")){ showConnectionDetails() })
     rows.add(LCDMenu.Row(tr("Report a problem"), key = "Report a problem", help = tr("Review an email to hello@controller.plus, with connection details and an optional screenshot.")){ reportProblem() })
     rows.add(LCDMenu.Row(tr("Contact"), key = "Contact", value={ProblemReport.EMAIL},help = tr("Questions and bug reports: hello@controller.plus."),adjustable=false){ showContact() })
@@ -1633,18 +1790,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     // The version games compare against, with the install ID to quote in a data request on its own line.
     rows.add(LCDMenu.Row(tr("Version"), key = "Version", help = tr("This app's version. A game can ask for a newer one."), value = { AppVersion.name }, adjustable = false) { showVersion() })
     rows.add(LCDMenu.Row(tr("Close"), key = "Close", help = tr("Back to the controller.")) { closeSettingsByPlayer() })
-    // Sections go by each row's English name, whatever language the glass shows.
-    for (row in rows) {
-      val name=row.key.lowercase()
-      row.section=when {
-        name in listOf("finish","body","buttons","screen","effect","colours","surface","surprise me","save this look","effects","button sparks","lcd","orientation") -> "LOOK"
-        name.contains("sound") || name.contains("haptic") || name.contains("rumble") -> "FEEL"
-        listOf("scan","disconnect","connection","problem","computer","contact").any { name.contains(it) } || name in listOf("name","mouse & keys") -> "CONNECTION"
-        name.contains("pro") || name in listOf("guide","usage data","crash reports","sharing","privacy","version","close") -> "ABOUT"
-        else -> "PLAY"
-      }
-    }
-    return top + listOf("PLAY","LOOK","FEEL","CONNECTION","ABOUT").flatMap { section -> rows.filter { it.section==section } }
+    return top + MenuGroup.sorted(rows)
   }
 
   private val onOffOptions = listOf("on" to "On", "off" to "Off")
@@ -1663,29 +1809,30 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * The setting keeps its English title, help and choices: a computer's settings panel reads them
    * (ControllerSetting.report). The row on the glass shows them in the player's language, all
    * translated here, at the one place they are shown; [display] and [shownHelp] are already
-   * translated by the caller.
+   * translated by the caller. [key] is the row's English name where [title] is put together from
+   * translated words.
    */
   private fun choice(id: String, title: String, help: String, options: List<Pair<String, String>>, value: () -> String,
     tone: LCDMenu.Tone = LCDMenu.Tone.NORMAL, offered: () -> List<Pair<String, String>> = { options },
     reportedValue: () -> String = value, display: (() -> String)? = null, custom: String? = null, looks: (() -> List<JSONObject>)? = null,
-    shownHelp: String? = null, change: (String) -> Unit): LCDMenu.Row {
+    shownHelp: String? = null, key: String = title, change: (String) -> Unit): LCDMenu.Row {
     val setting = ControllerSetting(id, title, help, options, value, offered, reportedValue, custom, looks) { next ->
       change(next)
-      if(id=="wheel-turn")surface?.refreshGeometry()
+      if(id=="wheel-turn" || id=="gas")surface?.refreshGeometry()
       if (id=="steering" || id=="flying") surface?.loseMotion()
       if (id=="flight-trigger") (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
       gameSurface?.theme = pad.theme
-      settingsMenu?.takeIf { it.key == "Menu" }?.let { it.rows = settingRows() }
+      settingsMenu?.takeIf { it.key == "Menu" }?.let { it.rows = menuRows() }
       lcd.invalidate()
       session.settingsChanged()
       reportMotion()
     }
     val shown = tr(title); val explained = shownHelp ?: tr(help); val valueShown = display ?: { tr(setting.titleOfValue()) }
-    if (id == "finish") return LCDMenu.Row(shown, value = valueShown, help = explained, setting = setting, adjustable = false, key = title) {
+    if (id == "finish") return LCDMenu.Row(shown, value = valueShown, help = explained, setting = setting, adjustable = false, key = key) {
       showFinishes(setting)
     }
-    if(id in listOf("look-surprise","look-save"))return LCDMenu.Row(shown,help=explained,setting=setting,adjustable=false,key=title) {setting.preview(if(id=="look-save")"save" else "random")}
-    return LCDMenu.Row(shown, value = valueShown, help = explained, tone = tone, setting = setting, key = title) { setting.step(it) }
+    if(id in listOf("look-surprise","look-save"))return LCDMenu.Row(shown,help=explained,setting=setting,adjustable=false,key=key) {setting.preview(if(id=="look-save")"save" else "random")}
+    return LCDMenu.Row(shown, value = valueShown, help = explained, tone = tone, setting = setting, key = key) { setting.step(it) }
   }
 
   /** The look this phone keeps: the saved one, or Classic while a saved Pro look has no Pro. */
@@ -2013,19 +2160,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun refreshProRow() {
     settingsMenu?.takeIf { it.key == "Menu" }?.let { m ->
       val place = m.cursor; val key = m.rows.getOrNull(place)?.key
-      m.rows = settingRows()
+      m.rows = menuRows()
       m.cursor = m.rows.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: place.coerceIn(0, maxOf(0, m.rows.size - 1))
       lcd.invalidate()
     }
   }
   private fun refreshLookMenu() {
     settingsMenu?.takeIf {it.key=="Menu"}?.let {m->
-      val key=m.rows.getOrNull(m.cursor)?.key;m.rows=settingRows();m.cursor=m.rows.indexOfFirst {it.key==key}.coerceAtLeast(0)
+      val key=m.rows.getOrNull(m.cursor)?.key;m.rows=menuRows();m.cursor=m.rows.indexOfFirst {it.key==key}.coerceAtLeast(0)
     }
   }
-  /** The settings again, on the row named [key] (its English name). */
+  /** The menu again, on the page it was left from and the row named [key] (its English name). */
   private fun returnToLookRow(key:String) {
-    val menu=LCDMenu(tr("Menu"),settingRows(),footer="< > change · B close",key="Menu") {closeSettingsByPlayer()}
+    val menu=makeMenu()
     menu.cursor=menu.rows.indexOfFirst {it.key==key}.coerceAtLeast(0);openMenu(menu)
   }
   private fun showOwnColours(id:String) {
@@ -2174,8 +2321,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   private fun openScanner() {
-    // Until a computer is saved, the scanner says where to get the desktop app.
-    val desktop: (() -> Unit)? = if (session.computers.all().isEmpty()) ({ DesktopLink.open(this, "scanner") }) else null
+    // Until a computer is saved, the scanner shows the way to one.
+    val desktop: ((() -> Unit) -> Unit)? = if (session.computers.all().isEmpty()) ({ back -> showComputer(back) }) else null
     val share: (() -> Unit)? = desktop?.let { { DesktopLink.share(this, "scanner") } }
     scanner = QRScanner(this,::scannerProblem,{ root.post { session.journal.add(it) } },{ reportProblem() },desktop,share,{ joinByCode(it) }) {
       Analytics.track("qr_scan");join(it,"qr")
@@ -2339,7 +2486,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       kind in listOf("gamepad","remote") -> v.optString("modeName").isNotBlank()
       else -> v.optString("title").isNotBlank() || id.substringBefore('/').isNotBlank()
     }
-    if(gameSurface!=null)gameSurface?.say(label,2.6,fromGame)else lcd.say(label,2.6,fromGame)
+    val screen=gameSurface
+    // A screen with words on its glass says itself what it is: a notice on top would hide them.
+    if(screen?.hasWords==true)screen.announceForAccessibility(label)
+    else if(screen!=null)screen.say(label,2.6,fromGame)else lcd.say(label,2.6,fromGame)
   }
 
   /** The hint on screen is the desktop app's own words, now in the phone's language. */
@@ -2371,6 +2521,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     feedbackPlayer.view(v)
     refreshStatus()
     reportMotion()
+    refreshVolumeKeys()
     root.invalidate()
   }
 
@@ -2984,7 +3135,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private fun practiceInput(c: Controls) {
     practiceControls = c
-    if (c.buttons[8] > 0.5 && practicePrevious.buttons[8] <= 0.5) stopPractice()
+    // Somebody who has never played goes on from practice to the way to a game.
+    if (c.buttons[8] > 0.5 && practicePrevious.buttons[8] <= 0.5) { stopPractice(); if (Newcomer.here) showComputer() }
     practicePrevious = c
   }
 
@@ -3034,6 +3186,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** The same screens for Usage data's visits, with the dialogs over them and each of a computer's own pages by name. */
   private fun visitScreen(): String {
     if (askingName?.dialog?.isShowing == true) return "name"
+    if (controllerPanel?.let { it.pictured && it.dialog.isShowing } == true) return "computer"
     if (codePanel?.isShowing == true || scanner?.typing == true) return "code"
     if (scanner?.isShowing == true) return "scanner"
     val screen = healthScreen()
@@ -3180,7 +3333,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if(started && surface is RemoteSurface) { if(remoteSensors.resume()) remoteBegan=SystemClock.uptimeMillis() else startSurfaceMotion() }
       resendThrottle()
     }
-    if(::root.isInitialized)refreshStatus()
+    if(::root.isInitialized){refreshStatus();refreshVolumeKeys()}
   }
 
   /**

@@ -315,9 +315,13 @@ class ShapesInstrumentation : Instrumentation() {
         val v = RemoteSurface(renderContext); v.ignoreSafeInsets = true; v.theme = finish; v.effects = false
         v.config = RemoteConfig(hand = hand, buttons = buttons, stick = true, labels = listOf("A", "B").take(buttons)); place(v, 450, 900); v.captureTime = 1000
         val (blank, letters, shapes) = three(v, { v.legendsHidden = it }, { v.labelSet = it })
-        val l = v.remoteLayout; val letter = max(10f, 32f * l.scale); val stem = FaceShapePaths.stem(Fonts.remoteLegend(), letter)
-        val found = listOf(Cap("remote-$hand-$buttons/face.south", l.a.x, l.a.y, l.aRadius, FaceShape.CROSS, letter / FaceShapeGeometry.LETTER_SIZE, stem)) +
-          if (buttons == 2) listOf(Cap("remote-$hand-$buttons/face.east", l.b.x, l.b.y, l.bRadius, FaceShape.CIRCLE, letter / FaceShapeGeometry.LETTER_SIZE, stem)) else emptyList()
+        val l = v.remoteLayout
+        fun key(id: String, at: P, r: Float, shape: FaceShape): Cap {
+          val letter = RemoteFacePaint.letterSize(r)
+          return Cap("remote-$hand-$buttons/$id", at.x, at.y, r, shape, letter / FaceShapeGeometry.LETTER_SIZE, FaceShapePaths.stem(Fonts.rounded(800), letter))
+        }
+        val found = listOf(key("face.south", l.a, l.aRadius, FaceShape.CROSS)) +
+          if (buttons == 2) listOf(key("face.east", l.b, l.bRadius, FaceShape.CIRCLE)) else emptyList()
         check((0 until buttons).map { v.keyLegend(it).shape } == found.map { it.shape })
         measure(finish.id, blank, letters, shapes, found, tally)
         blank.recycle(); letters.recycle(); shapes.recycle()
@@ -480,7 +484,7 @@ class ShapesInstrumentation : Instrumentation() {
       check(row.getString("help").length <= 160 && row.getString("help").contains("shapes"))
       main {
         call(activity, "options")
-        val m = menu()!!; m.cursor = m.rows.indexOfFirst { it.title == "Button letters" }; check(m.cursor >= 0)
+        val m = activity.menuWith("Button letters"); m.cursor = m.rows.indexOfFirst { it.title == "Button letters" }; check(m.cursor >= 0)
         val screen = livePad().screen
         check(m.navigationHint.endsWith(" CHANGE   ✓ OK   ↩ BACK")) { m.navigationHint }
         val seen = (1..4).map { check(m.adjust(1)); prefs().getString("controller-labels", null) }
@@ -506,10 +510,12 @@ class ShapesInstrumentation : Instrumentation() {
         check(keys.map { it.first.icon } == listOf(MenuKeyIcon.CONFIRM, MenuKeyIcon.BACK) && keys.all { (_, r) -> r.left >= foot.slot.left - 1 && r.right <= foot.slot.right + 1 }) { "The foot's keys: $keys in ${foot.slot}" }
       }
       // The bottom key (the green check) opens a row; the right key (the red back key) goes back.
-      main { val m = menu()!!; m.cursor = m.rows.indexOfFirst { it.title == "My computers" }; check(m.cursor >= 0) }
-      press(0); check(main { menu()?.title } != "Menu") { "The check key did not open the row: ${main { menu()?.title }}" }
-      // One step back from the list of computers is the menu, on the row it was opened from.
-      press(1); check(main { menu()?.let { it.title to it.rows[it.cursor].title } } == ("Menu" to "My computers")) { "The back key did not go back one step" }
+      main { val m = activity.menuWith("My computers"); m.cursor = m.rows.indexOfFirst { it.title == "My computers" }; check(m.cursor >= 0) }
+      press(0); check(main { menu()?.key } != "Menu") { "The check key did not open the row: ${main { menu()?.title }}" }
+      // One step back from the list of computers is the list it was opened from, on that row; then the
+      // menu's first page, on the list's row; then out.
+      press(1); check(main { menu()?.let { it.title to it.rows[it.cursor].title } } == ("Help and more" to "My computers")) { "The back key did not go back one step" }
+      press(1); check(main { menu()?.let { it.title to it.rows[it.cursor].title } } == ("Menu" to "Help and more")) { "The back key did not lead to the menu" }
       press(1); check(main { menu() } == null) { "The back key again did not close the menu" }
       checks.add("The Button letters row steps through four choices and stores playstation; the LCD draws the green check key (OK) and the red back key (BACK), whole and inside the screen; the console's keys are OK and Back; the check key opens a row and the back key goes back")
 

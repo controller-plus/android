@@ -228,7 +228,7 @@ class LooksPolishUIInstrumentation : Instrumentation() {
     fun openFinishes() {
       if (menu() == null) main { p.onMenu() }
       settle()
-      main { val m = field(a, "settingsMenu") as LCDMenu; m.cursor = m.rows.indexOfFirst { it.title == "Finish" } }
+      main { val m = a.menuWith("Finish"); m.cursor = m.rows.indexOfFirst { it.key == "Finish" } }
       key(START)
     }
     main { a.chooseLook(ControllerLook.matched("classic")) }
@@ -269,11 +269,11 @@ class LooksPolishUIInstrumentation : Instrumentation() {
     main { (field(a, "proView") as ProView).onClose?.invoke() }
     settle()
     main { check(field(a, "settingsMenu") === list && p.look.finish == "cherry") { "Closing Pro should return to the list on Cherry" } }
-    // SELECT: back to Settings on the Finish row, wearing the kept look.
+    // SELECT: back to the Look list on the Finish row, wearing the kept look.
     key(SELECT)
     main {
       val settings = field(a, "settingsMenu") as LCDMenu
-      check(settings.title == "Menu" && settings.rows[settings.cursor].title == "Finish") { "Back went to ${settings.title}" }
+      check(settings.title == "Look" && settings.rows[settings.cursor].title == "Finish") { "Back went to ${settings.title}" }
       check(p.look.finish == "classic")
     }
     // START keeps a free finish; a later highlight does not unsave it.
@@ -287,13 +287,16 @@ class LooksPolishUIInstrumentation : Instrumentation() {
     key(SELECT)
     main { check(p.look.finish == "brick" && store.committed.finish == "brick") { "SELECT should restore Brick" } }
     // In a menu MENU's key is BACK, one step back (1.21.0, as on iPhone): from the list it returns
-    // to the menu wearing the kept look, and BACK there closes the menu with that look.
+    // to the Look list wearing the kept look, from there to the menu, and BACK there closes the menu.
     key(START); key(RIGHT)
     main { check(p.look.finish == "cherry"); p.onMenu() }
     settle()
     main {
       val settings = field(a, "settingsMenu") as? LCDMenu
-      check(settings?.title == "Menu" && p.look.finish == "brick") { "BACK from the list went to ${settings?.title} on ${p.look.finish}" }
+      check(settings?.title == "Look" && p.look.finish == "brick") { "BACK from the list went to ${settings?.title} on ${p.look.finish}" }
+      p.onMenu()
+      val first = field(a, "settingsMenu") as LCDMenu
+      check(first.isMain && first.rows[first.cursor].key == "Look") { "BACK from the Look list went to ${first.title}" }
       p.onMenu()
     }
     settle()

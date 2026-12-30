@@ -83,6 +83,9 @@ class GameSurfaceView(context: Context) : View(context) {
   private var viewport = SurfaceViewport(0,0)
   private val mapping = Matrix()
   private var shell: Bitmap? = null
+  /** The glow round the body, as the gamepad has it; the outline is replaced only when it changes. */
+  private val glow = BodyGlow()
+  private var outline: Pair<Box, Path>? = null
   private var liveBitmap: Bitmap? = null
   private val blit = Paint(Paint.FILTER_BITMAP_FLAG)
   private data class Sprite(val bitmap: Bitmap, val x: Float, val y: Float)
@@ -165,6 +168,9 @@ class GameSurfaceView(context: Context) : View(context) {
   private fun now() = captureElapsed?.let { receivedAt + it } ?: SystemClock.uptimeMillis()
   internal val enteredText get() = if(layout?.parts?.any {it.node.optString("type")=="keyboard" && it.node.has("input")}==true)keyboard.displayText(text)else keyboard.textOf(text)
   val hasSecret: Boolean get() = desc?.let { GameSurfaceModel.hasSecret(it) } == true
+  /** Whether a glass of the game's own says something: the controller's name shown over it would hide that. */
+  val hasWords: Boolean get() = ownGlass && desc?.let { GameSurfaceModel.hasWords(it) } == true
+  private var ownGlass = true
   internal val shellGeneration get() = generations
   private var generations = 0
 
@@ -172,6 +178,7 @@ class GameSurfaceView(context: Context) : View(context) {
     val next = GameSurfaceModel.normalizeSurface(view.optJSONObject("surface")) ?: return false
     var hasLCD=false
     walk(next.getJSONObject("root")) { if(it.optString("type")=="lcd")hasLCD=true }
+    ownGlass=hasLCD
     if(!hasLCD) {
       // A game can omit a display. Give it a fixed local LCD from its first frame, so later
       // connection notices have somewhere to go without moving any control.
@@ -247,7 +254,7 @@ class GameSurfaceView(context: Context) : View(context) {
     SurfaceSteps.run(old.map{bitmap->{bitmap.recycle()}})
   }
   private fun geometryKey(l: GameSurfaceModel.Layout?) = l?.parts?.joinToString("|") { p ->
-    p.path+":"+p.menu+":"+p.node.has("quick")+":"+p.node.optString("type")+":"+p.rect+":"+if(p.node.optString("type")=="keys") GameSurfaceModel.keyTray(p.node,p.rect,l.minimumKey).toString()+p.node.optString("shape") else ""
+    p.path+":"+p.menu+":"+p.node.has("quick")+":"+p.node.optString("type")+":"+p.rect+":"+if(p.node.optString("type")=="keys") l.keyTray(p).toString()+p.node.optString("shape") else ""
   }
   override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {super.onSizeChanged(w,h,oldw,oldh);resize()}
   private fun resize() {
@@ -263,6 +270,7 @@ class GameSurfaceView(context: Context) : View(context) {
     val nextLayout=GameSurfaceModel.layoutSurface(d,next,density)
     if(next!=fit||geometryKey(layout)!=geometryKey(nextLayout)) clearPaint()
     fit=next;layout=nextLayout;mapping.setScale(fit.scale,fit.scale)
+    if(outline?.first!=nextLayout.plate)outline=nextLayout.plate.let {it to GameSurfacePaint.plate(it)}
     if(liveBitmap?.width!=viewport.landscapeWidth||liveBitmap?.height!=viewport.landscapeHeight) {liveBitmap?.recycle();liveBitmap=null}
     rebuildTargets();invalidate()
   }
@@ -288,7 +296,7 @@ class GameSurfaceView(context: Context) : View(context) {
   }
   private fun rebuildTargets() {
     val out=mutableListOf<Target>()
-    layout?.parts?.forEach { (n,r,path,menu) -> when(n.optString("type")) {
+    layout?.parts?.forEach { part -> val (n,r,path,menu)=part;when(n.optString("type")) {
       "lcd"->{val g=GameSurfacePaint.lcdGeometry(r,menu,n.optJSONObject("quick"));if(menu)out.add(Target("menu","$path/menu",if(g.quick!=null)Box(g.menu.x-g.targetSize/2,g.menu.y-g.targetSize/2,g.targetSize,g.targetSize)else Box(g.menu.x-g.radius,g.menu.y-g.radius,g.radius*2,g.radius*2),n,label=tr("Menu")))
         if(menu) { val quick=n.optJSONObject("quick");val center=g.quick
           if(quick!=null && center!=null)out.add(Target("quick","$path/"+quick.optString("id"),Box(center.x-g.targetSize/2,center.y-g.targetSize/2,g.targetSize,g.targetSize),n,key=quick,label=quick.optString("label"))) }
@@ -296,7 +304,7 @@ class GameSurfaceView(context: Context) : View(context) {
         out.add(Target(if(n.optBoolean("secret") && status==null && message==null && !actionsSuspended)"reveal" else "lcd","$path/lcd",g.glass,n,label=title))
         if(n.has("timer")) out.add(Target("timer","$path/timer",g.glass,n))
         if(menu && disconnectAvailable && !hasSelectKey())out.add(Target("disconnect","$path/disconnect",GameSurfacePaint.disconnectBox(r,menu),n,label=tr("Disconnect")))}
-      "keys"->GameSurfaceModel.keyGrid(n,r,layout!!.minimumKey).forEach {(k,kr)->val label=k.optString("label").ifEmpty {when(k.optString("tool")){"color"->tr("Ink {0}",k.optString("color"));"width"->tr("Brush width {0}",k.optInt("value"));else->k.optString("icon").ifEmpty{k.optString("id")}}};out.add(Target("key","$path/"+k.optString("id"),kr,n,k,label=label,enabled=(disconnectAvailable&&k.optInt("button",-1)==8)||(!k.optBoolean("disabled")&&(!k.has("send")||toggles.containsKey(k.optString("send"))))))}
+      "keys"->layout!!.keyGrid(part).forEach {(k,kr)->val label=k.optString("label").ifEmpty {when(k.optString("tool")){"color"->tr("Ink {0}",k.optString("color"));"width"->tr("Brush width {0}",k.optInt("value"));else->k.optString("icon").ifEmpty{k.optString("id")}}};out.add(Target("key","$path/"+k.optString("id"),kr,n,k,label=label,enabled=(disconnectAvailable&&k.optInt("button",-1)==8)||(!k.optBoolean("disabled")&&(!k.has("send")||toggles.containsKey(k.optString("send"))))))}
       "trackpad"->out.add(Target("pad","$path/trackpad",r,n,label=tr("Trackpad"),enabled=n.optBoolean("enabled",true)))
       "canvas"->out.add(Target("draw","$path/paper",r,n,label=tr("Drawing paper"),enabled=n.optBoolean("enabled",true)&&n.optJSONObject("ink")?.let{it.f("value")<=0}!=true))
       "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->out.add(Target("board","$path/"+k.id,kr,n,board=k,sheet="$language/$page",label=when(k.kind){"char"->k.text;"enter"->if(n.has("input"))tr("Enter") else n.getJSONObject("submit").optString("label");"page"->if(page=="letters")tr("Next keyboard page") else tr("Letters");"language"->tr("Language");"shift"->tr("Shift");"delete"->tr("Delete");"space"->tr("Space");else->k.kind.replaceFirstChar {it.uppercase() }},enabled=n.optBoolean("enabled",true)))}
@@ -353,16 +361,17 @@ class GameSurfaceView(context: Context) : View(context) {
     if(width<2||height<2)return
     canvas.save()
     if(viewport.rotated){canvas.translate(width.toFloat(),0f);canvas.rotate(90f)}
-    if(shell==null) {shell=Bitmap.createBitmap(viewport.landscapeWidth,viewport.landscapeHeight,Bitmap.Config.ARGB_8888).also {GameSurfacePaint(Canvas(it),Pen(mapping,fit.scale),theme).shell(l,fit)};generations++}
+    if(shell==null) {shell=Bitmap.createBitmap(viewport.landscapeWidth,viewport.landscapeHeight,Bitmap.Config.ARGB_8888).also {GameSurfacePaint(Canvas(it),Pen(mapping,fit.scale),theme).shell(l)};generations++}
+    outline?.let {(box,path)->glow.draw(canvas,box,fit.width,fit.height,mapping,theme,seeThrough={listOf(path)}) {listOf(path)}}
     canvas.drawBitmap(shell!!,0f,0f,blit)
     val bitmap=liveBitmap?:Bitmap.createBitmap(viewport.landscapeWidth,viewport.landscapeHeight,Bitmap.Config.ARGB_8888).also {liveBitmap=it};bitmap.eraseColor(Color.TRANSPARENT)
     val c=Canvas(bitmap);val painter=GameSurfacePaint(c,Pen(mapping,fit.scale),theme);val now=now();val blink=captureElapsed!=null||floor(now/480.0).toLong()%2==0L
     val turn=d.optJSONObject("turn");var delay=Long.MAX_VALUE
     noticeInk.clear()
-    if(!actionsSuspended && turn?.optBoolean("you")==true) {painter.turnGlow(fit,turn.optString("color"),(captureElapsed?:now)/380f);delay=33}
+    if(!actionsSuspended && turn?.optBoolean("you")==true) {painter.turnGlow(l,turn.optString("color"),(captureElapsed?:now)/380f);delay=33}
     val pressed=pointers.values.mapTo(mutableSetOf()){it.id}.apply { addAll(localPresses.values) };val keyboardNode=l.parts.firstOrNull{it.node.optString("type")=="keyboard"}?.node
     if(flash!=null&&now-flashAt>1400)flash=null
-    for((n,r,path,menu) in l.parts) when(n.optString("type")) {
+    for(part in l.parts) {val (n,r,path,menu)=part;when(n.optString("type")) {
       "lcd"->{
         val tips=n.optJSONArray("tips");val tip=if(tips!=null&&tips.length()>0)tips.optString(((max(0,now-tipStart)/4500)%tips.length()).toInt()) else ""
         val entry=if(n.optBoolean("entry")&&keyboardNode!=null)SurfaceKeyboard.graphemes(enteredText) else null
@@ -388,18 +397,18 @@ class GameSurfaceView(context: Context) : View(context) {
         if(tips!=null&&tips.length()>1)delay=min(delay,4500-max(0,now-tipStart)%4500)
         if(flash!=null)delay=min(delay,33)
       }
-      "keys"->GameSurfaceModel.keyGrid(n,r,l.minimumKey).forEach {(k,kr)->val selected=if(k.has("toggle"))toggles[k.optString("toggle")]==k.optString("id") else k.optBoolean("selected");val down=("$path/"+k.optString("id")) in pressed
+      "keys"->{val grid=l.keyGrid(part);val shape=n.optString("shape");val labelSize=if(shape=="screen")painter.gridLabel(grid) else 0f;grid.forEach {(k,kr)->val selected=if(k.has("toggle"))toggles[k.optString("toggle")]==k.optString("id") else k.optBoolean("selected");val down=("$path/"+k.optString("id")) in pressed
         val look=if(disconnectAvailable&&k.optInt("button",-1)==8)JSONObject(k.toString()).put("label",tr("DISCONNECT")).apply {remove("icon");remove("image");remove("disabled")}
           else if(actionsSuspended)JSONObject(k.toString()).put("disabled",true)
           else if(k.has("send")&&!toggles.containsKey(k.optString("send")))JSONObject(k.toString()).put("disabled",true) else k
-        blit(c,sprite("key:$path:$look:$kr:$down:$selected",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,n.optString("shape"),down,selected)})}
+        blit(c,sprite("key:$path:$look:$kr:$down:$selected:$labelSize",kr,22f){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,shape,down,selected,labelSize)})}}
       "keyboard"->board(n).filter{it.key.kind!="gap"}.forEach {(k,kr)->val look=printed(boardLook(k,n),k)
         // A letter that Shift renamed stays down until its finger lifts.
         val down=("$path/"+k.id) in pressed||pointers.values.any{it.renamed(Target("board","$path/"+k.id,kr,n,board=k,sheet="$language/$page"))}
         blit(c,sprite("board:$path:$look:$kr:$down",kr){cv,p->GameSurfacePaint(cv,p,theme).key(look,kr,"square",down)})}
       "trackpad"->painter.trackpadTouches(r,trackpad.touches,trackpad.dragging)
       "canvas"->{if(!actionsSuspended)painter.strokes(r,strokes+listOfNotNull(drawing));if(actionsSuspended||!n.optBoolean("enabled",true))painter.paperNote(r,"") else if(n.optJSONObject("ink")?.let{it.f("value")<=0}==true)painter.paperNote(r,L10n.upper(tr("Out of ink")))}
-    }
+    }}
     accent?.let{a->alternateKeys().forEach{(key,rect)->
       c.save();c.concat(mapping);c.drawRoundRect(RectF(rect.x,rect.y,rect.x+rect.w,rect.y+rect.h),6f,6f,Paint(Paint.ANTI_ALIAS_FLAG).apply{color=theme.bodyTop or Color.BLACK});c.restore()
       painter.key(printed(boardLook(key,a.source.node),key),rect,"square",a.selected==key.text)
@@ -449,36 +458,7 @@ class GameSurfaceView(context: Context) : View(context) {
       for(i in 0 until e.pointerCount)if(pointers[e.getPointerId(i)]?.kind=="pad")trackpad.move(e.getPointerId(i),design(e.getX(i),e.getY(i)))
     }
     when(e.actionMasked) {
-      MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{val i=e.actionIndex;val p=design(e.getX(i),e.getY(i));val t=target(p,includePausedKeys=true)?:return true;val id=e.getPointerId(i)
-        if (!t.enabled) {
-          localPresses[id] = t.id
-          PressFeedback.press(context, if (t.kind == "board") Haptics.Kind.SMALL else Haptics.Kind.BUTTON)
-          invalidate()
-          return true
-        }
-        if((t.kind=="draw"||t.kind=="board")&&!sharingAllowed()){sharingBlocked();return true}
-        if(t.kind=="pad") {pointers[id]=t;trackpad.down(id,t.node,p);invalidate();return true}
-        if(t.kind=="draw") {if(drawingPointer!=null)return true;drawingPointer=id;drawing=SurfaceStroke(mutableListOf(norm(p,t.rect)),toolValue("color") as? String?:"#292d37",(toolValue("width") as? Number)?.toFloat()?:4f,++strokeId)}
-        else if(t.kind!="reveal")PressFeedback.press(context,if(t.kind=="board")Haptics.Kind.SMALL else Haptics.Kind.BUTTON)
-        if(t.kind=="key"&&t.key?.has("button")==true)onButton(t.key.optInt("button"),true)
-        if(gestureKey(t) && pointers.values.none { it.id == t.id }) {
-          val values=t.key!!.optJSONArray("gestures")!!
-          gestures.down(t.id,(0 until values.length()).map { values.getString(it) }.toSet()) { gesture -> activate(t,gesture) }
-        }
-        // One intentional press or stroke, independent of move samples or key repeat.
-        if ((t.kind=="key" || t.kind=="draw") && !actionsSuspended) onGameAction()
-        pointers[id]=t
-        if(t.kind=="board" && t.board?.alt?.isNotEmpty()==true) {
-          val timer=Runnable{if(pointers[id]?.id==t.id)openAlternates(t,id)};repeaters[id]=timer;postDelayed(timer,450)
-        } else if(t.kind=="board" && t.node.has("input") || t.key?.optBoolean("repeat")==true) {
-          activate(t);firedOnPress.add(id)
-          if(t.board?.kind=="delete" || t.key?.optBoolean("repeat")==true) {
-            val repeat=object:Runnable {override fun run(){if(pointers[id]?.id!=t.id || actionsSuspended)return;activate(t);postDelayed(this,60)}}
-            repeaters[id]=repeat;postDelayed(repeat,400)
-          }
-        }
-        rebuildTargets();invalidate()
-      }
+      MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{val i=e.actionIndex;val p=design(e.getX(i),e.getY(i));press(e.getPointerId(i),target(p,includePausedKeys=true)?:return true,p)}
       MotionEvent.ACTION_MOVE->{for(i in 0 until e.pointerCount) {
         val id=e.getPointerId(i);val t=pointers[id]?:continue
         if(accent?.pointer==id){accent?.selected=target(design(e.getX(i),e.getY(i)))?.takeIf{it.kind=="alternate"}?.board?.text;invalidate();continue}
@@ -493,22 +473,74 @@ class GameSurfaceView(context: Context) : View(context) {
         for(h in 0 until e.historySize)point(e.getHistoricalX(i,h),e.getHistoricalY(i,h))
         point(e.getX(i),e.getY(i));if(stroke.points.size-stroke.sentUpTo>=16)sendStroke(t.node,false)
       };invalidate()}
-      MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{val i=e.actionIndex;val id=e.getPointerId(i)
-        if (localPresses.remove(id)!=null) {invalidate();return true}
-        val t=pointers.remove(id)?:return true
-        repeaters.remove(id)?.let{removeCallbacks(it)}
-        if(accent?.pointer==id){val chosen=accent?.selected;accent=null;activate(t.typed(chosen?.let{SurfaceKeyboard.Key("char",it)}));rebuildTargets();invalidate();return true}
-        if(firedOnPress.remove(id)){rebuildTargets();invalidate();return true}
-        if(t.kind=="pad"){trackpad.move(id,design(e.getX(i),e.getY(i)));trackpad.up(id,false)}
-        else if(t.kind=="key"&&t.key?.has("button")==true){if(pointers.values.none{it.key?.optInt("button",-1)==t.key.optInt("button")})onButton(t.key.optInt("button"),false)}
-        else if(gestureKey(t)) { if(pointers.values.none { it.id == t.id }) gestures.up(t.id,target(design(e.getX(i),e.getY(i)))?.id==t.id) }
-        // A finger on a secret shows it only while it stays down; the lasting toggle is for TalkBack.
-        else if(t.kind=="draw")finishStroke(t.node) else if(t.kind!="reveal"){val now=target(design(e.getX(i),e.getY(i)));if(now?.id==t.id)activate(t) else if(now!=null&&t.renamed(now))activate(now)}
-        rebuildTargets();invalidate()
-      }
+      MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{val i=e.actionIndex;lift(e.getPointerId(i),design(e.getX(i),e.getY(i)))}
       MotionEvent.ACTION_CANCEL->cancelTouches()
     };return true
     } finally { inputAt=null }
+  }
+  /** Finger [id] lands on [t] at [p]. */
+  private fun press(id:Int,t:Target,p:P) {
+    if (!t.enabled) {
+      localPresses[id] = t.id
+      PressFeedback.press(context, if (t.kind == "board") Haptics.Kind.SMALL else Haptics.Kind.BUTTON)
+      invalidate()
+      return
+    }
+    if((t.kind=="draw"||t.kind=="board")&&!sharingAllowed()){sharingBlocked();return}
+    if(t.kind=="pad") {pointers[id]=t;trackpad.down(id,t.node,p);invalidate();return}
+    if(t.kind=="draw") {if(drawingPointer!=null)return;drawingPointer=id;drawing=SurfaceStroke(mutableListOf(norm(p,t.rect)),toolValue("color") as? String?:"#292d37",(toolValue("width") as? Number)?.toFloat()?:4f,++strokeId)}
+    else if(t.kind!="reveal")PressFeedback.press(context,if(t.kind=="board")Haptics.Kind.SMALL else Haptics.Kind.BUTTON)
+    if(t.kind=="key"&&t.key?.has("button")==true)onButton(t.key.optInt("button"),true)
+    if(gestureKey(t) && pointers.values.none { it.id == t.id }) {
+      val values=t.key!!.optJSONArray("gestures")!!
+      gestures.down(t.id,(0 until values.length()).map { values.getString(it) }.toSet()) { gesture -> activate(t,gesture) }
+    }
+    // One intentional press or stroke, independent of move samples or key repeat.
+    if ((t.kind=="key" || t.kind=="draw") && !actionsSuspended) onGameAction()
+    pointers[id]=t
+    if(t.kind=="board" && t.board?.alt?.isNotEmpty()==true) {
+      val timer=Runnable{if(pointers[id]?.id==t.id)openAlternates(t,id)};repeaters[id]=timer;postDelayed(timer,450)
+    } else if(t.kind=="board" && t.node.has("input") || t.key?.optBoolean("repeat")==true) {
+      activate(t);firedOnPress.add(id)
+      if(t.board?.kind=="delete" || t.key?.optBoolean("repeat")==true) {
+        val repeat=object:Runnable {override fun run(){if(pointers[id]?.id!=t.id || actionsSuspended)return;activate(t);postDelayed(this,60)}}
+        repeaters[id]=repeat;postDelayed(repeat,400)
+      }
+    }
+    rebuildTargets();invalidate()
+  }
+  /** Finger [id] lifts at [p]. */
+  private fun lift(id:Int,p:P) {
+    if (localPresses.remove(id)!=null) {invalidate();return}
+    val t=pointers.remove(id)?:return
+    repeaters.remove(id)?.let{removeCallbacks(it)}
+    if(accent?.pointer==id){val chosen=accent?.selected;accent=null;activate(t.typed(chosen?.let{SurfaceKeyboard.Key("char",it)}));rebuildTargets();invalidate();return}
+    if(firedOnPress.remove(id)){rebuildTargets();invalidate();return}
+    if(t.kind=="pad"){trackpad.move(id,p);trackpad.up(id,false)}
+    else if(t.kind=="key"&&t.key?.has("button")==true){if(pointers.values.none{it.key?.optInt("button",-1)==t.key.optInt("button")})onButton(t.key.optInt("button"),false)}
+    else if(gestureKey(t)) { if(pointers.values.none { it.id == t.id }) gestures.up(t.id,target(p)?.id==t.id) }
+    // A finger on a secret shows it only while it stays down; the lasting toggle is for TalkBack.
+    else if(t.kind=="draw")finishStroke(t.node) else if(t.kind!="reveal"){val now=target(p);if(now?.id==t.id)activate(t) else if(now!=null&&t.renamed(now))activate(now)}
+    rebuildTargets();invalidate()
+  }
+  private fun keyTarget(id:String)=targets.firstOrNull{it.kind=="key"&&it.key?.optString("id")==id}
+  /** The game's key [id] on this screen, by the words on it, or null when the screen has none. */
+  fun keyName(id:String):String?=keyTarget(id)?.label
+  /** The key of this screen that sends the standard gamepad's button [index]. */
+  fun keySending(index:Int):String?=targets.firstOrNull{it.kind=="key"&&it.key?.optInt("button",-1)==index}?.key?.optString("id")
+  /** A phone's volume key presses the game's key [id] as another finger on its middle would:
+   *  [pointer] is the volume key's own number, never a finger's. False when the screen has no such key. */
+  fun volumeDown(pointer:Int,id:String,at:Long):Boolean {
+    val t=keyTarget(id)?:return false
+    inputAt=at.toDouble()
+    try {press(pointer,t,P(t.rect.cx,t.rect.cy))} finally {inputAt=null}
+    return true
+  }
+  /** The volume key is up again, on the middle of the key it holds here, wherever that is by now. */
+  fun volumeUp(pointer:Int,at:Long) {
+    val held=pointers[pointer]?.key?.optString("id")?.let(::keyTarget)?.rect
+    inputAt=at.toDouble()
+    try {lift(pointer,held?.let{P(it.cx,it.cy)}?:P(-1f,-1f))} finally {inputAt=null}
   }
   fun cancelTouches() {
     val old=pointers.values.toList();val releases=accessibleReleases.toMap()

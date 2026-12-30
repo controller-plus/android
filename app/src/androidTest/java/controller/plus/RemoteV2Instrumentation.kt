@@ -259,7 +259,7 @@ class RemoteV2Instrumentation:Instrumentation() {
     main {
       val menu=field("settingsMenu") as LCDMenu
       check(menu.rows.any {it.title.startsWith("Disconnect from ")}||!session().canDisconnect)
-      check(menu.rows.any {it.title=="Scan QR code"});check(menu.rows.any {it.title=="Motion"});check(menu.rows.any {it.title=="Motion help"})
+      check(menu.rows.any {it.title=="Scan QR code"});val controls=activity!!.menuWith("Motion");check(controls.rows.any {it.title=="Motion"});check(controls.rows.any {it.title=="Motion help"})
       check(activity!!.requestedOrientation==ActivityInfo.SCREEN_ORIENTATION_FULL_USER&&activity!!.display!!.rotation==rotation)
     }
     capture("menu-${if(rotation==Surface.ROTATION_0)"portrait"else"landscape"}",true)

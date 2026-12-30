@@ -199,7 +199,7 @@ class Port3Checks(private val test:Instrumentation, private val part:String="all
         when(view){is WheelSurface -> view.pose(0.0,0.0,0.0);is FlightSurface -> view.pose(0.0,0.0,.5)}
       }
       SystemClock.sleep(350) // let the console-to-mode transition finish before captures
-      val ids=if(mode=="wheel")listOf("wheel.button0","wheel.button1","wheel.button2","wheel.button3","wheel.paddle.left","wheel.paddle.right") else listOf("flight.fire","flight.button1","flight.button2","flight.button3")
+      val ids=if(mode=="wheel")listOf("wheel.button0","wheel.button1","wheel.button2","wheel.button3","wheel.l","wheel.r") else listOf("flight.fire","flight.button1","flight.button2","flight.button3")
       for(id in ids) {
         main {pixels(view).clear()}
         val p=main {view.targetCenter(id)?:error("Missing $id")}
@@ -207,7 +207,7 @@ class Port3Checks(private val test:Instrumentation, private val part:String="all
         if(id==ids.first())capture("$mode-hearts",0)
       }
     }
-    checks.add("Real wheel key/paddle and flight key/FIRE touches each emit a three-heart burst; both modes captured.")
+    checks.add("Real wheel key/shoulder and flight key/FIRE touches each emit a three-heart burst; both modes captured.")
   }
   private fun guideChecks() {
     launch("guide",false);val guide=main {field("appGuide") as AppGuide}

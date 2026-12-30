@@ -213,7 +213,7 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
       invalidate()
     }
   init {
-    setWillNotDraw(false);setPadding(dp(7),dp(7),dp(7),dp(7));clipToOutline=true
+    setWillNotDraw(false);dp(RIM.toInt()).let{setPadding(it,it,it,it)};clipToOutline=true
     background=GradientDrawable().apply {setColor(Colors.hex("#45434b"));cornerRadius=dp(13).toFloat()}
     column.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Colors.hex("#bac7a1"),Colors.hex("#a4b587"))).apply {cornerRadius=dp(6).toFloat()}
     words.apply {
@@ -230,6 +230,8 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
     setOnClickListener {if(paged)activateReadout()}
   }
   private fun dp(n:Int)=(n*d).roundToInt()
+  /** A drawing on the glass in place of a heading and words. */
+  fun picture(view:View){column.removeAllViews();column.addView(view,LinearLayout.LayoutParams(-1,-1))}
   fun compact(value:Boolean=true,bodySize:Float=if(value)9f else 11f){
     heading.textSize=if(value)8f else 10f;heading.layoutParams.height=dp(if(value)18 else 25)
     words.textSize=bodySize
@@ -278,6 +280,10 @@ class ControllerLCD(context:Context, editable:Boolean=false) : FrameLayout(conte
   }
   override fun onDetachedFromWindow(){removeCallbacks(pageNotice);noticeReader.pause();super.onDetachedFromWindow()}
   override fun onWindowFocusChanged(hasWindowFocus:Boolean){super.onWindowFocusChanged(hasWindowFocus);if(!hasWindowFocus){removeCallbacks(pageNotice);noticeReader.pause()}else invalidate()}
+  companion object {
+    /** The dark frame around the glass, in dp. */
+    const val RIM=7f
+  }
 }
 
 /** The Remote's second screen. It owns its touch gestures, independently of the aim glass. */
@@ -306,9 +312,11 @@ internal fun View.followLanguage() {
 }
 
 /** A controller console for help, diagnostics and a report. The Dialog supplies focus and Back;
- * every visible part, including the editor's keyboard, is drawn in the controller's materials. */
-class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolean=false) {
-  data class Action(val title:String,val color:Int=Colors.hex("#514c59"),val enabled:Boolean=true,val run:()->Unit) {
+ * every visible part, including the editor's keyboard, is drawn in the controller's materials.
+ * With a [picture] the words stand in the window over it and the keys beside it ([ComputerPage]). */
+class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolean=false,private val picture:View?=null) {
+  /** [ink] is the word's own colour on a key that is not dark: such a key's word is bold, as GO's. */
+  data class Action(val title:String,val color:Int=Colors.hex("#514c59"),val enabled:Boolean=true,val ink:Int?=null,val run:()->Unit) {
     /** The key that goes ahead (Play, Save, OK): the controller's green, so it stands out from the rest. */
     companion object { val GO=Colors.hex("#1f883d") }
   }
@@ -323,12 +331,20 @@ class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolea
   private var actions=listOf<ControllerKey>()
   private var keyboard:ControllerKeyboard?=null
   private var noteBody=""
+  /** The page with the way to a computer. */
+  internal val pictured get()=picture!=null
   val view=object:FrameLayout(activity) {
     private val d=resources.displayMetrics.density
     private var shell=RectF()
     init {setBackgroundColor(Color.BLACK);setWillNotDraw(false);setLayerType(View.LAYER_TYPE_SOFTWARE,null)}
     override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
       val safe=if(Build.VERSION.SDK_INT>=30)rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) else null
+      if(picture!=null) {
+        val g=ComputerPage.of(width/d,height/d,(safe?.left?:0)/d,(safe?.top?:0)/d,(safe?.right?:0)/d,(safe?.bottom?:0)/d,actions.size)
+        shell=g.body.rectF()
+        for((v,box) in listOf(note to g.header,lcd to g.picture)+actions.zip(g.keys))put(v,box.left,box.top,box.width(),box.height())
+        return
+      }
       val x=max(12f,(safe?.left?:0)/d);val right=width/d-max(12f,(safe?.right?:0)/d)
       val top=max(12f,(safe?.top?:0)/d);val bottom=height/d-max(12f,(safe?.bottom?:0)/d)
       val w=min(right-x,if(width>height)960f else 560f);val h=min(bottom-top,1040f)
@@ -388,7 +404,8 @@ class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolea
     }
   }
   init {
-    view.addView(lcd);view.addView(note);view.addView(up);view.addView(down)
+    view.addView(lcd);view.addView(note)
+    if(picture==null){view.addView(up);view.addView(down)}else{lcd.picture(picture);note(title,body)}
     dialog.setContentView(view)
     // Words read in the app's language direction; the console's shape stays as built.
     view.followLanguage()
@@ -401,7 +418,7 @@ class ControllerPanel(activity:Activity,title:String,body:String,editable:Boolea
   }
   fun actions(vararg values:Action) {
     actions.forEach {view.removeView(it)}
-    actions=values.map {action->ControllerKey(view.context,action.title,action.color).apply {if(action.color==Action.GO){typeface=Fonts.pixel(true);setTextColor(Color.WHITE)};isEnabled=action.enabled;setOnClickListener {action.run()};view.addView(this)}}
+    actions=values.map {action->ControllerKey(view.context,action.title,action.color).apply {(if(action.color==Action.GO)Color.WHITE else action.ink)?.let{typeface=Fonts.pixel(true);setTextColor(it)};if(picture!=null){typeface=Fonts.pixel(true);textSize=13f;fitsFace=true};isEnabled=action.enabled;setOnClickListener {action.run()};view.addView(this)}}
     view.requestLayout()
   }
   fun note(title:String,text:String){noteBody=text;note.title=title;note.text=text;note.visibility=View.VISIBLE;view.requestLayout()}

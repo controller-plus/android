@@ -108,7 +108,7 @@ class GameSurfaceChecks(private val test: Instrumentation) {
       main{val v=view();val generation=v.shellGeneration;v.show(demos.getJSONObject("guess").getJSONObject("view"));check(v.enteredText=="a");check(v.shellGeneration==generation)}
       tap("menu")
       await("Settings not visible"){main{(field(activity!!,"settingsMenu") as? LCDMenu)?.title=="Menu"}}
-      main{val pad=field(activity!!,"pad") as ControllerPad;val menu=pad.screen.menu!!;pad.screen.choose(menu.rows.indexOfFirst{it.title=="Close"})}
+      main{val pad=field(activity!!,"pad") as ControllerPad;check(pad.screen.menu!!.isMain);pad.screen.goBack()}
       await("Surface not restored"){main{view().isShown&&view().enteredText=="a"}}
       checks.add("Lift/cancel semantics, same-id text preservation, cached shell and Menu return pass")
       main{view().show(demos.getJSONObject("guess-tr-letters").getJSONObject("view"));check(view().enteredText.isEmpty())}
@@ -163,7 +163,7 @@ class GameSurfaceChecks(private val test: Instrumentation) {
       publicRole.getJSONObject("surface").getJSONObject("root").getJSONArray("children").getJSONObject(0).remove("secret")
       render(publicRole);check(!secure())
       render(demos.getJSONObject("vampire").getJSONObject("view"));check(secure())
-      tap("menu");main{val pad=field(activity!!,"pad") as ControllerPad;pad.screen.choose(pad.screen.menu!!.rows.indexOfFirst{it.title=="Close"})};check(secure())
+      tap("menu");main{val pad=field(activity!!,"pad") as ControllerPad;pad.screen.goBack()};check(secure())
       render(demos.getJSONObject("guess").getJSONObject("view"));check(!secure())
       checks.add("Covered role reveals locally only while held; send key disabled before selection; selected target sent; FLAG_SECURE follows nested/same-id secrets, survives Menu return and clears for public surfaces")
       launch("vault-sync");attachSocket()

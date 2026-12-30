@@ -3,18 +3,19 @@ package controller.plus
 import kotlin.math.*
 import java.text.BreakIterator
 
-/** Wrap and shrink without discarding text. A token too long to fit whole may be split. */
+/** Wrap and shrink without discarding text. A token too long to fit whole may be split. [least] is
+ *  a size a text may go down to, below the usual share of its own, before its letters are narrowed. */
 internal object WrappedText {
   data class Fit(val lines: List<String>, val size: Float, val scaleX: Float, val lineHeight: Float) {
     val height get() = lines.size * lineHeight
   }
   fun fit(value: String, width: Float, height: Float, size: Float, maxLines: Int = Int.MAX_VALUE,
-          breakLongWords: Boolean = false,
+          breakLongWords: Boolean = false, least: Float? = null,
           measure: (String, Float) -> Float): Fit {
     // Shrinking comes before splitting: a word is only broken across lines when the text
     // cannot fit whole at a readable size. A key reads "Delete", never "Delet" over "e".
     if (breakLongWords) {
-      val whole = fit(value, width, height, size, maxLines, false, measure)
+      val whole = fit(value, width, height, size, maxLines, false, least, measure)
       if (whole.scaleX >= 1f) return whole
     }
     var text = value.trim()
@@ -39,7 +40,7 @@ internal object WrappedText {
       }
       lines.add(line); lines
     }
-    val base = min(size, h / 1.2f); val minimum = base * if (breakLongWords) .25f else .6f
+    val base = min(size, h / 1.2f); val minimum = min(base * if (breakLongWords) .25f else .6f, least ?: base)
     var s = base; var lines: List<String>; var count: Int
     while (true) {
       count = max(1, min(maxLines, floor((h + .000001f) / (s * 1.2f)).toInt()))

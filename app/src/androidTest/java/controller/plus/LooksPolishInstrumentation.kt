@@ -191,8 +191,8 @@ class LooksPolishInstrumentation : Instrumentation() {
       size(v, if (mode.startsWith("remote")) 450 else 1000, if (mode.startsWith("remote")) 900 else 460)
       val idle = image(v)
       val ids = when (v) {
-        is WheelSurface -> { v.pose(0.0, 1.0, 1.0, (0..16).toList()); listOf("wheel.button0", "wheel.button1", "wheel.button2", "wheel.button3", "wheel.paddle.left", "wheel.paddle.right", "wheel.select", "wheel.start", "wheel.centre", "controller.options", "wheel.brake", "wheel.gas") }
-        is FlightSurface -> { v.pose(0.0, 0.0, 0.0, (0..16).toList()); listOf("flight.fire", "flight.button1", "flight.button2", "flight.button3", "flight.select", "flight.start", "flight.level", "controller.options") }
+        is WheelSurface -> { v.pose(0.0, 1.0, 1.0, (0..16).toList()); listOf("wheel.button0", "wheel.button1", "wheel.button2", "wheel.button3", "wheel.l", "wheel.r", "wheel.select", "wheel.start", "wheel.centre", "controller.options", "wheel.brake", "wheel.gas") }
+        is FlightSurface -> { v.pose(0.0, 0.0, 0.0, (0..16).toList()); listOf("flight.fire", "flight.button1", "flight.button2", "flight.button3", "flight.l", "flight.r", "flight.select", "flight.start", "flight.level", "controller.options") }
         else -> {
           val state = field(v, "controls") as Controls
           state.buttons[0] = 1.0; state.buttons[1] = 1.0

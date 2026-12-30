@@ -13,9 +13,9 @@ class LcdMeterTest {
     var gh = 40f
     while (gh <= 170f) {
       val glass = Box(22f, 22f, 725f, gh)
-      val pad = GameSurfacePaint.lcdPadding(glass); val small = min(12f, gh * .15f)
+      val pad = GameSurfacePaint.lcdPadding(glass); val small = min(14f, gh * .2f)
       val barBottom = glass.y + gh * .5f + max(3f, min(6f, gh * .06f))
-      val base = GameSurfacePaint.meterBaseline(glass, pad, false, 180f, true, 0f, 0f, small)
+      val base = GameSurfacePaint.meterBaseline(glass, pad, false, 190f, true, 0f, 0f, small)
       assertTrue("glass $gh: the meter row stays under the timer's bar", base - small * .9f >= barBottom)
       assertTrue("glass $gh: the meter row stays on the glass", base <= glass.y + gh)
       gh += 2f

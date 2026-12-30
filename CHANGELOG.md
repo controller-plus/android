@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.32.0 (2026-12-30)
+
+- **Racing wheel.** The gas stays where you leave it, so your right thumb is free for the four buttons. Slide it down to slow, or hold the brake. Your left thumb has a D-pad, and L and R are in the corners. Prefer a pedal that comes back up? Open **Menu**, then **Controls**, and set **Gas pedal** to **Returns**.
+- **Flight stick.** There is a D-pad beside the throttle. Pull the throttle below zero to brake. Let go and it returns to zero. The display belongs to the game now, so it shows your score, the countdown and what to do next.
+- **Volume buttons.** A game can give them a job, such as a horn or the map. The display names it once. You can make them L and L2 yourself: **Menu**, **Controls**, **Volume buttons**. Until then they change the volume, as always.
+- **Button Deck.** The keys are wider and fill the controller. They are dark, and a symbol's color says what the key does: green plays, amber is sound, blue opens apps, red leaves or stops. A key lights up only while it is on.
+- **Nine buttons, six buttons.** Nine dark keys with large numbers. Six in the colors of the gamepad, with C and Z in dark.
+- **Screens that games make.** The word you need is the largest one on the display, and the key you need most is the biggest.
+- **A shorter menu.** Nine or ten rows on the first page. Look, Controls, Sound and vibration, and Help and more open their own lists.
+- **Remote and trackpad.** A and B have the colors they have on the gamepad, and the words on the trackpad are easier to read.
+- **WEBSITE / APP** shows how to play on your computer in two steps, and sends the link there for you.
+- When you leave a game, its button names leave with it.
+- After your first game the app asks once if it worked. If you say no, you can tell us what went wrong.
+
 ## 1.31.0 (2026-12-29)
 
 - With Usage data on, the app also counts how a visit went: how long the app was open, which screens you went through, how the phone got into a game or what it showed when that did not work, and how the game ended. That tells us where people get stuck. A game's name, a code or an address is never part of it. [What the app counts](https://controller.plus/privacy)

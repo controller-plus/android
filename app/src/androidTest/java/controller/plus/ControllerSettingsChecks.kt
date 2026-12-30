@@ -86,19 +86,22 @@ class ControllerSettingsChecks(private val test: Instrumentation) {
     try {
       val defaults = mapOf("mode" to "gamepad", "layout" to "auto", "finish" to "classic", "effects" to "on", "labels" to "auto",
         "button-sound" to "click", "button-haptics" to "2", "game-rumble" to "on", "game-sounds" to "on", "steering" to "off", "pixel-fx" to "off",
-        "stick-origin" to "fixed", "trigger-drag" to "off", "stick-tick" to "off",
+        "stick-origin" to "fixed", "trigger-drag" to "off", "stick-tick" to "off", "volume-keys" to "game",
         "part-left" to "dpad", "part-right" to "buttons-4", "part-shoulders" to "lr",
         "look-body" to "classic", "look-buttons" to "classic", "look-screen" to "finish:classic", "look-effect" to "none",
-        "look-save" to "save", "look-surprise" to "random")
+        "look-save" to "save", "look-surprise" to "random", "look-colours" to "designed", "look-surface" to "glossy")
       check(rows().mapValues { it.value.getString("value") } == defaults) { "Wrong defaults: ${rows()}" }
       val defaultRows = rows()
       main {
         @Suppress("UNCHECKED_CAST") val menuRows = invoke("settingRows") as List<LCDMenu.Row>
         for (row in menuRows.filter { it.setting != null }) {
           val report = defaultRows.getValue(row.setting!!.id)
-          check(report.getString("title") == row.title && report.getString("help") == row.help)
+          check(report.getString("title") == row.title && report.getString("help") == row.help) { "${row.setting!!.id}: the menu says ${row.title} (${row.help}), the report ${report.getString("title")} (${report.getString("help")})" }
           val options = report.getJSONArray("options")
-          check((0 until options.length()).any { options.getJSONArray(it).getString(0) == report.getString("value") && options.getJSONArray(it).getString(1) == row.value!!() })
+          val shown = row.value?.invoke() ?: continue
+          // The display shows the parts of a built controller by their short names.
+          val short = GamepadParts.PART_SHORT[report.getString("value")] ?: GamepadParts.SHOULDER_SHORT[report.getString("value")]
+          check((0 until options.length()).any { options.getJSONArray(it).getString(0) == report.getString("value") && shown in listOf(options.getJSONArray(it).getString(1), short) }) { "${row.setting!!.id}: the menu shows ${shown}, the report $options" }
         }
       }
       welcome(); apply(JSONObject().put("layout", "full")); main { session().settingsChanged() }; SystemClock.sleep(180)
@@ -117,7 +120,7 @@ class ControllerSettingsChecks(private val test: Instrumentation) {
       main { check(menu() == null && pad().completeControls && pad().layout.triggerStyle == PadLayout.Triggers.STACKED && !pad().animation && pad().standardLabels) }
       main {
         sent.clear(); invoke("options")
-        val m = menu()!!; m.cursor = m.rows.indexOfFirst { it.setting?.id == "button-sound" }; check(m.adjust(1))
+        val m = activity.menuWith("Button sound"); m.cursor = m.rows.indexOfFirst { it.setting?.id == "button-sound" }; check(m.adjust(1))
         check(PressFeedback.get(activity).sound == PressFeedback.Sound.BUBBLE)
         invoke("closeSettings")
       }

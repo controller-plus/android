@@ -45,28 +45,37 @@ internal object RemoteFacePaint {
     val upper=Path(shape).apply {offset(0f,-2f)};p.fillPath(c,upper,color("#8d898a"))
     p.fillPath(c,shape,colour)
   }
+  /** Where a finish's colours (top, right, bottom, left) have those of the main key and the second
+   *  one: the gamepad's own for the same letters, A and B. */
+  fun slot(index:Int)=if(index==0)1 else 2
   /** A Remote key. With [shape] the key carries that shape in place of its single letter. */
   fun face(c:Canvas,p:Pen,at:P,r:Float,s:Float,index:Int,label:String,down:Boolean,theme:PadTheme = PadTheme.classic,shape:FaceShape?=null,legendHidden:Boolean=false) {
     val y=at.y+if(down)2f else 0f
     val outer=Kit.circle(at.x,y,r+10*s);val collar=Kit.circle(at.x,y,r+8*s);val cap=Kit.circle(at.x,y,r)
     p.drop(c,cap,0f,if(down)2f else 5f,if(down)3f else 7f,Color.argb(if(down)68 else 85,0,0,0))
     p.fillPath(c,outer,color("#827b80"));p.fillPath(c,collar,color("#56515a"))
-    val palette=if(index==0)arrayOf("#c15b7a","#a03157","#812244","#762b45")else arrayOf("#7e9aca","#496da7","#304f80","#344b70")
-    val button = theme.buttons[if(index==0)2 else 1]
-    p.linear(c,cap,if(theme.mixed)intArrayOf(button,button,button)else if(theme.sourceButtons=="classic" && "buttons" !in theme.ownColours)intArrayOf(color(palette[0]),color(palette[1]),color(palette[2]))else intArrayOf(Colors.shade(button,.3f),button,Colors.shade(button,-.24f)),at.x,y-r,at.x,y+r,floatArrayOf(0f,.65f,1f))
-    p.stroke(c,Kit.circle(at.x,y,r-1),color(palette[3]),2f)
-    p.inner(c,cap,0f,2f,0f,Color.argb(102,255,204,218))
+    val slot=slot(index);val button=theme.buttons[slot]
+    p.linear(c,cap,if(theme.mixed)intArrayOf(button,button,button)else intArrayOf(Colors.shade(button,.3f),button,Colors.shade(button,-.24f)),at.x,y-r,at.x,y+r,floatArrayOf(0f,.65f,1f))
+    // The light on the cap, as on the gamepad's buttons.
+    if(!theme.mixed) {
+      val top=y-r*.86f;val bottom=y-r*.14f
+      p.linear(c,Kit.rect(RectF(at.x-r*.62f,top,at.x+r*.62f,bottom),r*.36f),intArrayOf(Colors.alpha(Color.WHITE,if(down).25f else .55f),Colors.alpha(Color.WHITE,0f)),at.x,top,at.x,bottom)
+    }
+    p.stroke(c,Kit.circle(at.x,y,r-1),Colors.shade(button,-.35f),2f)
+    p.inner(c,cap,0f,2f,0f,Colors.alpha(Color.WHITE,.35f))
     if(down && !theme.mixed)p.inner(c,cap,0f,3f,6f,Color.argb(68,0,0,0))
-    theme.buttonRims[if(index==0)2 else 1]?.let {p.stroke(c,cap,it,2.5f)}
+    theme.buttonRims[slot]?.let {p.stroke(c,cap,it,2.5f)}
     // Held, the key lights like every other control (beneath its letter or shape).
     if(down)Kit.heldLight(c,p,cap,button)
-    val size=max(10f,(if(shape!=null)32f else if(label.length>8)14f else if(label.length>4)20f else if(label.length>1)22f else 32f)*s)
-    val ink=theme.labels[if(index==0)2 else 1]
+    val size=if(shape!=null||label.length<=1)letterSize(r)else max(10f,(if(label.length>8)14f else if(label.length>4)20f else 22f)*s)
+    val ink=theme.labels[slot];val face=Fonts.rounded(800)
     if(shape!=null && !legendHidden) {
       // Sized and weighted like the single letter it replaces, in the letter's ink.
-      p.fillPath(c,FaceShapePaths.outline(shape,at.x,y,Fonts.remoteLegend(),size),ink)
+      p.fillPath(c,FaceShapePaths.outline(shape,at.x,y,face,size),ink)
+    } else if(!legendHidden && label.length<=1) {
+      p.fillPath(c,Pen.glyphs(label,face,size,at.x,y),ink)
     } else if(!legendHidden) {
-    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {typeface=Fonts.remoteLegend();textSize=size;color=ink;textAlign=Paint.Align.CENTER}
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {typeface=face;textSize=size;color=ink;textAlign=Paint.Align.CENTER}
     // The browser wraps a long legend inside the key's scaled padding.
     val maxWidth=r*2-4-12*s
     val rows=mutableListOf<String>();var row=""
@@ -82,6 +91,8 @@ internal object RemoteFacePaint {
     }
     }
   }
+  /** A single letter is a little over half as tall as its key [r] is wide, as on the gamepad. */
+  fun letterSize(r:Float)=r*1.04f
   /** The size of a key's word, in the key's own units: 10, or as much smaller as it takes for a
    *  word [wide] units long at 10 to fit a key [w] wide with 3 units to spare on each side. */
   fun labelSize(wide:Float,w:Float)=if(wide>w-6f&&wide>0f)10f*(w-6f)/wide else 10f

@@ -123,7 +123,7 @@ class RemoteV3Instrumentation : Instrumentation() {
       main {activity?.finish()};activity=null;waitForIdleSync()
       activity=startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("free-preview",true)) as MainActivity
       await("activity focus") {main {activity!!.hasWindowFocus()}}
-      main {call("options")}
+      main {call("options");activity!!.menuWith("Get Pro")}
       fun row()=main {(field("settingsMenu") as LCDMenu).rows.first {it.title=="Get Pro"||it.title=="Pro is active"}.title}
       fun key()=main {(field("pad") as ControllerPad).proActive}
       check(row()=="Get Pro"&&!key()) {"Before: ${row()} / ${key()}"}

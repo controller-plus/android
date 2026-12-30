@@ -240,7 +240,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   fun keyLegend(index:Int)=FaceLegend.of(keyLabel(index),labelSet)
   /** The key that plays on the last computer from the home: the main key, A or Cross, whatever the
    *  letters setting (the Remote's keys are A and B for both letter choices). */
-  override val playKey: LCDKey get() = LCDKey(palette.buttons[2], palette.labels[2], keyLegend(0))
+  override val playKey: LCDKey get() = RemoteFacePaint.slot(0).let { LCDKey(palette.buttons[it], palette.labels[it], keyLegend(0)) }
   private fun key(c:Canvas,at:P,r:Float,index:Int) {
     val label=keyLabel(index);val shape=keyLegend(index).shape
     val down=controls.buttons[index]>0
@@ -311,10 +311,13 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     if(held[id] in listOf("a","b")) {
       PressFeedback.press(context,Haptics.Kind.BUTTON)
       val first = held[id] == "a"
-      pixelBurst(if(first)layout.a else layout.b,theme.buttons[if(first)2 else 1])
+      pixelBurst(if(first)layout.a else layout.b,theme.buttons[RemoteFacePaint.slot(if(first)0 else 1)])
     }
     updateButtons();touchMove(id,p)
   }
+  override fun draws(index:Int) = index==0 || index==1 && config.buttons==2
+  override fun printedName(index:Int) = keyLegend(index).shownName
+  override fun pressKey(pointer:Int,index:Int) = touchDown(pointer,if(index==0)layout.a else layout.b)
   override fun touchMove(id:Int,p:P) {
     when(held[id]) {
       "center" -> {
@@ -337,7 +340,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   }
   private fun updateButtons(){controls.buttons[0]=if(held.containsValue("a"))1.0 else 0.0;controls.buttons[1]=if(held.containsValue("b"))1.0 else 0.0}
   override fun touchUp(id:Int,p:P,cancelled:Boolean) {
-    when(held.remove(id)) {
+    when(held.remove(id) ?: return) {
       "stick"->{controls.axes[0]=0.0;controls.axes[1]=0.0}
       "center"->{
         removeCallbacks(centerHold);centerPointer=null;centerButton.isPressed=false

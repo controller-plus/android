@@ -25,13 +25,16 @@ class PlaytestSurfaceLayoutTest {
     }
   }
   @Test fun gameKeysAreAtLeastFortyFourDpAndPrimaryActionsUseFaceKeySizes() {
-    for((w,h)in sizes)for(density in listOf(1f,2.75f))for(name in listOf("artist","vampire","vault","vault-sync","quiz","deck","trackpad")) {
+    for((w,h)in sizes)for(density in listOf(1f,2.75f))for(name in listOf("artist","vampire","vampire-after","vault","vault-after","vault-sync","quiz","deck","deck-after","deck-zoom-after","trackpad","trackpad-after")) {
       val fit=ScreenFit.fitting(max(w,h)*density,min(w,h)*density)
       val desc=GameSurfaceModel.normalizeSurface(demos.getJSONObject(name).getJSONObject("view").getJSONObject("surface"))!!
       val layout=GameSurfaceModel.layoutSurface(desc,fit,density)
       for(part in layout.parts.filter {it.node.optString("type")=="keys"})for((key,r)in GameSurfaceModel.keyGrid(part.node,part.rect,layout.minimumKey)) {
         assertTrue("$name ${key.optString("id")} $w x $h: ${r.w*fit.scale/density} x ${r.h*fit.scale/density}",min(r.w,r.h)*fit.scale/density>=43.99f)
-        if(key.optString("id")=="commit" || key.has("toggle") && key.optString("toggle")=="target")assertTrue("$name ${key.optString("id")} $w x $h: names and POINT must have a face key's height ($r)",r.h>=95.99f)
+        // POINT has a face key's height, and the names above it take the room that leaves.
+        val dp=r.h*fit.scale/density
+        if(key.optString("id")=="commit")assertTrue("$name $w x $h: POINT must have a face key's height ($dp dp)",dp>=63.99f)
+        if(key.optString("toggle")=="target")assertTrue("$name ${key.optString("id")} $w x $h: names must not be squeezed ($dp dp)",dp>=56f)
       }
       layout.parts.firstOrNull {it.node.optString("type")=="canvas"}?.let {paper->
         assertTrue("Paper must use the main control area",paper.rect.h>=layout.content.h*.6f)

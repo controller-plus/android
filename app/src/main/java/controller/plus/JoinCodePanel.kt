@@ -445,8 +445,6 @@ internal class JoinCodeConsole(context: Context, private val shell: CodeShell, v
 class JoinCodePanel(activity: Activity, private val onBack: () -> Unit = {}, private val onJoin: (String) -> Unit) :
   Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen) {
   companion object {
-    /** JOIN's moulded colour (a deep magenta, as on iPhone). */
-    const val JOIN_COLOR = "#a2416a"
     /** How long the lit cells and JOINING show before the panel closes and the join starts. */
     const val JOIN_DELAY_MS = 450L
   }
@@ -463,7 +461,7 @@ class JoinCodePanel(activity: Activity, private val onBack: () -> Unit = {}, pri
   internal val screen = CodeScreen(activity).apply { tag = "join-code-screen"; isFocusable = true; defaultFocusHighlightEnabled = false }
   internal val keyboard = CodeKeyboard(activity, { type(it.toString()) }, { delete() }, { entry.edit("") })
   internal val back = ControllerKey(activity, tr("BACK")).apply { tag = "join-code-back"; contentDescription = tr("Back"); typeface = Fonts.pixel(true) }
-  internal val join = ControllerKey(activity, tr("JOIN"), Colors.hex(JOIN_COLOR)).apply { tag = "join-code-join"; contentDescription = tr("Join"); typeface = Fonts.pixel(true) }
+  internal val join = ControllerKey(activity, tr("JOIN"), ControllerPanel.Action.GO).apply { tag = "join-code-join"; contentDescription = tr("Join"); typeface = Fonts.pixel(true); setTextColor(Color.WHITE) }
   internal val console = JoinCodeConsole(activity, CodeShell(activity), screen, keyboard, back, join).also { focusLikeAController(back); focusLikeAController(join) }
   private var found: String? = null
   private var joined = false

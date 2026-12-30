@@ -193,7 +193,7 @@ class Sdk030Checks(private val test: Instrumentation, private val stage: String,
     check(timed.size>=2&&timed.map{it.getInt("seq")}.distinct().size==1)
     main{session().neutral();ControllerSession::class.java.getDeclaredField("wire").apply{isAccessible=true}.setBoolean(session(),true)}
     val seat=main{session().playerId};val savedName="Alexandria Nightingale X"
-    invoke("options");check(main{pad().screen.menu!!.rows.any{it.title=="Name"}});invoke("closeSettings")
+    invoke("options");check(main{activity!!.menuWith("Name").rows.any{it.title=="Name"}});invoke("closeSettings")
     invoke("askName");nameDialog(savedName,"Save")
     waitFor("Edited name at host"){fixture("status").getJSONArray("joins").let{a->(0 until a.length()).any{a.getJSONObject(it).optString("name")==savedName&&a.getJSONObject(it).optBoolean("resumed")}}}
     check(main{session().playerId==seat&&prefs().getString("name",null)==savedName})

@@ -62,7 +62,8 @@ class PlaytestInstrumentation : Instrumentation() {
       val sides=layout.parts.filter {it.node.optString("type")=="keys"&&it.rect.y<=part.rect.cy&&it.rect.y+it.rect.h>=part.rect.cy&&
         (it.rect.x+it.rect.w<=part.rect.x+.01f||it.rect.x>=part.rect.x+part.rect.w-.01f)}
       val availableWidth=layout.content.w-sides.sumOf {it.rect.w.toDouble()}.toFloat()-14*sides.size
-      val minimumHeight=min(layout.content.h*.6f,availableWidth/part.node.f("aspect",1.5f))
+      // The paper's frame is 9 units wide on each side.
+      val minimumHeight=min(layout.content.h*.6f,(availableWidth-18)/part.node.f("aspect",1.5f))
       check(part.rect.h>=minimumHeight-.01f){"Drawing canvas does not fill the main control area: ${part.rect}"}
     }
     for(part in layout.parts.filter {it.node.optString("type")=="keys"}) {
@@ -177,7 +178,7 @@ class PlaytestInstrumentation : Instrumentation() {
             .put("feedback",JSONArray(listOf("rumble","sound")))
           MainActivity::class.java.getDeclaredMethod("render",JSONObject::class.java).apply{isAccessible=true}.invoke(activity,remote)
           val root=field(activity,"root") as Stage
-          check(root.welcomeText.contains("RUMBLE AND SOUND ARE OFF"))
+          check(root.welcomeText.contains("RUMBLE IS OFF\nSOUND IS OFF"))
         }
         waitForIdleSync()
         main {

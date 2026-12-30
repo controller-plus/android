@@ -155,7 +155,7 @@ class AppGuide(context:Context, private val pro:Boolean, scan:Boolean, private v
   private fun modes():Page {
     // The guide's controllers and words carry the player's own letters or shapes.
     val keys=FaceButtonLabels.menuKeys(labels)
-    val page=Page("Modes",tr("Four controller modes"),tr("Use Gamepad for buttons, Wheel to steer, or Flight to fly. Remote lets you point and swing with one hand, with {0}, {1} and an optional stick. Choose a mode in MENU > Mode.",FaceButtonLabels.shownKey(keys.first),FaceButtonLabels.shownKey(keys.second)))
+    val page=Page("Modes",tr("Four controller modes"),tr("Use Gamepad for buttons, Wheel to steer, or Flight to fly. Remote lets you point and swing with one hand, with {0}, {1} and an optional stick. Choose a mode in MENU > Shape.",FaceButtonLabels.shownKey(keys.first),FaceButtonLabels.shownKey(keys.second)))
     val gamepad=pad("classic",tr("GAMEPAD"),tr("ANY GAME"))
     val wheel=WheelSurface(context).apply {ignoreSafeInsets=true;labelSet=labels;light=ControllerPad.Light.CONNECTED;screen.player=tr("WHEEL");screen.connection=tr("TILT TO STEER");setOnTouchListener {_,_->true}}
     val flight=FlightSurface(context).apply {ignoreSafeInsets=true;labelSet=labels;light=ControllerPad.Light.CONNECTED;screen.player=tr("FLIGHT");screen.connection=tr("TILT TO FLY");setOnTouchListener {_,_->true}}
@@ -174,7 +174,7 @@ class AppGuide(context:Context, private val pro:Boolean, scan:Boolean, private v
     return page
   }
   private fun finishes():Page {
-    val page=Page("Looks",tr("Make it yours."),tr("Try colour schemes, see-through plastics, gold, wood, camo and moving finishes. Change the look in MENU > Finish. The keys below preview Button sparks and button sounds."))
+    val page=Page("Looks",tr("Make it yours."),tr("Try colour schemes, see-through plastics, gold, wood, camo and moving finishes. Change the look in MENU > Look. The keys below preview Button sparks and button sounds."))
     val showcase=pad("classic","CLASSIC",tr("FREE FINISH"));phone(page,showcase)
     val packs=listOf(PressFeedback.Sound.CLICK,PressFeedback.Sound.RETRO,PressFeedback.Sound.COIN,PressFeedback.Sound.LASER,PressFeedback.Sound.CHIPTUNE,PressFeedback.Sound.DRUMS)
     page.actions=listOf(key(tr("PIXEL FX")){b->showcase.pixelFX=PixelFX.entries[(showcase.pixelFX.ordinal+1)%PixelFX.entries.size];b.text=if(showcase.pixelFX==PixelFX.OFF)tr("PIXEL FX") else L10n.upper(tr(showcase.pixelFX.title));select(b,showcase.pixelFX!=PixelFX.OFF)}.apply {textSize=7f})+

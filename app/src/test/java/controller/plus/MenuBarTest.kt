@@ -8,9 +8,10 @@ class MenuBarTest {
     assertEquals("v" + BuildConfig.VERSION_NAME, MenuBar.versionTag)
     assertTrue(AppVersion.valid(MenuBar.versionTag.removePrefix("v")))
     val row = LCDMenu.Row("Close") {}; val version = LCDMenu.Row("Sürüm", key = "Version") {}
-    assertTrue(MenuBar.showsVersion(LCDMenu("Menü", listOf(row, version), key = "Menu")))
+    // The first page says so itself; its lists, whatever rows they hold, and a computer called Menu do not.
+    assertTrue(MenuBar.showsVersion(LCDMenu("Menü", listOf(row), key = "Menu").apply { isMain = true }))
+    assertFalse(MenuBar.showsVersion(LCDMenu("Yardım", listOf(row, version), key = "Menu")))
     assertFalse(MenuBar.showsVersion(LCDMenu("Settings", listOf(row, version))))
-    assertFalse(MenuBar.showsVersion(LCDMenu("Menu", listOf(row, version), key = "Look")))
     assertFalse("a computer called Menu", MenuBar.showsVersion(LCDMenu("Menu", listOf(row))))
     assertEquals("Sürüm " + BuildConfig.VERSION_NAME, MenuBar.spoken("Sürüm"))
   }

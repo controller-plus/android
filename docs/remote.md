@@ -1,6 +1,6 @@
 # Remote for Android
 
-Remote is a **3DoF motion controller**, like a VR hand controller's rotation tracking, plus a pointer and swing/flick gestures. It tracks rotation 1:1; it does not track or integrate position. Choose **MENU → Mode → Remote**. It works before joining a game too.
+Remote is a **3DoF motion controller**, like a VR hand controller's rotation tracking, plus a pointer and swing/flick gestures. It tracks rotation 1:1; it does not track or integrate position. Choose **MENU → Shape → Remote**. It works before joining a game too.
 
 ![Rally Court on the shared screen with two players at opposite ends of the tennis court](images/tennis.webp)
 
@@ -18,9 +18,9 @@ The face has two light olive LCDs and one physical key row: **CENTER · VIEW · 
 
 X is right across the portrait screen, Y is toward the physical top, Z is out of the screen. Landscape and left hand do not change these axes or mirror the object. The camera uses screen x = `0.8660254 X + 0.5 Y`, screen y = `0.25 X − 0.4330127 Y − 0.8660254 Z`, and depth = `0.4330127 X − 0.75 Y + 0.5 Z`. The phone half dimensions are `0.43 × 0.86 × 0.075`. Its pose has no added filter, perspective or pointer scaling.
 
-**MOTION** is always visible. Tap it to turn tracking off, or to start/retry when off or stopped. It shares the Motion preference in MENU. A retry restarts sensor registration. Off, starting, blocked, missing and stopped states replace telemetry with instructions; dragging the LCD still aims. MENU → Motion help explains the units and recovery: if you enabled **Sensors off** in Android's Quick Settings, turn that tile off, return to the app and tap MOTION. Some phones do not provide that tile. A/B and the optional stick remain usable.
+**MOTION** is always visible. Tap it to turn tracking off, or to start/retry when off or stopped. It shares the Motion preference in MENU. A retry restarts sensor registration. Off, starting, blocked, missing and stopped states replace telemetry with instructions; dragging the LCD still aims. MENU → Controls → Motion help explains the units and recovery: if you enabled **Sensors off** in Android's Quick Settings, turn that tile off, return to the app and tap MOTION. Some phones do not provide that tile. A/B and the optional stick remain usable.
 
-**MENU** holds Scan QR, Disconnect, Motion, Motion help and Connection details. Closing MENU restores the selected motion page. Remote follows Android's rotation setting and allows portrait and landscape on phones and tablets; opening MENU preserves the current orientation. Portrait stacks status LCD → keys → motion LCD → deck. Landscape places that rail beside the deck. Hand mirrors the rail, keys and thumb controls, with upright text.
+**MENU** has Scan QR and Disconnect on its first page, Motion and Motion help under Controls, and Connection details under Help and more. Closing MENU restores the selected motion page. Remote follows Android's rotation setting and allows portrait and landscape on phones and tablets; opening MENU preserves the current orientation. Portrait stacks status LCD → keys → motion LCD → deck. Landscape places that rail beside the deck. Hand mirrors the rail, keys and thumb controls, with upright text.
 
 The graphs keep real display samples for four seconds, bounded to 512 readings, and leave gaps over 250 ms. All axes share the smallest symmetric range containing their largest absolute sample in that window. Turn-speed steps are ±90, 180, 360, 720, 1440, 2880 and 5760 °/s; acceleration steps are ±0.5, 1, 2, 5, 10, 20, 50 and 100 g. The range, unit, zero and four-second duration remain visible. Display conversion is `rad/s × 180/π`; wire gyro and gesture speeds stay rad/s. Turning motion off or exceeding the 1.2-second freshness deadline clears the pose/history and omits motion from input. No artificial sensor zeros are sent.
 

@@ -2,9 +2,9 @@
 
 Usage counts, app health and performance summaries, crash and exit reports, and Play campaign
 labels all need an endpoint. Without one the app records nothing, keeps no queue file and no
-install ID, and sends nothing. The player's Settings > Usage data choice still decides at run
+install ID, and sends nothing. The player's Menu > Help and more > Usage data choice still decides at run
 time in every build, and turning it off drops whatever was waiting. App health and crash reports
-also need Settings > Crash reports, which starts off in every build, upgrades included.
+also need Menu > Help and more > Crash reports, which starts off in every build, upgrades included.
 
 | Build | Endpoint |
 | --- | --- |

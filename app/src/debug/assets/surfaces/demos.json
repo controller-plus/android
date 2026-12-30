@@ -1309,5 +1309,833 @@
     "accent": "#2f9b55"
    }
   }
+ },
+ "deck-after": {
+  "view": {
+   "kind": "surface",
+   "surface": {
+    "v": 1,
+    "id": "deck/home/home",
+    "root": {
+     "type": "column",
+     "children": [
+      {
+       "type": "row",
+       "size": 62,
+       "gap": 10,
+       "children": [
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "page-prev",
+           "icon": "left",
+           "event": "deck-page",
+           "payload": {
+            "delta": -1
+           }
+          }
+         ],
+         "size": 74,
+         "shape": "paddle"
+        },
+        {
+         "type": "lcd",
+         "text": "Home",
+         "sub": "",
+         "meter": {
+          "label": "Vol",
+          "value": 0.62,
+          "max": 1
+         },
+         "pages": {
+          "index": 0,
+          "count": 7
+         }
+        },
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "page-next",
+           "icon": "right",
+           "event": "deck-page",
+           "payload": {
+            "delta": 1
+           }
+          }
+         ],
+         "size": 74,
+         "shape": "paddle"
+        }
+       ]
+      },
+      {
+       "type": "keys",
+       "keys": [
+        {
+         "id": "play-pause",
+         "label": "Play / pause",
+         "icon": "play",
+         "color": "#3fcf72",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "play-pause"
+         }
+        },
+        {
+         "id": "previous",
+         "label": "Previous",
+         "icon": "skip-prev",
+         "color": "#3fcf72",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "previous"
+         }
+        },
+        {
+         "id": "next",
+         "label": "Next",
+         "icon": "skip-next",
+         "color": "#3fcf72",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "next"
+         }
+        },
+        {
+         "id": "volume-down",
+         "label": "Volume down",
+         "icon": "volume-down",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "volume-down"
+         }
+        },
+        {
+         "id": "volume-up",
+         "label": "Volume up",
+         "icon": "volume-up",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "volume-up"
+         }
+        },
+        {
+         "id": "mute",
+         "label": "Mute",
+         "icon": "speaker-off",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "mute"
+         }
+        },
+        {
+         "id": "mic",
+         "label": "Mute mic",
+         "icon": "mic",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "mic"
+         },
+         "selected": true
+        },
+        {
+         "id": "screenshot",
+         "label": "Screenshot",
+         "icon": "screenshot",
+         "color": "#e9e6df",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "screenshot"
+         }
+        },
+        {
+         "id": "all-windows",
+         "label": "All windows",
+         "icon": "windows",
+         "color": "#e9e6df",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "all-windows"
+         }
+        },
+        {
+         "id": "search",
+         "label": "Search",
+         "icon": "search",
+         "color": "#e9e6df",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "search"
+         }
+        },
+        {
+         "id": "browser",
+         "label": "Chrome",
+         "icon": "globe",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "browser"
+         }
+        },
+        {
+         "id": "music",
+         "label": "Spotify",
+         "icon": "music",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "music"
+         }
+        },
+        {
+         "id": "finder",
+         "label": "Finder",
+         "icon": "folder",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "finder"
+         }
+        },
+        {
+         "id": "desktop",
+         "label": "Desktop",
+         "icon": "desktop",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "desktop"
+         }
+        },
+        {
+         "id": "lock",
+         "label": "Lock",
+         "icon": "lock",
+         "color": "#ff5a52",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "home",
+          "key": "lock"
+         }
+        }
+       ],
+       "shape": "screen",
+       "columns": 5
+      }
+     ]
+    },
+    "accent": "#5ee08a"
+   },
+   "legacy": {
+    "kind": "waiting",
+    "title": "Update Controller+",
+    "text": "Update Controller+ on this phone to use decks."
+   }
+  }
+ },
+ "deck-zoom-after": {
+  "view": {
+   "kind": "surface",
+   "surface": {
+    "v": 1,
+    "id": "deck/home/zoom",
+    "root": {
+     "type": "column",
+     "children": [
+      {
+       "type": "row",
+       "size": 62,
+       "gap": 10,
+       "children": [
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "page-prev",
+           "icon": "left",
+           "event": "deck-page",
+           "payload": {
+            "delta": -1
+           }
+          }
+         ],
+         "size": 74,
+         "shape": "paddle"
+        },
+        {
+         "type": "lcd",
+         "text": "Zoom",
+         "sub": "",
+         "meter": {
+          "label": "Vol",
+          "value": 0.4,
+          "max": 1
+         },
+         "pages": {
+          "index": 2,
+          "count": 7
+         }
+        },
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "page-next",
+           "icon": "right",
+           "event": "deck-page",
+           "payload": {
+            "delta": 1
+           }
+          }
+         ],
+         "size": 74,
+         "shape": "paddle"
+        }
+       ]
+      },
+      {
+       "type": "keys",
+       "keys": [
+        {
+         "id": "zoom-mute",
+         "label": "Mute",
+         "icon": "mic",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-mute"
+         },
+         "selected": true
+        },
+        {
+         "id": "zoom-camera",
+         "label": "Camera",
+         "icon": "camera",
+         "color": "#ffb52e",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-camera"
+         }
+        },
+        {
+         "id": "zoom-share",
+         "label": "Share screen",
+         "icon": "share",
+         "color": "#3fcf72",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-share"
+         }
+        },
+        {
+         "id": "zoom-hand",
+         "label": "Raise hand",
+         "icon": "hand",
+         "color": "#3fcf72",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-hand"
+         }
+        },
+        {
+         "id": "zoom-leave",
+         "label": "Leave",
+         "icon": "call-end",
+         "color": "#ff5a52",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-leave"
+         }
+        },
+        {
+         "id": "zoom-chat",
+         "label": "Chat",
+         "icon": "chat",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-chat"
+         }
+        },
+        {
+         "id": "zoom-people",
+         "label": "People",
+         "icon": "eye",
+         "color": "#5a95ff",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-people"
+         }
+        },
+        {
+         "id": "zoom-view",
+         "label": "Switch view",
+         "icon": "windows",
+         "color": "#e9e6df",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-view"
+         }
+        },
+        {
+         "id": "zoom-record",
+         "label": "Record",
+         "icon": "dot",
+         "color": "#ff5a52",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-record"
+         }
+        },
+        {
+         "id": "zoom-full",
+         "label": "Full screen",
+         "icon": "desktop",
+         "color": "#e9e6df",
+         "fill": true,
+         "event": "deck-key",
+         "payload": {
+          "page": "zoom",
+          "key": "zoom-full"
+         }
+        }
+       ],
+       "shape": "screen",
+       "columns": 5
+      }
+     ]
+    },
+    "accent": "#5ee08a"
+   },
+   "legacy": {
+    "kind": "waiting",
+    "title": "Update Controller+",
+    "text": "Update Controller+ on this phone to use decks."
+   }
+  }
+ },
+ "vault-after": {
+  "view": {
+   "kind": "surface",
+   "surface": {
+    "v": 1,
+    "id": "signal-vault/play/0",
+    "root": {
+     "type": "column",
+     "children": [
+      {
+       "type": "lcd",
+       "size": 88,
+       "title": "Signal Vault · Lock 1/3",
+       "text": "MOON 4",
+       "sub": "A new lock. Compare the clues on your phones.",
+       "timer": {
+        "left": 120,
+        "total": 120
+       },
+       "meter": {
+        "label": "Alarm",
+        "value": 0,
+        "max": 5
+       }
+      },
+      {
+       "type": "row",
+       "gap": 12,
+       "children": [
+        {
+         "type": "column",
+         "gap": 10,
+         "children": [
+          {
+           "type": "keys",
+           "keys": [
+            {
+             "id": "dial-0",
+             "label": "3",
+             "color": "#ffd166",
+             "selected": false,
+             "event": "select",
+             "payload": {
+              "index": 0
+             }
+            },
+            {
+             "id": "dial-1",
+             "label": "7",
+             "color": "#ffd166",
+             "selected": false,
+             "event": "select",
+             "payload": {
+              "index": 1
+             }
+            },
+            {
+             "id": "dial-2",
+             "label": "0",
+             "color": "#ffd166",
+             "selected": true,
+             "event": "select",
+             "payload": {
+              "index": 2
+             }
+            },
+            {
+             "id": "dial-3",
+             "label": "0",
+             "color": "#ffd166",
+             "selected": false,
+             "event": "select",
+             "payload": {
+              "index": 3
+             }
+            }
+           ],
+           "shape": "screen",
+           "columns": 4,
+           "size": 120
+          },
+          {
+           "type": "keys",
+           "keys": [
+            {
+             "id": "d1",
+             "label": "1",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 1
+             }
+            },
+            {
+             "id": "d2",
+             "label": "2",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 2
+             }
+            },
+            {
+             "id": "d3",
+             "label": "3",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 3
+             }
+            },
+            {
+             "id": "d4",
+             "label": "4",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 4
+             }
+            },
+            {
+             "id": "d5",
+             "label": "5",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 5
+             }
+            },
+            {
+             "id": "d6",
+             "label": "6",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 6
+             }
+            },
+            {
+             "id": "d7",
+             "label": "7",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 7
+             }
+            },
+            {
+             "id": "d8",
+             "label": "8",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 8
+             }
+            },
+            {
+             "id": "d9",
+             "label": "9",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 9
+             }
+            },
+            {
+             "id": "d0",
+             "label": "0",
+             "event": "dial",
+             "payload": {
+              "index": 2,
+              "value": 0
+             }
+            }
+           ],
+           "shape": "square",
+           "columns": 5
+          }
+         ]
+        },
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "open",
+           "label": "OPEN",
+           "event": "submit",
+           "color": "#2f9b55"
+          }
+         ],
+         "shape": "tile",
+         "size": 180
+        }
+       ]
+      }
+     ]
+    },
+    "accent": "#2f9b55"
+   }
+  }
+ },
+ "vampire-after": {
+  "view": {
+   "kind": "surface",
+   "surface": {
+    "v": 1,
+    "id": "midnight-table/1/day/act",
+    "root": {
+     "type": "column",
+     "children": [
+      {
+       "type": "lcd",
+       "size": 84,
+       "title": "Day 1",
+       "text": "Point at a suspect",
+       "timer": {
+        "left": 25,
+        "total": 25
+       }
+      },
+      {
+       "type": "row",
+       "gap": 12,
+       "children": [
+        {
+         "type": "lcd",
+         "secret": true,
+         "cover": "Hold to see your role",
+         "title": "Your role",
+         "text": "villager",
+         "tone": "normal",
+         "sub": "Find the vampire before it finds you.",
+         "size": 250
+        },
+        {
+         "type": "column",
+         "gap": 10,
+         "children": [
+          {
+           "type": "keys",
+           "keys": [
+            {
+             "id": "p-b",
+             "label": "Ana",
+             "value": "b",
+             "toggle": "target",
+             "color": "#417ac5"
+            },
+            {
+             "id": "p-c",
+             "label": "Ben",
+             "value": "c",
+             "toggle": "target",
+             "color": "#4c9a75"
+            },
+            {
+             "id": "p-d",
+             "label": "Cleo",
+             "value": "d",
+             "toggle": "target",
+             "color": "#eebc42"
+            },
+            {
+             "id": "p-e",
+             "label": "Dev",
+             "value": "e",
+             "toggle": "target",
+             "color": "#9867b5"
+            }
+           ],
+           "shape": "tile",
+           "columns": 2
+          },
+          {
+           "type": "keys",
+           "keys": [
+            {
+             "id": "commit",
+             "label": "POINT",
+             "event": "accuse",
+             "send": "target",
+             "color": "#d33a3a"
+            }
+           ],
+           "size": 86,
+           "shape": "tile"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "accent": "#d33a3a"
+   }
+  }
+ },
+ "trackpad-after": {
+  "view": {
+   "kind": "surface",
+   "surface": {
+    "v": 1,
+    "id": "desktop/trackpad",
+    "root": {
+     "type": "column",
+     "children": [
+      {
+       "type": "lcd",
+       "size": 60,
+       "sub": "Tap to click · two fingers scroll · hold to drag",
+       "text": "Trackpad"
+      },
+      {
+       "type": "row",
+       "children": [
+        {
+         "type": "trackpad",
+         "weight": 3
+        },
+        {
+         "type": "keys",
+         "keys": [
+          {
+           "id": "left",
+           "label": "Click",
+           "event": "click",
+           "payload": {
+            "button": 0,
+            "tap": true
+           }
+          },
+          {
+           "id": "right",
+           "label": "Right",
+           "event": "click",
+           "payload": {
+            "button": 2,
+            "tap": true
+           }
+          },
+          {
+           "id": "esc",
+           "label": "Esc",
+           "event": "trackpad-key",
+           "payload": {
+            "key": "Escape"
+           }
+          },
+          {
+           "id": "enter",
+           "label": "Enter",
+           "color": "#2f9b55",
+           "event": "trackpad-key",
+           "payload": {
+            "key": "Enter"
+           }
+          }
+         ],
+         "size": 150,
+         "shape": "square",
+         "columns": 1
+        }
+       ]
+      }
+     ]
+    },
+    "accent": "#5ee08a"
+   }
+  }
  }
 }

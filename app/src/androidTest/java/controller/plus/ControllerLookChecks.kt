@@ -113,20 +113,24 @@ class ControllerLookChecks(private val test: Instrumentation, private val follow
     }
     val controls = l.keys.map { (at, button) -> Triple("${view.mode} key $button", at, button) }.toMutableList()
     controls.add(Triple("${view.mode} SELECT", l.select, 8)); controls.add(Triple("${view.mode} START", l.start, 9))
-    if (view is WheelSurface) {
-      controls.add(Triple("BRAKE", P(l.brake.centerX(), l.brake.centerY()), 6))
-      controls.add(Triple("GAS", P(l.gas.centerX(), l.gas.centerY()), 7))
-    } else controls.add(Triple("FIRE", l.fire, 0))
+    if (view is WheelSurface) controls.add(Triple("BRAKE", P(l.brake.centerX(), l.brake.centerY()), 6))
+    else controls.add(Triple("FIRE", l.fire, 0))
+    for (i in 0..1) controls.add(Triple("${view.mode} ${if (i == 0) "L" else "R"}", P(l.ends[i].centerX(), l.ends[i].centerY()), 4 + i))
+    for ((angle, button) in listOf(-90f to 12, 90f to 13, 180f to 14, 0f to 15)) controls.add(Triple("${view.mode} D-pad $button", l.cross.at(angle, l.arm * .8f), button))
     for ((name, at, button) in controls) press(view, at, name, {
       check(latest.buttons[button] > 0.0) { "$name did not press" }
       check(latest.buttons.withIndex().all { it.index == button || it.value == 0.0 }) { "$name pressed another control" }
     }, { check(latest.buttons.all { it == 0.0 }) { "$name did not release" } })
+    if (view is WheelSurface) press(view, P(l.gas.centerX(), l.gas.top + 60), "GAS", { check(latest.buttons[7] > .5) { "GAS did not press" } },
+      { check(latest.buttons[7] > .5) { "The gas must stay where it was left" } })
     if (view is FlightSurface) {
-      for ((label, y, value) in listOf(Triple("THROTTLE full", l.lever.top, 1.0), Triple("THROTTLE idle", l.lever.bottom, 0.0))) {
-        press(view, P(l.lever.centerX(), y), label,
+      for ((label, y, value) in listOf(Triple("THROTTLE full", l.track.top, 1.0), Triple("THROTTLE idle", l.track.bottom, 0.0))) {
+        press(view, P(l.track.centerX(), y), label,
           { check(kotlin.math.abs(latest.buttons[7] - value) < .001); check(kotlin.math.abs(latest.axes[3] + value) < .001) },
           { check(kotlin.math.abs(latest.buttons[7] - value) < .001) { "Throttle must stay where released" } })
       }
+      press(view, P(l.track.centerX(), l.track.bottom + 50), "THROTTLE below zero", { check(latest.buttons[6] == 1.0 && latest.axes[3] == 0.0) },
+        { check(latest.buttons[6] == 0.0 && latest.axes[3] == 0.0) { "The brake must spring back" } })
     }
     main { when (view) { is WheelSurface -> view.pose(0.0, 0.0, 0.0); is FlightSurface -> view.pose(0.0, 0.0, 0.0) } }
   }

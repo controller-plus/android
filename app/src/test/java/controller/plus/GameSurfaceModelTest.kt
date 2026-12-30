@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.min
 
 class GameSurfaceModelTest {
   private val demos=JSONObject(File("src/debug/assets/surfaces/demos.json").readText())
@@ -77,13 +78,92 @@ class GameSurfaceModelTest {
     val dots = GameSurfacePaint.pageDots(lcd.rect, lcd.node, lcd.menu)
     val glass = GameSurfacePaint.lcdGeometry(lcd.rect, lcd.menu).glass
     assertEquals(3, dots.size); assertEquals(listOf(true, false, false), dots.map { it.selected })
-    dots.forEach { assertTrue(within(it.rect, glass)); assertEquals(6f, it.rect.w); assertEquals(6f, it.rect.h) }
-    assertEquals(10f, dots[1].rect.x - dots[0].rect.x)
+    dots.forEach { assertTrue(within(it.rect, glass)); assertEquals(8f, it.rect.w); assertEquals(8f, it.rect.h); assertEquals("in the middle of the strip's one row", glass.cy, it.rect.cy, .01f) }
+    assertEquals(14f, dots[1].rect.x - dots[0].rect.x, .01f)
     val role = GameSurfaceModel.normalizeSurface(demos.getJSONObject("vampire").getJSONObject("view").getJSONObject("surface"))!!
     val roleLayout = GameSurfaceModel.layoutSurface(role, ScreenFit.fitting(915f, 412f))
     assertEquals(1, roleLayout.parts.count { it.menu })
     assertFalse(roleLayout.parts.first().menu)
     assertTrue(GameSurfaceModel.hasSecret(role)); assertFalse(GameSurfaceModel.hasSecret(desc))
+  }
+  private fun layout(name: String, fit: ScreenFit, density: Float = 1f) =
+    GameSurfaceModel.layoutSurface(GameSurfaceModel.normalizeSurface(demos.getJSONObject(name).getJSONObject("view").getJSONObject("surface"))!!, fit, density)
+  /** A game's screen is a controller of its own: a body with black all round it, whose parts stay where a touch
+   *  is never the system's. */
+  @Test fun everyScreenIsABodyWithBlackRoundIt() {
+    val phones = listOf(ScreenFit.fitting(874f, 402f), ScreenFit.fitting(568f, 320f), ScreenFit.fitting(841f, 701f),
+      // A cutout, rounded corners, and gesture edges on all three sides.
+      ScreenFit.fitting(2400f, 1080f, left = 120f, right = 90f, bottom = 96f, corner = 110f, plasticLeft = 110f, plasticRight = 0f, plasticBottom = 0f))
+    for (name in listOf("deck-after", "vault-after", "vampire-after", "trackpad-after", "quiz", "artist", "guess", "reveal")) for (fit in phones) {
+      val l = layout(name, fit); val plate = l.plate; val at = "$name ${fit.width} x ${fit.height}"
+      assertTrue("$at: $plate", plate.x >= 8 && plate.y >= 8 && plate.x + plate.w <= fit.width - 8 && plate.y + plate.h <= fit.height - 8)
+      assertEquals("$at: in the middle", fit.width / 2, plate.cx, .01f)
+      for (p in l.parts) {
+        assertTrue("$at: ${p.node.optString("type")} leaves the body", within(p.rect, l.content))
+        assertTrue("$at: under a system edge", p.rect.x >= fit.controls.left - .01f && p.rect.x + p.rect.w <= fit.controls.right + .01f && p.rect.y + p.rect.h <= fit.controls.bottom + .01f)
+      }
+    }
+  }
+  /** The deck: wide keys that fill the body, the page's name large between the two page keys. */
+  @Test fun deckKeysFillTheBodyAndThePageKeysStandBesideTheDisplay() {
+    for ((w, h) in listOf(874f to 402f, 800f to 360f, 640f to 360f, 568f to 320f)) for (name in listOf("deck-after", "deck-zoom-after")) {
+      val fit = ScreenFit.fitting(w, h); val l = layout(name, fit); val at = "$name $w x $h"
+      val (previous, next) = l.parts.filter { it.node.optString("shape") == "paddle" }; val lcd = l.parts.single { it.node.optString("type") == "lcd" }
+      assertTrue(at, previous.rect.x + previous.rect.w < lcd.rect.x && lcd.rect.x + lcd.rect.w < next.rect.x)
+      assertTrue("$at: the display takes the room between them", lcd.rect.w > l.content.w * .6f)
+      for (p in listOf(previous, next)) l.keyGrid(p).single().rect.let { r -> assertTrue("$at: page key $r", min(r.w, r.h) * fit.scale >= 43.99f) }
+      val keys = l.keyGrid(l.parts.single { it.node.optString("shape") == "screen" }).map { it.rect }
+      for (r in keys) assertTrue("$at: $r", r.h <= r.w * 1.1f + .01f && r.w <= r.h * 1.75f + .01f)
+      assertTrue("$at: the keys fill the width", keys.maxOf { it.x + it.w } - keys.minOf { it.x } > l.content.w * .85f)
+    }
+  }
+  /** The drawing screen: the word to draw keeps the height its game asked for, and the brushes take a second
+   *  column instead of shrinking in one. */
+  @Test fun aTrayTakesAnotherColumnBeforeTheDisplayGivesUpItsHeight() {
+    for ((w, h) in listOf(874f to 402f, 915f to 412f, 844f to 390f, 800f to 360f)) {
+      val fit = ScreenFit.fitting(w, h); val l = layout("artist", fit); val at = "$w x $h"
+      assertEquals("$at: the display", 92f, l.parts.single { it.node.optString("type") == "lcd" }.rect.h, .01f)
+      for (p in l.parts.filter { it.node.optString("type") == "keys" }) {
+        val keys = l.keyGrid(p).map { it.rect }
+        assertEquals("$at: ${keys.size} keys", 2, keys.map { it.x }.distinct().size - if (keys.size % 2 == 1) 1 else 0)
+        for (r in keys) assertTrue("$at: $r", r.w * fit.scale >= 43.99f && within(r, p.rect))
+      }
+    }
+  }
+  /** On a nearly square screen (a foldable opened) keys may be up to a quarter taller than wide, and never wider
+   *  than a word needs; a deck takes the columns that make its keys largest. */
+  @Test fun nearlySquareScreensUseTheSameWidthRule() {
+    for ((w, h) in listOf(841f to 701f, 951f to 669f)) for (name in listOf("deck", "deck-after", "deck-zoom-after", "vault-after")) {
+      val l = layout(name, ScreenFit.fitting(w, h)); assertTrue(l.roomy)
+      val part = l.parts.single { it.node.optString("shape") == "screen" }; val keys = l.keyGrid(part).map { it.rect }
+      for ((i, r) in keys.withIndex()) {
+        assertTrue("$name $w x $h: $r", r.h <= r.w * 1.25f + .01f && r.w <= r.h * 1.75f + .01f && within(r, part.rect))
+        for (other in keys.drop(i + 1)) assertFalse("$name $w x $h", overlap(r, other))
+      }
+      val plain = GameSurfaceModel.keyGrid(part.node, part.rect, l.minimumKey).map { it.rect }
+      assertTrue("$name $w x $h: at least as large as on a phone", keys.sumOf { (it.w * it.h).toDouble() } >= plain.sumOf { (it.w * it.h).toDouble() } - .1)
+    }
+    assertFalse(layout("deck", ScreenFit.fitting(874f, 402f)).roomy)
+  }
+  /** Neighbours never differ: the longest name of a grid sets the size of every name in it. */
+  @Test fun aGridHasOneLabelSize() {
+    val measure = { word: String, size: Float -> word.length * size * .6f }
+    fun keys(vararg names: String, icon: Boolean = true) = names.map { GameSurfaceModel.Key(JSONObject().put("label", it).apply { if (icon) put("icon", "home") }, GameSurfaceModel.Box(0f, 0f, 150f, 90f)) }
+    assertEquals(19f, GameSurfacePaint.gridLabel(keys("Mute", "Play"), measure), 0f)
+    val size = GameSurfacePaint.gridLabel(keys("Mute", "Volume all down"), measure)
+    assertTrue("$size", size < 19f && measure("VOLUME ALL DOWN", size) <= 134f)
+    assertEquals("never below 12", 12f, GameSurfacePaint.gridLabel(keys("A very long name for one key"), measure), 0f)
+    assertEquals("keys without a picture have their own size", 19f, GameSurfacePaint.gridLabel(keys("A very long name for one key", icon = false), measure), 0f)
+  }
+  /** The controller's name never covers a display that has words of its own. */
+  @Test fun aScreenWithWordsSaysItselfWhatItIs() {
+    fun says(root: JSONObject) = GameSurfaceModel.hasWords(GameSurfaceModel.normalizeSurface(surface(root))!!)
+    for (name in listOf("deck-after", "vampire-after", "trackpad-after", "quiz", "guess")) assertTrue(name, GameSurfaceModel.hasWords(GameSurfaceModel.normalizeSurface(demos.getJSONObject(name).getJSONObject("view").getJSONObject("surface"))!!))
+    val keys = JSONObject().put("type", "keys").put("keys", JSONArray().put(JSONObject().put("id", "a").put("label", "GO")))
+    val timer = JSONObject().put("type", "lcd").put("timer", JSONObject().put("left", 10).put("total", 10))
+    assertFalse(says(keys))
+    assertFalse(says(JSONObject().put("type", "column").put("children", JSONArray().put(timer).put(keys))))
+    assertTrue(says(JSONObject().put("type", "column").put("children", JSONArray().put(timer).put(JSONObject().put("type", "lcd").put("sub", "Hold")))))
   }
   @Test fun drawingToolsKeepNumericWidthsAndScreensKeepDigits() {
     val keys = JSONObject().put("type", "keys").put("shape", "screen").put("keys", JSONArray()

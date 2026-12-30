@@ -390,7 +390,7 @@ class JoinCodeTest {
     assertTrue("a typed code's link: the same join()", main.contains("private fun joinByCode(link: String) = join(link, \"code\")"))
     assertTrue("the scanner's ENTER CODE hands it on", Regex("""QRScanner\(this,[^\n]*\{ joinByCode\(it\) \}\)""").containsMatchIn(main))
     assertTrue("the pairing menu's Enter code hands it on", Regex("""JoinCodePanel\(this, onBack = \{[^\n]*\}\) \{ joinByCode\(it\) \}""").containsMatchIn(main))
-    assertTrue("the scanner closes and passes the link as found", scanner.contains("JoinCodePanel(activity,{paused=false;resume()}){link->found=true;dismiss();joined(link)}"))
+    assertTrue("the scanner closes and passes the link as found", scanner.contains("JoinCodePanel(activity,::unpause){link->found=true;dismiss();joined(link)}"))
     assertTrue("the panel checks it with the scanner's own parser", panel.contains("accepts = { link -> runCatching { Pairing.parse(link) }.isSuccess }"))
     assertTrue("a scanned link is parsed the same way", scanner.contains("try{Pairing.parse(text)}catch(_:Exception){failed(\"S2\");return}"))
   }

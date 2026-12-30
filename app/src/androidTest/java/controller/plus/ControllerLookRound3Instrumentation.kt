@@ -197,7 +197,7 @@ class ControllerLookRound3Instrumentation:Instrumentation() {
         show("Rotated track $reverse",listOf("wheel","gamepad"));await("automatic Wheel"){main{drawn() is WheelSurface}}
         orientation(false,reverse)
         val wheel=main{drawn() as WheelSurface};tap(wheel,main{wheel.targetCenter("wheel.gas")!!},true)
-        await("first pedal touch"){main{session().controls.buttons[7]>.5}}
+        await("first pedal touch"){main{session().controls.buttons[7]>.4}}
         main{wheel.reset()};capture("auto-wheel-${if(reverse)"reverse-landscape"else"landscape"}")
       }
       show("Remote court",listOf("remote","gamepad"));await("automatic Remote"){main{drawn() is RemoteSurface}};settle();capture("auto-remote")

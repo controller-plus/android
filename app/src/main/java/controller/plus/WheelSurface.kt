@@ -7,11 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
-import android.graphics.Region
 import android.os.Build
 import android.view.View
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -22,19 +19,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The phone as a racing wheel, drawn like the pad (a port of the iOS WheelView): a leather
- * flat-bottom rim with paddle shifters, a dash with shift lights and the LCD, metal gas and brake
- * pedals with meters, and side consoles holding A B X Y. Tilt the phone to steer (straight ahead
- * is level, or where CENTER put it), or turn steering to Drag and drag the rim (the hub then
- * straightens). The game sees a standard controller: left stick X steers, RT is gas, LT is brake,
- * LB / RB are the paddles, Select and Start are themselves.
+ * The phone as a racing wheel (a port of the iOS WheelView): a whole gamepad with a steering wheel
+ * in its middle. BRAKE and GAS stand at the edges, a D-pad and the four buttons lie where the
+ * thumbs rest, L and R are the metal keys at the ends of the dash under the index fingers. The gas
+ * stays where the thumb leaves it, so that thumb is free for the buttons; the brake takes over
+ * while it is pressed ([WheelPedals]). Tilt the phone to steer (straight ahead is level, or where
+ * CENTER put it), or turn steering to Drag and drag the rim (the hub then straightens). The game
+ * sees a standard controller: left stick X steers, RT is gas, LT is brake.
  */
 class WheelSurface(context: Context) : DrawnSurface(context) {
   override val mode = ControllerMode.WHEEL
 
   // The dash and consoles stay within the safe hardware bounds; controls keep their sizes.
   private val cx get() = canvasW / 2
-  private val keyR = 32f
+  private val keyR get() = geometry.keyR
+  private val gasStays get() = geometry.gasStays
   private val brakeRect get() = geometry.brake.rect()
   private val gasRect get() = geometry.gas.rect()
   private val keys get() = geometry.keys
@@ -54,7 +53,10 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   private val startC get() = geometry.start
   private val centreC get() = geometry.center
   private val menuR = 20f
-  private val paddleAngle = floatArrayOf(196f, -16f)
+  private val cross get() = geometry.cross
+  private val arm get() = geometry.arm
+  /** L and R, set into the ends of the dash. */
+  private fun endRect(i: Int) = geometry.ends[i].rect()
   private val outerFlatY get() = hub.y + outer * flat
 
   // State
@@ -62,10 +64,13 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   private var tiltSteer = 0.0
   /** The latest phone angle (for CENTER). */
   private var lastAngle: Double? = null
-  private var gas = 0.0
-  private var brake = 0.0
+  private val pedals = WheelPedals()
+  private val gas get() = pedals.gas
+  private val brake get() = pedals.brake
   private val keyDown = BooleanArray(4)
-  private val paddleDown = BooleanArray(2)
+  private val endDown = BooleanArray(2)
+  /** The D-pad directions held now (12 up, 13 down, 14 left, 15 right). */
+  private var dirs = emptySet<Int>()
   private var startDown = false
   private var selectDown = false
   private var menuDown = false
@@ -73,26 +78,14 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   private var centreDown = false
   private class Drag(val id: Int, val angle: Float, val steer: Double)
   private var rimDrag: Drag? = null
-  private sealed class Target {
-    object Brake : Target()
-    object Gas : Target()
-    data class Key(val i: Int) : Target()
-    data class Paddle(val i: Int) : Target()
-    object Hub : Target()
-    object Rim : Target()
-    object Start : Target()
-    object Select : Target()
-    object Menu : Target()
-    object Centre : Target()
-  }
-  private val targets = HashMap<Int, Target>()
+  private val targets = HashMap<Int, SurfaceTarget>()
   private val clicks = WheelClicks()
   private var filter = settings.filter()
   private var filterLevel = settings.smoothing
   private val fx = Paint(Paint.ANTI_ALIAS_FLAG)
 
   /**
-   * The turning wheel (paddles, rim, hub) on its own render node, pivoting on the hub: steering
+   * The turning wheel (rim, hub) on its own render node, pivoting on the hub: steering
    * only sets its rotation, so nothing else is re-recorded or redrawn while the wheel turns.
    */
   private val spinner = object : View(context) {
@@ -146,18 +139,8 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
 
   private val spokes get() = listOf(quad(166f, hubR * 0.5f, innerR + 14, 46f, 34f), quad(14f, hubR * 0.5f, innerR + 14, 46f, 34f), quad(90f, hubR * 0.5f, outerFlatY - thick - hub.y + 14, 44f, 30f))
 
-  private fun paddlePath(i: Int): Path {
-    val a = Math.toRadians(paddleAngle[i].toDouble())
-    val r1 = outer + 20
-    val w1 = 36f
-    val tip = Kit.circle(hub.x + cos(a).toFloat() * r1, hub.y + sin(a).toFloat() * r1, w1 / 2)
-    return Kit.union(quad(paddleAngle[i], innerR + 8, r1, 50f, w1), tip)
-  }
-  /** Paddle outlines and their boxes, made once (a path union is too dear for every frame or touch). */
-  private var paddlePaths = List(2) { paddlePath(it) }
-  private var paddleBoxes = paddlePaths.map { Kit.box(it) }
-
-  private val cockpitCut get() = Kit.circle(hub.x, hub.y, outer + 24)
+  /** On the narrowest screens the rim's clearance circle can reach a console: it is cut there. */
+  private val cockpitCut get() = Kit.circle(hub.x, hub.y, outer + 10)
   private val deckPath get() = Kit.dashPath(hood, wings)
   private fun podPath(i: Int) = Kit.minus(Kit.podPath(pods[i], i == 1, canvasW, hood), cockpitCut)
 
@@ -172,23 +155,17 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
 
   private fun paintPods(c: Canvas, pen: Pen) {
     for (i in 0..1) {
-      // A recessed well for each pedal and a shallow dish under the keys.
+      // A dark well for each pedal, and its printed name.
       val pedal = if (i == 0) brakeRect else gasRect
-      recess(c, pen, Kit.rect(RectF(pedal).apply { inset(-12f, -12f) }, 30f), Colors.shade(theme.dpadRecess, -0.08f), 1.3f)
-      val pair = keys.filter { (it.first.x < cx) == (i == 0) }.map { it.first }
-      val top = pair.minByOrNull { it.y }!!
-      val bottom = pair.maxByOrNull { it.y }!!
-      val dish = RectF(top.x - keyR - 14, top.y - keyR - 14, top.x + keyR + 14, bottom.y + keyR + 14)
-      recess(c, pen, Kit.rect(dish, keyR + 14), theme.dish, 0.9f)
-      // Meters beside each pedal (inner side), and the printed name.
-      recess(c, pen, Kit.rect(RectF(meterRect(i == 1)).apply { inset(-5f, -6f) }, 7f), Colors.alpha(Color.BLACK, 0.85f), 0.6f)
-      Kit.word(c, pen, L10n.upper(if (i == 0) tr("BRAKE") else tr("GAS")), pedal.centerX(), pedal.bottom + 25, 14f, Colors.shade(theme.print, -0.3f), lightPrint, tracking = 1.4f, english = "BRAKE")
+      recess(c, pen, Kit.rect(RectF(pedal).apply { inset(-8f, -8f) }, 26f), if (i == 1 && gasStays) Colors.hex("#1b1b20") else Colors.shade(theme.dpadRecess, -0.08f), 1.3f)
+      Kit.word(c, pen, L10n.upper(if (i == 0) tr("BRAKE") else tr("GAS")), pedal.centerX(), pedal.bottom + 22, 14f, Colors.shade(theme.print, -0.3f), lightPrint, tracking = 1.4f, english = if (i == 0) "BRAKE" else "GAS", fit = pedal.width() + 18)
     }
+    // The gamepad's own recesses under the D-pad and the four buttons.
+    recess(c, pen, Kit.circle(cross.x, cross.y, geometry.dishR), theme.dpadRecess, 1f)
+    recess(c, pen, Kit.circle(geometry.buttons.x, geometry.buttons.y, geometry.dishR), theme.dish, 1f)
+    fun at(index: Int) = keys.first { it.second == index }.first
+    for (groove in Kit.grooves(at(3), at(1), at(0), at(2), keyR)) recess(c, pen, groove, Colors.shade(theme.dish, -0.12f), 0.8f)
   }
-
-  private fun meterRect(isGas: Boolean) =
-    if (isGas) RectF(gasRect.left - 26, gasRect.top + 12, gasRect.left - 16, gasRect.bottom - 12)
-    else RectF(brakeRect.right + 16, brakeRect.top + 12, brakeRect.right + 26, brakeRect.bottom - 12)
 
   private fun paintDeck(c: Canvas, pen: Pen) {
     // The bezel and glass for the LCD.
@@ -203,6 +180,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     // The small keys' wells and names: pill names 30 below the key's centre, round keys' 32.
     val names = listOf(Triple(if (selectDisconnects) "DISCONNECT" else if (selectCloses) "CLOSE" else if (scanning) "SCAN QR" else "SELECT", selectC, 30f), Triple(if (scansOnSelect) "ENTER CODE" else "START", startC, 30f), Triple("MENU", menuC, 32f), Triple("CENTER", centreC, 32f))
     paintDashKeys(c, pen, listOf(selectC, startC), listOf(menuC, centreC), menuR, names.map { (word, at, dy) -> word to P(at.x, at.y + dy) })
+    for (i in 0..1) recess(c, pen, Kit.rect(endRect(i).apply { inset(-4f, -4f) }, 19f), Colors.shade(theme.dpadRecess, -0.1f), 0.8f)
   }
 
   private val chase get() = ((now() - attractStart) / 110).toInt()
@@ -220,8 +198,8 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     }
     // Connection light on the bezel.
     val r = RectF(bezelRect.left + 2.5f, bezelRect.centerY() - 3.5f, bezelRect.left + 9.5f, bezelRect.centerY() + 3.5f)
-    val k = light.color
-    Kit.lamp(c, pen, r, k, true, light != ControllerPad.Light.OFF)
+    val on = light != ControllerPad.Light.OFF
+    Kit.lamp(c, pen, r, light.color, on, on)
     Kit.signalDots(c, pen, bezelRect.right - 6f, bezelRect.centerY(), signalDots, cellular)
   }
 
@@ -253,6 +231,24 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     Kit.gear(c, pen, menuC.x, menuC.y, menuR, Colors.shade(theme.print, 0.25f))
   }
 
+  /** The gas while it stays: the plate rides in its well and stands at the level it was left at,
+   *  lit from below up to there. A slider says by itself that it stays; a pedal says it comes back. */
+  private fun paintGasSlider(c: Canvas, pen: Pen, value: Float, held: Boolean, off: Boolean) {
+    val well = gasRect
+    Kit.chevrons(c, pen, RectF(well).apply { inset(0f, 8f) }, (value * (well.height() - PLATE) + if (value > 0) PLATE / 2 else 0f) / well.height(), off)
+    val bottom = well.bottom - value * (well.height() - PLATE)
+    val plate = RectF(well.left, bottom - PLATE, well.right, bottom)
+    val path = Kit.rect(plate, 18f)
+    pen.drop(c, path, 0f, 7f, 10f, Colors.alpha(Color.BLACK, 0.7f))
+    Kit.metal(c, pen, path, metalBase, 90f)
+    for (row in 0..2) for (x in listOf(plate.centerX() - 18, plate.centerX() + 18)) {
+      val slot = Kit.rect(RectF(x - 13, plate.top + 17 + row * 20, x + 13, plate.top + 27 + row * 20), 5f)
+      pen.fillPath(c, slot, Colors.alpha(Color.BLACK, 0.85f))
+      pen.inner(c, slot, 0f, 2f, 2f, Colors.alpha(Color.WHITE, 0.25f))
+    }
+    if (held) Kit.heldLight(c, pen, path, metalBase)
+  }
+
   private fun paintPedal(c: Canvas, pen: Pen, isGas: Boolean, value: Float) {
     val rect = if (isGas) gasRect else brakeRect
     // Pressing tips the plate away: its top edge comes down and falls into shade.
@@ -267,15 +263,15 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
       val span = plate.height() - 70
       for (r in 0 until rows) {
         val y = top + r * span / (rows - 1)
-        for (cx in listOf(plate.centerX() - 24, plate.centerX() + 24)) {
-          val slot = Kit.rect(RectF(cx - 17, y - 5, cx + 17, y + 5), 5f)
+        for (cx in listOf(plate.centerX() - 18, plate.centerX() + 18)) {
+          val slot = Kit.rect(RectF(cx - 13, y - 5, cx + 13, y + 5), 5f)
           pen.fillPath(c, slot, Colors.alpha(Color.BLACK, 0.85f))
           pen.inner(c, slot, 0f, 2f, 2f, Colors.alpha(Color.WHITE, 0.25f))
         }
       }
     } else {
       // A brake pedal: a rubber pad with ridges.
-      val pad = RectF(plate).apply { inset(14f, 16f) }
+      val pad = RectF(plate).apply { inset(11f, 14f) }
       val padPath = Kit.rect(RectF(pad.left, pad.top, pad.right, pad.bottom - 34), 14f)
       pen.linear(c, padPath, intArrayOf(Colors.hex("#2b2a30"), Colors.hex("#17161b")), 0f, pad.top, 0f, pad.bottom)
       c.save()
@@ -296,17 +292,6 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     pen.linear(c, path, intArrayOf(Colors.alpha(Color.BLACK, 0.5f * value), Colors.alpha(Color.BLACK, 0f)), 0f, plate.top, 0f, plate.top + plate.height() * 0.7f)
     val tone = if (isGas) Colors.hex("#3ee86b") else Colors.hex("#ff4d4d")
     if (value > 0) pen.inner(c, path, 0f, 0f, 6 + 10 * value, Colors.alpha(if (controlEffectsOn) (theme.controlAccent.firstOrNull() ?: tone) else tone, 0.35f + 0.5f * value))
-    // The meter: twelve segments.
-    val meter = meterRect(isGas)
-    val count = 12
-    val gap = 3f
-    val seg = (meter.height() - gap * (count - 1)) / count
-    val lit = (value * count).roundToInt()
-    for (i in 0 until count) {
-      val r = RectF(meter.left, meter.bottom - (i + 1) * seg - i * gap, meter.right, meter.bottom - i * seg - i * gap)
-      val color = if (i >= count - 2) (if (isGas) Colors.hex("#ffc23d") else Colors.hex("#ff9a3d")) else tone
-      Kit.lamp(c, pen, r, color, i < lit, true)
-    }
   }
 
   private fun paintKey(c: Canvas, pen: Pen, i: Int) {
@@ -315,31 +300,25 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     Kit.faceKey(c, pen, center.x, center.y, keyR, theme.buttons[pos], legend(index), theme.labels[pos], keyDown[i], theme.controlFX == PadTheme.FX.NEON && !theme.mixed, theme.mixed, theme.buttonRims[pos], legendsHidden)
   }
 
-  private fun paintPaddle(c: Canvas, pen: Pen, i: Int, down: Boolean) {
-    val a = Math.toRadians(paddleAngle[i].toDouble())
-    val dx = cos(a).toFloat()
-    val dy = sin(a).toFloat()
-    c.save()
-    if (down) c.translate(-dx * 6 * pen.s, -dy * 6 * pen.s)
-    val path = paddlePath(i)
-    Kit.metal(c, pen, path, if (none) Colors.hex("#2c2c33") else Colors.mix(theme.bumper, Color.BLACK, 0.35f), paddleAngle[i])
-    if (down) pen.inner(c, path, 0f, 0f, 10f, Colors.alpha(if (controlEffectsOn) (theme.controlAccent.firstOrNull() ?: stitch) else stitch, 0.85f))
-    if (down) Kit.heldLight(c, pen, path, theme.bumper)
-    val sign = Pen.glyphs(if (i == 0) "−" else "+", Fonts.rounded(900), 26f, hub.x + dx * (outer + 12), hub.y + dy * (outer + 12))
-    pen.fillPath(c, sign, Colors.alpha(Color.WHITE, 0.85f))
-    c.restore()
+  /** A gear down and a gear up beside L and R, as on a wheel's shift paddles. */
+  private fun paintEnd(c: Canvas, pen: Pen, i: Int) = Kit.endKey(c, pen, endRect(i), i == 0, endDown[i], theme) { ink, at ->
+    val sign = Path().apply {
+      moveTo(at.x - 9, at.y); lineTo(at.x + 9, at.y)
+      if (i == 1) { moveTo(at.x, at.y - 9); lineTo(at.x, at.y + 9) }
+    }
+    pen.stroke(c, sign, ink, 5f)
   }
 
   private fun paintWheel(c: Canvas, pen: Pen, hubPressed: Boolean, fxOn: Boolean) {
     // Spokes and bolts under the rim.
-    // The wheel's parts shade one another and nothing else: the spokes and paddles are the only
-    // metal under the rim and the hub, and behind them is the screen with its glow.
+    // The wheel's parts shade one another and nothing else: the spokes are the only metal under
+    // the rim and the hub, and behind them is the screen with its glow.
     for (s in spokes) Kit.metal(c, pen, s, metalBase, 0f)
     val metalwork = Path().apply { for (s in spokes) op(s, Path.Op.UNION) }
-    val under = Path(metalwork).apply { for (i in 0..1) op(paddlePath(i), Path.Op.UNION) }
-    for ((deg, reach) in listOf(166f to innerR - 30, 14f to innerR - 30, 90f to outerFlatY - thick - hub.y - 26)) {
+    val flatIn = outerFlatY - thick - hub.y
+    for ((deg, bolts) in listOf(166f to listOf(hubR + 13, innerR - 13), 14f to listOf(hubR + 13, innerR - 13), 90f to listOf((hubR + flatIn) / 2))) {
       val a = Math.toRadians(deg.toDouble())
-      for (r in listOf(hubR + 18, reach)) {
+      for (r in bolts) {
         val bx = hub.x + cos(a).toFloat() * r
         val by = hub.y + sin(a).toFloat() * r
         val bolt = Kit.circle(bx, by, 5f)
@@ -349,7 +328,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     }
     // The rim: leather, grip zones, stitching and the centre band.
     val rim = rimPath
-    pen.drop(c, dPath(outer, outerFlatY), 0f, 10f, 16f, Colors.alpha(Color.BLACK, 0.75f), under)
+    pen.drop(c, dPath(outer, outerFlatY), 0f, 10f, 16f, Colors.alpha(Color.BLACK, 0.75f), metalwork)
     val box = RectF(hub.x - outer, hub.y - outer, hub.x + outer, hub.y + outer)
     c.save()
     c.clipPath(pen.dev(rim))
@@ -420,16 +399,16 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   override val bodyPaths get() = listOf(podPath(0), podPath(1), deckPath)
   /**
    * The rim as a whole ring, without its flat: the wheel turns, and a ring is the one outline that
-   * holds at every angle. The glow follows the rim outside and inside; the spokes, hub and paddles
-   * are fittings.
+   * holds at every angle. The glow follows the rim outside and inside; the spokes and hub are
+   * fittings.
    */
   override val glowSurface: String get() = "wheel"
   override val glowPaths get() = bodyPaths + Path().apply { addCircle(hub.x, hub.y, outer, Path.Direction.CW); addCircle(hub.x, hub.y, innerR, Path.Direction.CCW) }
   /**
    * Inside the ring the hub, the spokes and the rim's flat bar stand on the glow; outside it the
-   * paddles, and the rim's top mark a point proud of the circle.
+   * rim's top mark, a point proud of the circle.
    */
-  override val standingOnGlow get() = listOf(paddlePath(0), paddlePath(1), Kit.circle(hub.x, hub.y, hubR)) + spokes +
+  override val standingOnGlow get() = listOf(Kit.circle(hub.x, hub.y, hubR)) + spokes +
     listOf(Kit.rect(RectF(hub.x - outer, outerFlatY - thick, hub.x + outer, hub.y + outer), 0f), Kit.rect(RectF(hub.x - 8, hub.y - outer - 1, hub.x + 8, hub.y - outer + thick + 1), 0f))
 
   override fun onDraw(c: Canvas) {
@@ -440,9 +419,14 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     drawSprite(c, sprite("pods", full, 0f) { cv, pen -> paintPods(cv, pen) })
     drawSprite(c, sprite("deck", full, 0f) { cv, pen -> paintDeck(cv, pen) })
     for (isGas in listOf(false, true)) {
-      val v = ((if (isGas) gas else brake) * 20).roundToInt() / 20f
-      val area = RectF(if (isGas) gasRect else brakeRect).apply { inset(-30f, -16f) }
-      drawSprite(c, sprite("pedal:$isGas:$v", area, 10f, slot = "pedal:$isGas", keep = 6) { cv, pen -> paintPedal(cv, pen, isGas, v) })
+      val slides = isGas && gasStays
+      // The slider follows the thumb in steps of about a pixel; a pedal only tips.
+      val steps = if (slides) 160f else 20f
+      val v = ((if (isGas) gas else brake) * steps).roundToInt() / steps
+      val held = slides && pedals.gasHeld
+      val off = slides && pedals.braking
+      val area = RectF(if (isGas) gasRect else brakeRect).apply { inset(-12f, -14f) }
+      drawSprite(c, sprite("pedal:$isGas:$v:$held:$off", area, 10f, slot = "pedal:$isGas", keep = 6) { cv, pen -> if (slides) paintGasSlider(cv, pen, v, held, off) else paintPedal(cv, pen, isGas, v) })
     }
     drawPressLight(c)
     val shift = instruments.shift
@@ -458,18 +442,16 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
       val center = keys[i].first
       drawSprite(c, sprite("key:$i:${keyDown[i]}", RectF(center.x - keyR, center.y - keyR, center.x + keyR, center.y + keyR), 16f) { cv, pen -> paintKey(cv, pen, i) })
     }
+    for (i in 0..1) drawSprite(c, sprite("end:$i:${endDown[i]}", endRect(i), 14f) { cv, pen -> paintEnd(cv, pen, i) })
+    drawSprite(c, sprite("dpad:${dirs.sorted()}", RectF(cross.x - arm, cross.y - arm, cross.x + arm, cross.y + arm), 16f) { cv, pen -> Kit.cross(cv, pen, cross, arm, theme, dirs) })
     // The wheel itself is the spinner's: it turns without this being redrawn.
     if (chaseAt >= 0) postInvalidateOnAnimation()
     else if (shift) postInvalidateDelayed(60)
   }
 
-  /** The wheel unturned, in this view's coordinates (the spinner turns it): paddles behind the rim, the rim and hub, Pro effects. */
+  /** The wheel unturned, in this view's coordinates (the spinner turns it): the rim and hub, Pro effects. */
   private fun drawWheel(c: Canvas) {
     if (scale <= 0f) return
-    for (i in 0..1) {
-      val down = paddleDown[i]
-      drawSprite(c, sprite("paddle:$i:$down", paddleBoxes[i], 22f) { cv, pen -> paintPaddle(cv, pen, i, down) })
-    }
     val fxOn = controlEffectsOn
     drawSprite(c, sprite("rim:$hubDown:$fxOn", RectF(hub.x - outer, hub.y - outer, hub.x + outer, hub.y + outer), 24f) { cv, pen -> paintWheel(cv, pen, hubDown, fxOn) })
   }
@@ -477,15 +459,13 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   private var rimOutline: Path? = null
   private var rimMeasure: PathMeasure? = null
   override fun laidOut() {
-    paddlePaths = List(2) { paddlePath(it) }
-    paddleBoxes = paddlePaths.map { Kit.box(it) }
     rimOutline = dPath(outer + 2, outerFlatY + 2).apply { transform(mapping) }
     rimMeasure = PathMeasure(rimOutline, true)
   }
 
-  /** The spinner: a square about the hub that holds the paddles at any turn, pivoting on the hub. */
+  /** The spinner: a square about the hub that holds the rim and its glow at any turn, pivoting on the hub. */
   override fun layoutParts() {
-    val reach = 280f
+    val reach = outer + 40
     val r = RectF(hub.x - reach, hub.y - reach, hub.x + reach, hub.y + reach).also { mapping.mapRect(it) }
     place(spinner, r.left.toInt(), r.top.toInt(), r.width().toInt(), r.height().toInt())
     val h = view(hub)
@@ -575,10 +555,10 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   }
 
   override fun reset() {
-    gas = 0.0
-    brake = 0.0
+    pedals.reset()
     keyDown.fill(false)
-    paddleDown.fill(false)
+    endDown.fill(false)
+    dirs = emptySet()
     startDown = false
     selectDown = false
     menuDown = false
@@ -590,19 +570,32 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     update()
   }
 
+  /** The game or its connection is gone: a gas that stays goes to zero, so it never comes on by
+   *  itself when the game goes on. */
+  internal fun dropGas() {
+    if (gas == 0.0) return
+    pedals.dropGas()
+    pedalLocked[1] = false
+    update()
+  }
+
+  /** The state again, after the game got a neutral controller in between. */
+  internal fun resend() = update()
+
   /**
    * Shows and sends the state. Steering alone (tilt, a rim drag) passes redraw = false: it only
-   * turns the spinner and updates the LCD gauges; pressed keys and pedals redraw the surface.
+   * turns the spinner and updates the LCD's gauge; pressed keys and pedals redraw the surface.
    */
   private fun update(redraw: Boolean = true) {
+    pedals.stays = gasStays
     when (clicks.update(steer)) {
       WheelClicks.Click.CENTRE -> haptics.tick()
       WheelClicks.Click.LOCK -> haptics.play(Haptics.Kind.EDGE)
       null -> {}
     }
-    fun q(v: Double) = Math.round(v * 20) / 20.0
-    screen.gauges = listOf(LCDScreen.Gauge(tr("STR"), q(steer), true), LCDScreen.Gauge(tr("BRK"), q(brake)), LCDScreen.Gauge(tr("GAS"), q(gas)))
-    screen.gaugeTag = if (settings.tiltSteering && lastAngle != null) tr("TILT") else tr("DRAG")
+    screen.gauges = listOf(LCDScreen.Gauge("", Math.round(steer * 20) / 20.0, true))
+    // Turning the phone steers and needs no word; only a phone that cannot says what to do.
+    screen.gaugeTag = if (settings.tiltSteering && (lastAngle != null || posed) && rimDrag == null) "" else tr("DRAG")
     spinner.rotation = wheelDegrees.toFloat()
     if (redraw) redraw()
     emit()
@@ -612,10 +605,11 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     val c = Controls()
     c.axes[0] = steer
     c.buttons[6] = brake
-    c.buttons[7] = gas
+    c.buttons[7] = pedals.sentGas
     keys.forEachIndexed { i, k -> c.buttons[k.second] = if (keyDown[i]) 1.0 else 0.0 }
-    c.buttons[4] = if (paddleDown[0]) 1.0 else 0.0
-    c.buttons[5] = if (paddleDown[1]) 1.0 else 0.0
+    c.buttons[4] = if (endDown[0]) 1.0 else 0.0
+    c.buttons[5] = if (endDown[1]) 1.0 else 0.0
+    for (i in dirs) c.buttons[i] = 1.0
     c.buttons[8] = if (selectDown) 1.0 else 0.0
     c.buttons[9] = if (startDown) 1.0 else 0.0
     c.at = inputAt
@@ -632,71 +626,75 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     return P(hub.x + (dx * cos(a) - dy * sin(a)).toFloat(), hub.y + (dx * sin(a) + dy * cos(a)).toFloat())
   }
 
-  private fun inside(path: Path, p: P): Boolean {
-    val b = Kit.box(path)
-    val region = Region()
-    region.setPath(path, Region(b.left.toInt() - 1, b.top.toInt() - 1, b.right.toInt() + 1, b.bottom.toInt() + 1))
-    return region.contains(p.x.toInt(), p.y.toInt())
-  }
-
   private val dashHits get() = geometry.dashHits(44 * resources.displayMetrics.density / scale)
-  private fun target(p: P): Target? {
-    keys.forEachIndexed { i, k -> if (hypot(p.x - k.first.x, p.y - k.first.y) < keyR + 14) return Target.Key(i) }
-    if (dashHits[2].contains(p)) return Target.Start
-    if (dashHits[1].contains(p)) return Target.Select
-    if (dashHits[0].contains(p)) return Target.Menu
-    if (dashHits[3].contains(p)) return Target.Centre
-    val w = onWheel(p)
-    for (i in 0..1) {
-      if (inside(paddlePaths[i], w) || (RectF(paddleBoxes[i]).apply { inset(-8f, -8f) }.contains(w.x, w.y) && hypot(w.x - hub.x, w.y - hub.y) > outer - 4)) return Target.Paddle(i)
-    }
+  private fun target(p: P): SurfaceTarget? = geometry.target(p, dashHits) {
     // Steering by tilt, the wheel ignores touches: a thumb resting on the rim must never freeze
     // the steering, and a brush of the hub must never move straight ahead.
-    if (!settings.tiltSteering || lastAngle == null) {
-      val d = hypot(w.x - hub.x, w.y - hub.y)
-      if (d < hubR + 10) return Target.Hub
-      if (d > innerR - 30 && d < outer + 22 && w.y < outerFlatY + 18) return Target.Rim
-    }
-    if (RectF(brakeRect).apply { inset(-28f, -26f) }.contains(p.x, p.y)) return Target.Brake
-    if (RectF(gasRect).apply { inset(-28f, -26f) }.contains(p.x, p.y)) return Target.Gas
-    return null
+    if (settings.tiltSteering && lastAngle != null) return@target null
+    val w = onWheel(p)
+    val d = hypot(w.x - hub.x, w.y - hub.y)
+    if (d < hubR + 10) SurfaceTarget.Hub
+    else if (d > innerR - 30 && d < outer + 22 && w.y < outerFlatY + 18) SurfaceTarget.Rim
+    else null
   }
 
   private fun pedalValue(p: P, rect: RectF): Double {
     val f = ((p.y - rect.top) / rect.height()).coerceIn(0f, 1f).toDouble()
     return 1.0 - f
   }
+  /** The gas under a thumb: the middle of the plate while it stays, the pedal's own way otherwise. */
+  private fun gasValue(p: P): Double =
+    if (gasStays) ((gasRect.bottom - PLATE / 2 - p.y) / (gasRect.height() - PLATE)).coerceIn(0f, 1f).toDouble() else pedalValue(p, gasRect)
 
-  private fun burstPaddle(i: Int) {
-    val box=paddleBoxes[i];val dx=box.centerX()-hub.x;val dy=box.centerY()-hub.y
-    val a=Math.toRadians(wheelDegrees)
-    pixelBurst(P(hub.x+(dx*cos(a)-dy*sin(a)).toFloat(),hub.y+(dx*sin(a)+dy*cos(a)).toFloat()),theme.controlAccent.firstOrNull() ?: Color.WHITE)
+  private fun burstEnd(i: Int) = endRect(i).let { pixelBurst(P(it.centerX(), it.centerY()), theme.controlAccent.firstOrNull() ?: Color.WHITE) }
+  private fun steerCross(p: P) {
+    val next = geometry.directions(p)
+    if (next == dirs) return
+    if ((next - dirs).isNotEmpty()) PressFeedback.press(context, Haptics.Kind.BUTTON)
+    dirs = next
   }
 
-  override fun touchDown(id: Int, p: P) {
-    val t = target(p) ?: return
+  override fun touchDown(id: Int, p: P) { press(id, target(p) ?: return, p) }
+  override fun draws(index: Int) = index in 0..9
+  override fun printedName(index: Int) = when (index) { 6 -> tr("BRAKE"); 7 -> tr("GAS"); else -> super.printedName(index) }
+  override fun pressKey(pointer: Int, index: Int) {
+    val t = when (index) { 4, 5 -> SurfaceTarget.End(index - 4); 6 -> SurfaceTarget.Brake; 7 -> SurfaceTarget.Gas; 8 -> SurfaceTarget.Select; 9 -> SurfaceTarget.Start; else -> SurfaceTarget.Key(keys.indexOfFirst { it.second == index }) }
+    if (t != SurfaceTarget.Gas) return press(pointer, t, P(brakeRect.centerX(), brakeRect.top))
+    if (targets.containsValue(t)) return
+    targets[pointer] = t
+    setPedal(true) { pedals.holdGas() }
+    update()
+  }
+  private fun press(id: Int, t: SurfaceTarget, p: P) {
     if (targets.containsValue(t)) return
     targets[id] = t
     when (t) {
-      is Target.Key -> { keyDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(keys[t.i].first,theme.buttons[colourPosition(keys[t.i].second)]) }
-      is Target.Paddle -> { paddleDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.SHOULDER); burstPaddle(t.i) }
-      Target.Start -> { startDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      Target.Select -> { selectDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      Target.Centre -> { centreDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      Target.Menu -> { menuDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      Target.Hub -> { hubDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      Target.Rim -> rimDrag = Drag(id, atan2(p.y - hub.y, p.x - hub.x), steer)
-      Target.Brake -> setPedal(false, pedalValue(p, brakeRect))
-      Target.Gas -> setPedal(true, pedalValue(p, gasRect))
+      is SurfaceTarget.Key -> { keyDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(keys[t.i].first,theme.buttons[colourPosition(keys[t.i].second)]) }
+      is SurfaceTarget.End -> { endDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.SHOULDER); burstEnd(t.i) }
+      SurfaceTarget.Cross -> steerCross(p)
+      SurfaceTarget.Start -> {
+        startDown = true; PressFeedback.press(context, Haptics.Kind.SMALL)
+        // A pause menu: the gas goes to zero, never on by itself when the game goes on.
+        if (gasStays) setPedal(true) { pedals.dropGas() }
+      }
+      SurfaceTarget.Select -> { selectDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
+      SurfaceTarget.Center -> { centreDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
+      SurfaceTarget.Menu -> { menuDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
+      SurfaceTarget.Hub -> { hubDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
+      SurfaceTarget.Rim -> rimDrag = Drag(id, atan2(p.y - hub.y, p.x - hub.x), steer)
+      SurfaceTarget.Brake -> setPedal(false) { pedals.pressBrake(pedalValue(p, brakeRect)) }
+      SurfaceTarget.Gas -> setPedal(true) { pedals.pressGas(gasValue(p)) }
+      SurfaceTarget.Fire, SurfaceTarget.Throttle, SurfaceTarget.Instrument -> {} // The flight stick's.
     }
     update()
   }
 
   override fun touchMove(id: Int, p: P) {
     when (targets[id] ?: return) {
-      Target.Brake -> setPedal(false, pedalValue(p, brakeRect))
-      Target.Gas -> setPedal(true, pedalValue(p, gasRect))
-      Target.Rim -> {
+      SurfaceTarget.Brake -> setPedal(false) { pedals.pressBrake(pedalValue(p, brakeRect)) }
+      SurfaceTarget.Gas -> setPedal(true) { pedals.pressGas(gasValue(p)) }
+      SurfaceTarget.Cross -> steerCross(p)
+      SurfaceTarget.Rim -> {
         val drag = rimDrag?.takeIf { it.id == id } ?: return
         val delta = Motion.wrapDegrees(Math.toDegrees((atan2(p.y - hub.y, p.x - hub.x) - drag.angle).toDouble()))
         steer = (drag.steer + delta / halfRange).coerceIn(-1.0, 1.0)
@@ -709,19 +707,21 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
 
   override fun touchUp(id: Int, p: P, cancelled: Boolean) {
     when (val t = targets.remove(id) ?: return) {
-      is Target.Key -> { keyDown[t.i] = false; haptics.play(Haptics.Kind.RELEASE) }
-      is Target.Paddle -> paddleDown[t.i] = false
-      Target.Start -> startDown = false
-      Target.Select -> selectDown = false
-      Target.Centre -> { centreDown = false; if (!cancelled) recenter() }
-      Target.Menu -> { menuDown = false; if (!cancelled) post { onMenu() } }
-      Target.Hub -> { hubDown = false; if (!cancelled) recenter() }
-      Target.Rim -> if (rimDrag?.id == id) {
+      is SurfaceTarget.Key -> { keyDown[t.i] = false; haptics.play(Haptics.Kind.RELEASE) }
+      is SurfaceTarget.End -> endDown[t.i] = false
+      SurfaceTarget.Cross -> dirs = emptySet()
+      SurfaceTarget.Start -> startDown = false
+      SurfaceTarget.Select -> selectDown = false
+      SurfaceTarget.Center -> { centreDown = false; if (!cancelled) recenter() }
+      SurfaceTarget.Menu -> { menuDown = false; if (!cancelled) post { onMenu() } }
+      SurfaceTarget.Hub -> { hubDown = false; if (!cancelled) recenter() }
+      SurfaceTarget.Rim -> if (rimDrag?.id == id) {
         rimDrag = null
         steer = if (settings.tiltSteering) tiltSteer else 0.0
       }
-      Target.Brake -> setPedal(false, 0.0)
-      Target.Gas -> setPedal(true, 0.0)
+      SurfaceTarget.Brake -> setPedal(false) { pedals.releaseBrake() }
+      SurfaceTarget.Gas -> setPedal(true) { pedals.releaseGas() } // The gas that stays keeps its level.
+      SurfaceTarget.Fire, SurfaceTarget.Throttle, SurfaceTarget.Instrument -> {}
     }
     update()
   }
@@ -731,9 +731,11 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
   }
 
   private val pedalLocked = BooleanArray(2)
-  private fun setPedal(isGas: Boolean, value: Double) {
+  /** Moves a pedal and lets the hand feel it: on, off, and full. */
+  private fun setPedal(isGas: Boolean, move: () -> Unit) {
     val old = if (isGas) gas else brake
-    if (isGas) gas = value else brake = value
+    move()
+    val value = if (isGas) gas else brake
     if ((old == 0.0) != (value == 0.0)) { if (value == 0.0) haptics.play(Haptics.Kind.RELEASE) else PressFeedback.press(context, Haptics.Kind.SHOULDER) }
     val i = if (isGas) 1 else 0
     if (value < .94) pedalLocked[i] = false
@@ -743,7 +745,7 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     }
   }
 
-  /** Presses a key, paddle, pedal or Start for a moment (accessibility and tests). */
+  /** Presses a key, a pedal or Start for a moment (accessibility and tests). */
   private fun pulse(press: () -> Unit, release: () -> Unit) {
     press()
     update()
@@ -754,10 +756,14 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     val out = keys.mapIndexed { i, (center, index) ->
       AccessItem(legend(index).spokenName, "wheel.button$index", RectF(center.x - keyR, center.y - keyR, center.x + keyR, center.y + keyR)) { pulse({ keyDown[i] = true; pixelBurst(center,theme.buttons[colourPosition(index)]) }, { keyDown[i] = false }) }
     }.toMutableList()
-    out.add(AccessItem(tr("Brake"), "wheel.brake", brakeRect) { pulse({ brake = 1.0 }, { brake = 0.0 }) })
-    out.add(AccessItem(tr("Gas"), "wheel.gas", gasRect) { pulse({ gas = 1.0 }, { gas = 0.0 }) })
-    out.add(AccessItem(tr("Shift down"), "wheel.paddle.left", paddleBoxes[0]) { pulse({ paddleDown[0] = true; burstPaddle(0) }, { paddleDown[0] = false }) })
-    out.add(AccessItem(tr("Shift up"), "wheel.paddle.right", paddleBoxes[1]) { pulse({ paddleDown[1] = true; burstPaddle(1) }, { paddleDown[1] = false }) })
+    out.addAll(crossItems("wheel.dpad") { pulse({ dirs = setOf(it) }, { dirs = emptySet() }) })
+    for (i in 0..1) out.add(AccessItem(if (i == 0) "L" else "R", if (i == 0) "wheel.l" else "wheel.r", endRect(i)) { pulse({ endDown[i] = true; burstEnd(i) }, { endDown[i] = false }) })
+    out.add(AccessItem(tr("Brake"), "wheel.brake", brakeRect) { pulse({ pedals.pressBrake(1.0) }, { pedals.releaseBrake() }) })
+    // The gas that stays goes on with one tap and off with the next, as the flight stick's throttle.
+    out.add(AccessItem(tr("Gas"), "wheel.gas", gasRect) {
+      if (gasStays) { pedals.pressGas(if (gas < 0.5) 1.0 else 0.0); pedals.releaseGas(); update() }
+      else pulse({ pedals.pressGas(1.0) }, { pedals.releaseGas() })
+    })
     out.add(AccessItem(tr("Centre the wheel"), "wheel.center", RectF(hub.x - hubR, hub.y - hubR, hub.x + hubR, hub.y + hubR)) { recenter() })
     out.add(AccessItem(if (selectDisconnects) tr("Disconnect") else if (selectCloses) tr("Close practice") else if (scanning) tr("Scan QR code") else tr("Select"), "wheel.select", dashHits[1].rect()) { pulse({ selectDown = true }, { selectDown = false }) })
     out.add(AccessItem(if (scansOnSelect) tr("Enter code") else tr("Start"), "wheel.start", dashHits[2].rect()) { pulse({ startDown = true }, { startDown = false }) })
@@ -766,19 +772,27 @@ class WheelSurface(context: Context) : DrawnSurface(context) {
     return out
   }
 
+  /** Captures: the wheel is held at a state, so its glass shows what it shows while the phone steers. */
+  private var posed = false
   /** Shows a state without touching (screenshots): steering -1..1, pedals 0..1, pressed keys by standard index. */
   fun pose(steering: Double, gasValue: Double, brakeValue: Double, pressed: List<Int> = emptyList()) {
+    posed = true
     steer = steering.coerceIn(-1.0, 1.0)
     tiltSteer = steer
-    gas = gasValue
-    brake = brakeValue
+    pedals.show(gasValue, brakeValue)
     keys.forEachIndexed { i, k -> keyDown[i] = k.second in pressed }
-    paddleDown[0] = 4 in pressed
-    paddleDown[1] = 5 in pressed
+    endDown[0] = 4 in pressed
+    endDown[1] = 5 in pressed
+    dirs = pressed.filter { it in 12..15 }.toSet()
     selectDown = 8 in pressed
     startDown = 9 in pressed
     menuDown = 16 in pressed
     centreDown = 10 in pressed
     update()
+  }
+
+  private companion object {
+    /** The height of the gas's sliding plate. */
+    const val PLATE = 84f
   }
 }

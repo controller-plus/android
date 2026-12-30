@@ -80,6 +80,8 @@ object FaceButtonLabels {
     if (set == FaceLabelSet.PLAYSTATION) return FaceLegend.of(own ?: listOf("A", "B", "X", "Y")[index], set)
     return FaceLegend.text(own ?: (if (set == FaceLabelSet.STANDARD) listOf("A", "B", "X", "Y") else listOf("B", "A", "Y", "X"))[index])
   }
+  /** What a gamepad prints on the buttons at the standard indices 4 to 9, in the player's language. */
+  fun printed(index: Int) = when (index) { 4 -> "L"; 5 -> "R"; 6 -> "L2"; 7 -> "R2"; 8 -> tr("SELECT"); 9 -> tr("START"); else -> "" }
   /** A game can name Flight's guarded key. With no full set, keep the translated FIRE key. */
   fun flightAction(set: FaceLabelSet, labels: List<String>?): FaceLegend? =
     if (labels?.size == 4) legend(0, set, labels) else null

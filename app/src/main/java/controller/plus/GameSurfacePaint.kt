@@ -14,6 +14,8 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
      *  are in the catalog), the game's words as it wrote them. English as before: "TIP: " and the tip. */
     fun tipLine(tip: String) = if (tip.isEmpty()) "" else tr("TIP: {0}", tip)
     data class LCD(val strip: Boolean, val glass: Box, val menu: P, val radius: Float, val quick: P? = null, val targetSize: Float = 44f)
+    /** The body all of a game's parts stand on. */
+    fun plate(box: Box): Path = Kit.rect(box.design().rect(), min(44f, min(box.w, box.h) / 2))
     fun lcdPadding(glass: Box) = max(8f, min(glass.h * .12f, glass.w * .06f))
     /** The bottom of the LCD meter's cells. Beside a timer in a strip's side column the timer's bar sits at mid-height,
      *  so the meter takes the bottom row under it (Ink Heist's drawing screen put its INK row on the bar). */
@@ -22,7 +24,8 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     fun lcdGeometry(r: Box, withMenu: Boolean = true, quick: JSONObject? = null): LCD {
       val strip=r.w>=r.h*1.6f;val minimum=quick?.optDouble("minimum",44.0)?.toFloat()?:44f
       val gear=if(!withMenu)0f else if(quick!=null)max(58f,minimum+8f) else min(58f,max(44f,if(strip)r.h*.62f else r.w*.3f));val cx=r.x+r.w-12-gear/2+4
-      return LCD(strip,if(strip||quick!=null)Box(r.x+12,r.y+12,r.w-24-gear,r.h-24)else Box(r.x+12,r.y+12,r.w-24,r.h-24-gear),
+      val edge=if(strip&&r.h<96)8f else 12f
+      return LCD(strip,if(strip||quick!=null)Box(r.x+12,r.y+edge,r.w-24-gear,r.h-edge*2)else Box(r.x+12,r.y+12,r.w-24,r.h-24-gear),
         if(quick!=null)P(cx,r.cy-minimum/2)else if(strip)P(cx,r.cy)else P(r.cx,r.y+r.h-12-gear/2+4),if(quick!=null)min(16f,minimum*.32f)else min(19f,gear*.34f),if(withMenu&&quick!=null)P(cx,r.cy+minimum/2)else null,minimum)
     }
     /** Touch targets of the round MENU and quick keys beside every LCD; `minimum` is the smallest target in design units. */
@@ -42,17 +45,28 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     }
     /** Wire colours are CSS RRGGBBAA, Android colours are AARRGGBB. */
     fun color(s: String): Int = if (s.length == 9) Color.parseColor("#" + s.substring(7) + s.substring(1, 7)) else Color.parseColor(s)
+    /** The LCD's room beside its text: a timer's and a meter's column in a strip. */
+    private fun statsWidth(g: LCD, n: JSONObject) = if (g.strip && g.glass.h <= 170 && (n.has("timer") || n.has("meter"))) min(g.glass.w * .26f, 190f) else 0f
+    private fun textWidth(g: LCD, n: JSONObject) = statsWidth(g, n).let { max(1f, g.glass.w - lcdPadding(g.glass) * 2 - it - if (it > 0) 16 else 0) }
+    /** A strip is one row: the word as large as the glass allows, its note beside it, the pages at the end. */
+    private fun oneRow(g: LCD, n: JSONObject) = g.strip && g.glass.h <= 170 && !n.optBoolean("entry")
     data class PageDot(val rect: Box, val selected: Boolean)
     fun pageDots(r: Box, n: JSONObject, menu: Boolean = true): List<PageDot> {
-      val geometry = lcdGeometry(r, menu); val g = geometry.glass
+      val geometry = lcdGeometry(r, menu, n.optJSONObject("quick")); val g = geometry.glass
       val pages = n.optJSONObject("pages") ?: return emptyList()
       val count = pages.optInt("count")
-      if (g.h > 170 || count <= 1) return emptyList()
-      val pad = lcdPadding(g)
-      val side = if (geometry.strip) min(g.w * .34f, 210f) else 0f
-      val textWidth = g.w - pad * 2 - side - if (geometry.strip) 10 else 0
-      val right = if (n.has("timer") || n.has("meter")) g.x + pad + textWidth else g.x + g.w - pad
-      return List(count) { PageDot(Box(right - (count - it) * 10, g.y + pad + 3, 6f, 6f), it == pages.optInt("index")) }
+      if (count <= 1) return emptyList()
+      val pad = lcdPadding(g); val width = textWidth(geometry, n)
+      val step = min(width * .3f, count * 14f) / count; val size = min(8f, step * .6f)
+      val right = g.x + pad + width; val y = if (oneRow(geometry, n)) g.cy - size / 2 else g.y + pad + 3
+      return List(count) { PageDot(Box(right - (count - it) * step, y, size, size), it == pages.optInt("index")) }
+    }
+    /** One size for all labels of a grid with pictures: the largest at which each fits its key on one line. */
+    fun gridLabel(keys: List<GameSurfaceModel.Key>, measure: (String, Float) -> Float): Float {
+      var size = 19f
+      for ((k, r) in keys) if (k.optString("label").isNotEmpty() && k.has("icon"))
+        while (size > 12 && measure(k.optString("label").uppercase(Locale.ROOT), size) > r.w - 16) size -= .5f
+      return size
     }
   }
   private var opacity = 1f
@@ -106,9 +120,11 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     while (s > minimum) { font(s, pixel); if (textPaint.measureText(word) <= width) return s; s-- }
     return minimum
   }
+  private fun measured(word: String, size: Float, pixel: Boolean): Float { font(size, pixel); return textPaint.measureText(word) }
+  fun gridLabel(keys: List<GameSurfaceModel.Key>) = gridLabel(keys) { word, size -> measured(word, size, false) }
   private fun wrapped(word: String, r: Box, size: Float, ink: Int, pixel: Boolean = false,
-                      maxLines: Int = Int.MAX_VALUE, align: String = "center", deboss: Boolean = false) {
-    val fitted = WrappedText.fit(word, r.w, r.h, size, maxLines, breakLongWords = true) { text, at -> font(at, pixel); textPaint.measureText(text) }
+                      maxLines: Int = Int.MAX_VALUE, align: String = "center", deboss: Boolean = false, least: Float? = null) {
+    val fitted = WrappedText.fit(word, r.w, r.h, size, maxLines, breakLongWords = true, least = least) { text, at -> measured(text, at, pixel) }
     val top = r.y + (r.h - fitted.height) / 2
     // Scale each line around its alignment origin, keeping the whole block inside its slot.
     fitted.lines.forEachIndexed { i, line ->
@@ -142,30 +158,17 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     textPaint.color = opacityColor(ink); c.drawText(word, 0f, 0f, textPaint); c.restore()
     return shown
   }
-  fun shell(layout: Layout, fit: ScreenFit) {
-    val w = fit.width; val h = fit.height; val body = Kit.rect(RectF(-4f, -4f, w + 4, h + 4), 0f)
-    linear(body, intArrayOf(t.bodyTop, t.bodyBottom), 0f, h)
-    radial(c, body, intArrayOf(color(if (t.id == "classic") "#ffffff38" else "#ffffff1a"), Color.TRANSPARENT), w / 2, h * .18f, w * .42f)
-    c.save(); c.clipPath(pen.dev(body))
+  fun shell(layout: Layout) {
+    // The gamepad's own body: the finish with its pattern, light and grain, black all round it.
+    Kit.body(c, pen, plate(layout.plate), t, under = emptyList())
     var seed = 7
     fun next(n: Float): Float { seed = seed * 1664525 + 1013904223; return ((seed.toLong() and 0xffffffffL) % 10000) / 10000f * n }
-    repeat(2600) { val x = next(w); val y = next(h); rect(x, y, 1.4f, 1.4f, color(if (it % 2 == 1) "#ffffff09" else "#00000009")) }
-    if (t.id == "crystal") repeat(52) {
-      var x = next(w); var y = next(h); val p = Path().apply { moveTo(x, y) }
-      repeat(3) { j -> if (j % 2 == 1) x += next(120f) - 60 else y += next(90f) - 45; p.lineTo(x, y) }
-      stroke(c, p, color("#bfe8ff29"), 2f); fill(circle(x, y, 3f), color("#bfe8ff38"))
-    }
-    val grip = min(150f, fit.side + 70)
-    for (left in listOf(true, false)) gradient(c, rr(Box(if (left) 0f else w - grip, 0f, grip, h), 0f), intArrayOf(color("#00000029"), Color.TRANSPARENT), if (left) 0f else w, 0f, if (left) grip else w - grip, 0f)
-    c.restore()
-    val edge = rr(Box(2f, 2f, w - 4, h - 4), max(4f, fit.corner))
-    inner(edge, 6f, 5f, t.rimLight); inner(edge, 10f, -6f, color("#00000052"))
-    for ((node, r, _, menu) in layout.parts) when (node.optString("type")) {
+    for (part in layout.parts) { val (node, r, _, menu) = part; when (node.optString("type")) {
       "lcd" -> {
         val bezel = rr(r, 18f); linear(bezel, intArrayOf(shade(t.bezel, .25f), t.bezel, shade(t.bezel, -.25f)), r.y, r.h); inner(bezel, 4f, 3f, color("#00000099"))
         val g = rr(lcdGeometry(r, menu, node.optJSONObject("quick")).glass, 7f); fill(g, t.lcdBack); inner(g, 5f, 2f, color("#000000aa"))
       }
-      "keys" -> { val tray = GameSurfaceModel.keyTray(node, r, layout.minimumKey); recess(rr(tray, if (node.optString("shape") == "round") min(30f, tray.w / 2) else 22f), t.dpadRecess, tray.y, tray.h) }
+      "keys" -> { val tray = layout.keyTray(part); recess(rr(tray, if (node.optString("shape") == "round") min(30f, tray.w / 2) else 22f), t.dpadRecess, tray.y, tray.h) }
       "keyboard" -> recess(rr(r, 22f), t.dpadRecess, r.y, r.h)
       "trackpad" -> {
         recess(rr(r,24f),shade(t.dpadRecess,-.1f),r.y,r.h,1.2f)
@@ -184,13 +187,14 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
         repeat(ceil(r.w * r.h / 60).toInt().coerceAtLeast(0)) { rect(r.x + next(r.w), r.y + next(r.h), 1.2f, 1.2f, color(if (it % 2 == 1) "#ffffff30" else "#8a6d3a12")) }; c.restore()
         inner(sheet, 6f, 2f, color("#5a46262e")); stroke(c, sheet, color("#e3d6bb"), 1f)
       }
-    }
+    } }
   }
-  private fun light(k: Int) = (Color.red(k) * 299 + Color.green(k) * 587 + Color.blue(k) * 114) / 1000 > 165
-  fun key(k: JSONObject, r: Box, shape: String, down: Boolean, selected: Boolean = false) {
+  private fun light(k: Int) = LookContrast.light(k)
+  /** [labelSize]: the size every label of the key's grid has ([gridLabel]), so neighbours never differ. */
+  fun key(k: JSONObject, r: Box, shape: String, down: Boolean, selected: Boolean = false, labelSize: Float = 0f) {
     c.save()
     val oldOpacity = opacity
-    if (k.optBoolean("disabled")) opacity *= .42f
+    if (k.optBoolean("disabled")) opacity *= if (k.optString("label").isEmpty()) .42f else .68f
     val cx = r.cx; val cy = r.cy
     if (shape == "round") {
       val radius = min(r.w, r.h) / 2; val p = circle(cx, cy, radius)
@@ -213,6 +217,10 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
       if(k.optBoolean("disabled") && k.optString("label").isEmpty() && !k.has("icon") && !k.has("image")) {
         val well=rr(Box(r.x+3,r.y+3,r.w-6,r.h-6),min(14f,r.w*.14f))
         fill(well,shade(t.rubber,-.5f));inner(well,5f,3f,color("#000000bb"));stroke(c,well,color("#ffffff22"),1f)
+        opacity=oldOpacity;c.restore();return
+      }
+      if(k.optBoolean("fill")&&k.has("color")&&!k.has("image")) {
+        rubberKey(k,r,down,selected,labelSize)
         opacity=oldOpacity;c.restore();return
       }
       val bezel=rr(r,min(16f,r.w*.16f));val inset=max(5f,r.w*.075f)
@@ -274,16 +282,41 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     } else {
       val radius = if (shape == "tile") 16f else min(12f, min(r.w, r.h) * .22f); val p = rr(r, radius)
       if (selected) stroke(c, rr(Box(r.x - 4, r.y - 4, r.w + 8, r.h + 8), radius + 4), color("#ffc94a"), 3f, color("#ffc94a"), 10f)
-      val base = shade(k.optString("color").takeIf { it.isNotEmpty() }?.let { color(it) } ?: t.bumper, if (down) -.22f else 0f)
+      // A key in its own colour is glossy like the face buttons; one that cannot be pressed now loses it.
+      val candy = k.optString("color").takeIf { it.isNotEmpty() && !k.optBoolean("disabled") }?.let { color(it) }
+      val base = shade(candy ?: t.bumper, if (down) -.22f else 0f)
       drop(p, if (down) 2f else 6f, if (down) 1f else 4f, color("#00000080")); if (down) c.translate(0f, 3 * pen.s)
-      linear(p, intArrayOf(shade(base, .16f), base, shade(base, -.14f)), r.y, r.h)
-      inner(p, 2f, 2f, color(if (down) "#ffffff1f" else "#ffffff8c")); inner(p, 4f, -3f, color("#00000033"))
-      val ink = if (k.has("color")) { if (light(base)) color("#2a2410") else Color.WHITE } else t.print
+      if (candy != null) {
+        linear(p, intArrayOf(shade(base, .3f), base, shade(base, -.26f)), r.y, r.h)
+        inner(p, 5f, -3f, color("#00000059")); stroke(c, p, shade(base, -.45f), 1.4f)
+        val gloss = rr(Box(r.x + 6, r.y + 4, r.w - 12, r.h * .4f), radius * .8f)
+        linear(gloss, intArrayOf(color(if (down) "#ffffff30" else "#ffffff73"), color("#ffffff00")), r.y + 4, r.h * .4f)
+      } else {
+        linear(p, intArrayOf(shade(base, .16f), base, shade(base, -.14f)), r.y, r.h)
+        inner(p, 2f, 2f, color(if (down) "#ffffff1f" else "#ffffff8c")); inner(p, 4f, -3f, color("#00000033"))
+      }
+      val ink = if (candy != null) { if (light(base)) color("#2a2410") else Color.WHITE } else t.print
       if (k.has("icon")) glyph(k.optString("icon"), cx, cy, min(r.w, r.h) * .5f, ink)
-      else wrapped(k.optString("label"), Box(r.x+r.w*.09f,r.y+r.h*.12f,r.w*.82f,r.h*.76f),min(r.h*.46f,if(shape=="tile")28f else 26f),ink,maxLines=2,deboss=!k.has("color"))
+      else wrapped(k.optString("label"), Box(r.x+r.w*.09f,r.y+r.h*.12f,r.w*.82f,r.h*.76f),min(r.h*.46f,if(shape=="tile")36f else 32f),ink,maxLines=2,deboss=!k.has("color"))
     }
     opacity = oldOpacity
     c.restore()
+  }
+  /** A dark rubber key. Its picture says the kind in colour; the whole key lights up while what it
+   *  stands for is on, so colour always means something. */
+  private fun rubberKey(k: JSONObject, r: Box, down: Boolean, selected: Boolean, labelSize: Float) {
+    val lit = color(k.optString("color")); val d = t.dpad; val cap = rr(r, min(16f, min(r.w, r.h) * .17f))
+    val ink = if (selected) { if (light(lit)) color("#1d1a24") else Color.WHITE } else color(if (light(d)) "#26232c" else "#f3efe6")
+    if (selected) drop(cap, 16f, 0f, lit)
+    drop(cap, if (down) 2f else 6f, if (down) 1f else 4f, color("#000000a6")); if (down) c.translate(0f, 3 * pen.s)
+    linear(cap, if (selected) intArrayOf(shade(lit, .32f), lit, shade(lit, -.28f)) else intArrayOf(shade(d, if (down) .2f else .7f), shade(d, .15f), shade(d, -.05f)), r.y, r.h)
+    inner(cap, 2.5f, 2f, color(if (down) "#ffffff1f" else "#ffffff4d")); inner(cap, 4f, -3f, color("#00000073"))
+    val label = k.optString("label").uppercase(Locale.ROOT); val words = label.isNotEmpty(); val icon = k.has("icon")
+    if (icon) glyph(k.optString("icon"), r.cx, if (words) r.y + r.h * .37f else r.cy, min(r.w * .42f, r.h * if (words) .42f else .52f),
+      if (selected) ink else LookContrast.legible(lit, d, ink), monochrome = selected)
+    if (words) wrapped(label, if (icon) Box(r.x + 6, r.y + r.h * .64f, r.w - 12, r.h * .29f) else Box(r.x + 8, r.y + 8, r.w - 16, r.h - 16),
+      if (icon) (if (labelSize > 0) labelSize else 16f) else min(24f, r.h * .3f), ink, maxLines = if (icon) 1 else 2)
+    badge(k, r.cx, r.y + 2, r.w - 14, r.h * .8f)
   }
   private fun glyph(icon: String, cx: Float, cy: Float, s: Float, ink: Int, monochrome: Boolean = false) {
     val p = Path(); var width = max(2f, s * .16f)
@@ -415,7 +448,7 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     drop(p,if(down) 2f else 5f,if(down) 1f else 3.5f,color("#00000080"))
     linear(p,intArrayOf(shade(base,.3f),base,shade(base,-.2f)),at.y-r,r*2)
     inner(p,2f,2f,alpha(Color.WHITE,if(down) .1f else .35f))
-    Kit.gear(c,pen,at.x,at.y,r,if(r<=16f){if(light(t.rubber))color("#2a2410")else color("#f4f0ff")}else shade(t.print,.25f)); c.restore()
+    Kit.gear(c,pen,at.x,at.y,r,if(r<=17f){if(light(t.rubber))color("#2a2410")else color("#f4f0ff")}else shade(t.print,.25f)); c.restore()
   }
   data class Live(val turn: JSONObject?, val blink: Boolean, val entry: List<String>?, val slots: Int?, val tip: String, val seconds: Double?, val flash: JSONObject?, val flashAge: Float)
   private fun tone(s: String) = when (s) { "good" -> color("#1d6b2a"); "bad" -> color("#8a1d16"); "alert" -> color("#8a5a00"); else -> t.lcdInk }
@@ -464,30 +497,38 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     // A game's own title and a player's name are capitalised as before; the app's words come capitalised in the player's language.
     val title=n.optString("title").takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT) ?: live.turn?.let { if(it.optBoolean("you")) L10n.upper(tr("YOUR TURN")) else it.optString("name").uppercase(Locale.ROOT).let { name -> if(name.isEmpty()) L10n.upper(tr("PLAYER'S TURN")) else tr("{0}'S TURN",name) } } ?: ""
     val large=g.h>170;val timer=n.optJSONObject("timer");val meter=n.optJSONObject("meter");val stats=timer!=null||meter!=null
-    val side=if(strip&&!large&&stats)min(g.w*.3f,180f)else 0f
-    val textWidth=max(1f,g.w-pad*2-side-if(side>0)12 else 0)
-    val small=min(if(large)16f else 12f,g.h*.15f)
-    val titleRoom=textWidth-(titleX-g.x-pad)-(if(large&&timer!=null)110 else 0)-(n.optJSONObject("pages")?.let{min(textWidth*.3f,it.optInt("count")*10f+10)}?:0f)
+    val side=statsWidth(geometry,n);val textWidth=textWidth(geometry,n)
+    val small=min(if(large)20f else 14f,g.h*.2f)
+    val pageRoom=n.optJSONObject("pages")?.let{min(textWidth*.3f,it.optInt("count")*14f+10)}?:0f
+    val titleRoom=textWidth-(titleX-g.x-pad)-(if(large&&timer!=null)130 else 0)-pageRoom
     wrapped(title,Box(titleX,g.y+pad-2,max(1f,titleRoom),small*1.2f),small,ink,pixel=true,maxLines=1,align="left")
-    n.optJSONObject("pages")?.let { pages ->
-      val count=pages.optInt("count");if(count>1) {val space=min(textWidth*.3f,count*10f);val step=space/count;val size=min(6f,step*.6f);val right=g.x+pad+textWidth
-        repeat(count){rect(right-(count-it)*step,g.y+pad+3,size,6f,if(it==pages.optInt("index"))ink else alpha(ink,64/255f))}}
-    }
+    val row=oneRow(geometry,n)
+    for((dot,on) in pageDots(r,n,menu))rect(dot.x,dot.y,dot.w,dot.h,if(on)ink else alpha(ink,.25f))
     val sub=n.optString("sub").ifEmpty{tipLine(live.tip)}
-    val subHeight=if(sub.isNotEmpty())min(small*2.4f,g.h*.24f)else 0f
-    val stacked=side==0f&&!large;val timerSize=min(26f,g.h*if(stacked).14f else .25f);val barHeight=max(3f,min(6f,g.h*.06f))
+    val subHeight=if(sub.isNotEmpty()&&!row)min(small*2.4f,g.h*.24f)else 0f
+    val stacked=side==0f&&!large;val timerSize=if(side>0)min(38f,g.h*.44f)else min(26f,g.h*if(stacked).14f else .25f);val barHeight=max(3f,min(6f,g.h*.06f))
     val timerBlock=if(timer!=null)timerSize*1.4f+barHeight+6 else 0f;val meterBlock=if(meter!=null)small*1.3f+4 else 0f
     val bottomStats=if(stacked)timerBlock+meterBlock else if(large&&stats)30f else 0f
-    val statsTop=g.y+g.h-pad-bottomStats;val mainTop=g.y+pad+small*1.2f+5;val subTop=g.y+g.h-pad-bottomStats-subHeight
-    val mainHeight=max(1f,subTop-mainTop-if(sub.isNotEmpty())5 else 0);val mainSize=max(12f,min(if(large)78f else 34f,g.h*if(large).2f else .34f))
+    val statsTop=g.y+g.h-pad-bottomStats
+    val mainTop=if(title.isEmpty()&&!large)g.y+pad*.6f else g.y+pad+small*1.2f+3;val subTop=g.y+g.h-(if(row)pad*.6f else pad)-bottomStats-subHeight
+    val mainHeight=max(1f,subTop-mainTop-if(sub.isNotEmpty()&&!row)5 else 0);val mainSize=max(12f,if(large)min(100f,g.h*.3f)else min(48f,mainHeight*.98f))
+    // A long name goes down to the size it always had before its letters are made narrower.
+    val least=(if(large)min(78f,g.h*.2f)else min(34f,g.h*.34f))*.6f
+    val text=n.optString("text").uppercase(Locale.ROOT);val textInk=tone(n.optString("tone"))
     if(n.optBoolean("entry")&&live.entry!=null)entry(g.x+pad,mainTop+mainHeight/2,textWidth,min(mainSize,mainHeight*.8f),live.entry,live.slots,ink,live.blink)
-    else wrapped(n.optString("text").uppercase(Locale.ROOT),Box(g.x+pad,mainTop,textWidth,mainHeight),mainSize,tone(n.optString("tone")),pixel=true,align=if(large)"center"else"left")
-    if(sub.isNotEmpty())wrapped(sub.uppercase(Locale.ROOT),Box(g.x+pad,subTop,textWidth,subHeight),small,ink,pixel=true,maxLines=2,align=if(large)"center"else"left")
+    else if(row) {
+      val whole=textWidth-pageRoom
+      val main=if(sub.isEmpty())whole else if(text.isEmpty())0f else min(measured(text,mainSize,true),whole*.62f);val note=whole-main-if(main>0)22 else 0
+      if(main>0)wrapped(text,Box(g.x+pad,mainTop,main+1,mainHeight),mainSize,textInk,pixel=true,align="left",least=least)
+      if(sub.isNotEmpty()&&note>90)wrapped(sub.uppercase(Locale.ROOT),Box(g.x+pad+whole-note,mainTop,note,mainHeight),if(main>0)13f else 20f,ink,pixel=true,maxLines=3,align="left")
+    }
+    else wrapped(text,Box(g.x+pad,mainTop,textWidth,mainHeight),mainSize,textInk,pixel=true,align=if(large)"center"else"left",least=least)
+    if(sub.isNotEmpty()&&!row)wrapped(sub.uppercase(Locale.ROOT),Box(g.x+pad,subTop,textWidth,subHeight),small,ink,pixel=true,maxLines=2,align=if(large)"center"else"left")
     if(timer!=null) {
       val seconds=live.seconds?:timer.optDouble("left");val left=ceil(seconds).toInt();val low=left in 1..10
       val sx=if(side>0)g.x+g.w-pad-side else g.x+pad;val sw=if(side>0)side else g.w-pad*2
       val ty=if(large)g.y+pad+10 else if(side>0)g.y+pad+g.h*.16f else statsTop+timerSize*.6f
-      if(!low||live.blink)label(time(left),if(large)g.x+g.w-pad else if(side>0)sx+sw else sx+sw/2,ty,if(large)min(30f,g.h*.25f)else timerSize,if(low)tone("bad")else ink,if(large||side>0)"right"else"center",true,if(large)100f else sw)
+      if(!low||live.blink)label(time(left),if(large)g.x+g.w-pad else if(side>0)sx+sw else sx+sw/2,ty,if(large)min(40f,g.h*.25f)else timerSize,if(low)tone("bad")else ink,if(large||side>0)"right"else"center",true,if(large)130f else sw)
       segments(sx,if(large)g.y+g.h-pad-6 else if(side>0)g.y+g.h*.5f else statsTop+timerSize*1.4f,sw,barHeight,min(1f,(seconds/timer.optDouble("total")).toFloat()),ink,14)
     }
     if(meter!=null) {
@@ -534,7 +575,7 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     var x=g.x-g.h
     while(x<g.x+g.w){val p=Path().apply{moveTo(x,g.y+g.h);lineTo(x+g.h,g.y)};stroke(c,p,alpha(ink,31/255f),3f);x+=14}
     val size=max(11f,min(22f,g.h*.12f));glyph("eye",g.cx,g.cy-size*1.3f,size*1.6f,ink)
-    label(cover.uppercase(Locale.ROOT),g.cx,g.cy+size*.6f,size,ink,pixel=true,maxWidth=g.w-30)
+    wrapped(cover.uppercase(Locale.ROOT),Box(g.x+15,g.cy,g.w-30,g.h*.35f),size,ink,pixel=true)
     var y=g.y;while(y<g.y+g.h){rect(g.x,y,g.w,.65f,color("#0000000c"));y+=2};c.restore()
   }
   fun trackpadTouches(r:Box,touches:List<P>,dragging:Boolean) {
@@ -543,5 +584,9 @@ internal class GameSurfacePaint(private val c: Canvas, private val pen: Pen, pri
     for(p in touches)radial(c,circle(p.x,p.y,38f),intArrayOf(alpha(k,85/255f),alpha(k,0f)),p.x,p.y,38f)
     c.restore()
   }
-  fun turnGlow(fit:ScreenFit,k:String,phase:Float) {val a=.35f+.35f*(.5f+.5f*sin(phase));inner(rr(Box(2f,2f,fit.width-4,fit.height-4),max(4f,fit.corner)),18f,0f,alpha(color(k),a))}
+  /** Whose turn it is: the body's edge in that player's colour. */
+  fun turnGlow(layout:Layout,k:String,phase:Float) {
+    val edge=plate(layout.plate);val lit=alpha(color(k),.55f+.35f*(.5f+.5f*sin(phase)))
+    inner(edge,14f,0f,lit);stroke(c,edge,lit,3f)
+  }
 }

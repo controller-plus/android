@@ -35,6 +35,10 @@ class LCDMenu(
   val key: String = title,
   var back: (() -> Unit)? = null,
 ) {
+  /** A question with its answers: no count beside it, and no OPEN beside an answer. */
+  var asks = false
+  /** The main menu's first page, whose bar shows the app's version. */
+  var isMain = false
   enum class Tone { NORMAL, PRIMARY, DANGER, PRO }
   class Row(
     val title: String,
@@ -225,9 +229,8 @@ class LCDPrompt(
 internal object MenuBar {
   /** Read once: [AppVersion.name] is a build constant, so drawing never looks it up again. */
   val versionTag: String by lazy { "v" + AppVersion.name }
-  /** The main menu, never a computer that happens to be called "Menu": only the main menu has a
-   *  Version row. */
-  fun showsVersion(m: LCDMenu) = m.key == "Menu" && m.rows.any { it.key == "Version" }
+  /** The main menu's first page, never one of its lists or a computer that happens to be called "Menu". */
+  fun showsVersion(m: LCDMenu) = m.isMain
   /** What a screen reader adds after the main menu's row, in the existing "Version" words. */
   fun spoken(versionWord: String) = versionWord + " " + AppVersion.name
   /**
@@ -832,18 +835,22 @@ class LCDScreen(context: Context) : View(context) {
     val pad = w * 0.05f
     val signed = list.filter { it.signed }
     val plain = list.filter { !it.signed }
-    val rows = 1 + signed.size + if (plain.isEmpty()) 0 else 1
+    val header = if (connection.isEmpty()) 1 else 2
+    val rows = header + signed.size + if (plain.isEmpty()) 0 else 1
     val rowH = h / rows
-    val label = max(7 * density,rowH * 0.42f)
+    val label = max(7 * density,rowH * if (rows <= 3) 0.5f else 0.42f)
     font(label,false)
     val tagWidth=if(gaugeTag.isEmpty())0f else min(w*.3f,text.measureText(L10n.upper(gaugeTag))+4*density)
     val nameRight=w-pad-if(tagWidth>0)tagWidth+4*density else 0f
-    drawWrapped(c,shownPlayer,RectF(pad,0f,nameRight,rowH),label*1.1f)
+    // The player and the connection start where the bars do; right to left they start at the right.
+    val start=if(L10n.rtl)Paint.Align.RIGHT else Paint.Align.LEFT
+    drawFit(c,shownPlayer,RectF(pad,0f,nameRight,rowH),label*1.1f,start)
     if(gaugeTag.isNotEmpty())drawWrapped(c,L10n.upper(gaugeTag),RectF(w-pad-tagWidth,0f,w-pad,rowH),label,bold=false)
+    if(header==2)drawFit(c,L10n.upper(connection),RectF(pad,rowH,w-pad,rowH*2),label,start)
     fun bar(g: Gauge, frame: RectF) {
       font(label)
-      val labelW = max(frame.width() * if (g.signed) 0.2f else 0.3f,text.measureText(L10n.upper(g.label)) + 4 * density)
-      drawLine(c, L10n.upper(g.label), RectF(frame.left, frame.top, frame.left + labelW, frame.bottom), label)
+      val labelW = if (g.label.isEmpty()) 0f else max(frame.width() * if (g.signed) 0.2f else 0.3f,text.measureText(L10n.upper(g.label)) + 4 * density)
+      if (labelW > 0) drawLine(c, L10n.upper(g.label), RectF(frame.left, frame.top, frame.left + labelW, frame.bottom), label)
       val track = RectF(frame.left + labelW, frame.centerY() - frame.height() * 0.24f, frame.right, frame.centerY() + frame.height() * 0.24f)
       val count = if (g.signed) 21 else 12
       val gap = max(1.5f * density, track.width() * 0.012f)
@@ -864,7 +871,7 @@ class LCDScreen(context: Context) : View(context) {
       }
       fill.clearShadowLayer()
     }
-    var y = rowH
+    var y = rowH * header
     for (g in signed) {
       bar(g, RectF(pad, y, w - pad, y + rowH))
       y += rowH
@@ -935,6 +942,12 @@ class LCDScreen(context: Context) : View(context) {
     val pad = w * 0.06f
     val name = shownPlayer
     val route = L10n.upper(connection)
+    // A wide, low glass (the flight stick's dash) has room for two lines, and both are large.
+    if (w > h * 3) {
+      drawWrapped(c, name, RectF(pad, h * .08f, w - pad, h * .54f), h * .36f)
+      drawWrapped(c, route, RectF(pad, h * .56f, w - pad, h * .88f), h * .2f)
+      return
+    }
     drawWrapped(c, name, RectF(pad, h * 0.06f, w - pad, h * 0.42f), h * .2f)
     drawWrapped(c, route, RectF(pad, h * 0.43f, w - pad, h * 0.69f), h * .115f)
     // The third line: the app's hint in its language's capitals, the computer's or game's in English ones.
@@ -1064,7 +1077,7 @@ class LCDScreen(context: Context) : View(context) {
     // being small.
     val size=min(l*.52f,(w-pad*2)/17);val footer=h-l*2.1f
     fill.color=style.ink;c.drawRect(0f,0f,w,l,fill)
-    val heading="${m.shownTitle} ${m.cursor+1}/${m.rows.size}"
+    val heading=if(m.asks)m.shownTitle else "${m.shownTitle} ${m.cursor+1}/${m.rows.size}"
     if(MenuBar.showsVersion(m)) {
       val small=size*.82f;val rtl=L10n.rtl;font(small,false)
       val (head,tag)=MenuBar.slots(pad,w-pad,text.measureText(MenuBar.versionTag)+2,8*density,rtl)
@@ -1100,7 +1113,7 @@ class LCDScreen(context: Context) : View(context) {
       val r=RectF(0f,y,w,y+l);rowRects[index]=r
       val selected=index==m.cursor;val ink=if(selected)style.back else style.ink
       if(selected){fill.color=style.ink;c.drawRect(2*density,y+density,w-10*density,y+l-density,fill)}
-      val value=row.shownValue()?:tr("OPEN")
+      val value=row.shownValue()?:if(m.asks)"" else tr("OPEN")
       val shown=if(selected&&row.adjustable)"‹ $value ›" else value
       val right=w-pad-10*density;val room=right-pad;val gap=8*density
       font(size*.92f,false);val vw=min(text.measureText(shown)+2,(room-gap)*.44f)

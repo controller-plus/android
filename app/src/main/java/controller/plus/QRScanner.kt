@@ -18,8 +18,9 @@ import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import kotlin.math.*
 
-/** [onProblem] gets the status to show, and null once the camera works again; [onNote] a line for the report. */
-class QRScanner(private val activity:Activity,private val onProblem:(String?)->Unit={},private val onNote:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:(()->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
+/** [onProblem] gets the status to show, and null once the camera works again; [onNote] a line for the report.
+ *  [onDesktop] opens the way to a computer over the camera, which stops reading until its `back` is called. */
+class QRScanner(private val activity:Activity,private val onProblem:(String?)->Unit={},private val onNote:(String)->Unit={},private val onReport:()->Unit={},private val onDesktop:((back:()->Unit)->Unit)?=null,private val onShare:(()->Unit)?=null,private val onCode:((String)->Unit)?=null,private val onScan:(String)->Unit):Dialog(activity,android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen),TextureView.SurfaceTextureListener {
  private val thread=HandlerThread("tap-qr").apply{start()};private val worker=Handler(thread.looper);private val main=Handler(Looper.getMainLooper())
  // The camera belongs to the worker thread: opened, configured and closed there.
  private var camera:CameraDevice?=null;@Volatile private var capture:CameraCaptureSession?=null;private var reader:ImageReader?=null;@Volatile private var found=false;private var lastScan=0L
@@ -28,7 +29,7 @@ class QRScanner(private val activity:Activity,private val onProblem:(String?)->U
  /** Since when Android has refused the camera (0 while it works), and whether S4 says so already: [refused]. */
  private var refusedAt=0L;private var told=false
  private val again=Runnable{if(wanted)wake()}
- /** ENTER CODE is open over the scanner: the camera stops reading until it comes back. */
+ /** ENTER CODE or the way to a computer is open over the scanner: the camera stops reading until it comes back. */
  @Volatile private var paused=false;@Volatile private var repeating:CaptureRequest?=null
  private val preview=TextureView(activity)
  /**
@@ -54,7 +55,7 @@ class QRScanner(private val activity:Activity,private val onProblem:(String?)->U
  override fun onCreate(state:Bundle?){
    super.onCreate(state)
    preview.surfaceTextureListener=this
-   val screen=ScannerConsole(look,preview,message,{dismiss()},{dismiss();onReport()},onDesktop,onShare,onCode?.let{{enterCode()}})
+   val screen=ScannerConsole(look,preview,message,{dismiss()},{dismiss();onReport()},onDesktop?.let{open->{pause();open(::unpause)}},onShare,onCode?.let{{enterCode()}})
    console=screen
    setContentView(screen)
    window?.apply {
@@ -102,9 +103,12 @@ class QRScanner(private val activity:Activity,private val onProblem:(String?)->U
  private fun enterCode(){
    val joined=onCode?:return
    if(found)return
-   paused=true;runCatching{capture?.stopRepeating()}
-   codePanel=JoinCodePanel(activity,{paused=false;resume()}){link->found=true;dismiss();joined(link)}.apply{show()}
+   pause()
+   codePanel=JoinCodePanel(activity,::unpause){link->found=true;dismiss();joined(link)}.apply{show()}
  }
+ /** Another page is over the camera: nothing is read until it closes. */
+ private fun pause(){paused=true;runCatching{capture?.stopRepeating()}}
+ private fun unpause(){paused=false;resume()}
  /** ENTER CODE over this scanner: it closes with the scanner (a link from the phone's camera closes both). */
  private var codePanel:JoinCodePanel?=null
  /** ENTER CODE is open over the camera. */

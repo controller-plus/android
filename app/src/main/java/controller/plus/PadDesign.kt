@@ -550,17 +550,7 @@ data class PadLayout(
   fun bodyPath() = contourPath(::traceBody)
   fun outlinePath() = bodyPath()
 
-  fun dpadPath(arm: Float = dpadArm, c: P = dpad): Path {
-    val a = arm
-    val h = a * 0.355f
-    val k = h * 0.32f
-    val pts = listOf(
-      -h to -a, h to -a, h to -h, a to -h, a to h, h to h,
-      h to a, -h to a, -h to h, -a to h, -a to -h, -h to -h,
-    ).map { P(c.x + it.first, c.y + it.second) }
-    val radii = List(12) { i -> if (i in listOf(2, 5, 8, 11)) k * 0.8f else k }
-    return roundedPolygon(pts, radii)
-  }
+  fun dpadPath(arm: Float = dpadArm, c: P = dpad): Path = Kit.crossPath(c, arm)
 
   fun pill(c: P, length: Float, thickness: Float, angleDeg: Float): Path {
     val p = Path()
@@ -833,12 +823,6 @@ object Fonts {
   private val rounded = HashMap<Int, Typeface>()
   private var pixelRegular: Typeface? = null
   private var pixelBold: Typeface? = null
-  private var remoteFace: Typeface? = null
-  /** Same DM Sans face and synthesized bold as the browser's Text font. */
-  fun remoteLegend():Typeface = remoteFace ?: run {
-    val regular=assets?.let {Typeface.createFromAsset(it,"fonts/DM-Sans.ttf")}?:Typeface.DEFAULT
-    Typeface.create(regular,Typeface.BOLD).also {remoteFace=it}
-  }
 
   fun init(manager: AssetManager) {
     assets = manager

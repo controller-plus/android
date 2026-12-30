@@ -60,6 +60,24 @@ class VisitLogTest {
     assertTrue(sent.none { it.first == "join_fail" })
   }
 
+  /** "Did it work?" is about the game that has just ended, and only that one. */
+  @Test fun anAnswerNamesTheGameThatHasJustEnded() {
+    val log = make()
+    log.opened(newInstall = true); log.worked(true)
+    assertTrue("there was no game to answer for", sent.isEmpty())
+    log.trying(VisitLog.Way.QR, desktop = true); log.ready("gamepad"); log.joined("direct"); log.see("flight"); wait(30)
+    log.left(); log.worked(false)
+    check(fields("worked"), "mode" to "flight", "kind" to "desktop", "yes" to false)
+  }
+
+  /** The page that shows how to play on a computer is a step of a visit. */
+  @Test fun theComputerPageIsAStep() {
+    val log = make()
+    log.opened(newInstall = true); log.see("scanner"); log.see("computer"); wait(5)
+    log.closed("computer")
+    check(fields("visit_end"), "s" to 5, "last" to "computer", "first" to true, "joins" to 0, "path" to "scanner>computer")
+  }
+
   @Test fun aTryThatNeverGetsInSaysWhatThePhoneShowed() {
     val log = make()
     log.opened(); log.trying(VisitLog.Way.CODE, desktop = true); wait(4); log.status("N6"); wait(8); log.status("N1"); log.status(null); wait(3)

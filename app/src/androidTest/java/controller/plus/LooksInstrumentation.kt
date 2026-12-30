@@ -106,8 +106,8 @@ class LooksInstrumentation : Instrumentation() {
             val e=android.view.MotionEvent.obtain(1000,1000,android.view.MotionEvent.ACTION_DOWN,c[0],c[1],0);p.onTouchEvent(e);e.recycle()
           }
           val ids=when(mode) {
-            "wheel" -> listOf("wheel.button0","wheel.button1","wheel.button2","wheel.button3","wheel.brake","wheel.gas","wheel.center","wheel.paddle.left","wheel.paddle.right","wheel.select","wheel.start","wheel.centre","controller.options")
-            "flight" -> listOf("flight.fire","flight.button1","flight.button2","flight.button3","flight.throttle","flight.level","flight.select","flight.start","controller.options")
+            "wheel" -> listOf("wheel.button0","wheel.button1","wheel.button2","wheel.button3","wheel.brake","wheel.gas","wheel.center","wheel.l","wheel.r","wheel.select","wheel.start","wheel.centre","controller.options")
+            "flight" -> listOf("flight.fire","flight.button1","flight.button2","flight.button3","flight.throttle","flight.l","flight.r","flight.level","flight.select","flight.start","controller.options")
             else -> listOf("face.south","face.east","calibrate","remote.view","remote.motion.toggle","controller.options","remote.motion","stick.up")
           }
           val points=ids.map { id -> val c=p.targetCenter(id)?:error("Missing $mode/$id");id to P(c[0],c[1]) }+listOf("LCD" to P(p.screen.x+p.screen.width/2,p.screen.y+p.screen.height/2))
@@ -130,10 +130,12 @@ class LooksInstrumentation : Instrumentation() {
           val field=MainActivity::class.java.getDeclaredField("settingsMenu").apply {isAccessible=true}
           var menu=field.get(activity) as LCDMenu
           for(row in menu.rows)check(!row.help.isNullOrBlank()) { "Missing help: ${row.title}" }
-          check(menu.rows.any {it.title=="Shape"});check(menu.rows.any {it.title=="Button letters"})
-          menu.rows.first {it.title=="Finish"}.action(1)
+          check(menu.rows.any {it.title=="Shape"});check(activity.menuWith("Button letters").rows.any {it.title=="Button letters"})
+          for(group in MenuGroup.entries)for(row in activity.menuWith(mapOf(MenuGroup.PLAY to "Layout",MenuGroup.LOOK to "Finish",MenuGroup.FEEL to "Button sound",MenuGroup.HELP to "Guide").getValue(group)).rows)
+            check(!row.help.isNullOrBlank() || row.key=="Language") { "Missing help: ${row.title}" }
+          activity.menuWith("Finish").rows.first {it.title=="Finish"}.action(1)
           menu=field.get(activity) as LCDMenu
-          check(menu.title=="Finish" && menu.rows.size==48){"Expected the fresh 48-finish catalogue; got ${menu.title}/${menu.rows.size}: ${menu.rows.take(3).map{it.title}}"}
+          check(menu.title=="Finish" && menu.rows.size==PadTheme.all.size){"Expected all ${PadTheme.all.size} finishes; got ${menu.title}/${menu.rows.size}: ${menu.rows.take(3).map{it.title}}"}
           check(menu.rows.map {it.section}.distinct()==FinishCatalog.shelves.map {it.name+if(it.pro)" · PRO" else ""})
           val sand=menu.rows.indexOfFirst {it.title=="Sand"};menu.cursor=sand;menu.rows[sand].action(1)
           check(activity.getPreferences(0).getString("controller-skin",null)=="sand")

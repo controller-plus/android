@@ -93,6 +93,10 @@ enum class PadStyle(val id: String, val title: String) {
 /** The few settings the modes need, with good defaults. */
 class MotionSettings(private val d: SharedPreferences) {
   constructor(context: Context) : this(context.getSharedPreferences("modes", Context.MODE_PRIVATE))
+  /** What the phone's volume buttons do in a game, in every mode. */
+  internal var volumeKeys: VolumeKeys.Choice
+    get() = VolumeKeys.Choice.of(d.getString("volume.keys", null))
+    set(v) = d.edit().putString("volume.keys", v.id).apply()
   /** Wheel: steer by turning the phone (true) or by dragging the wheel. */
   var tiltSteering: Boolean
     get() = d.getBoolean("wheel.tilt", true)
@@ -101,6 +105,10 @@ class MotionSettings(private val d: SharedPreferences) {
   var wheelRange: Double
     get() = d.getFloat("wheel.range", 90f).toDouble()
     set(v) = d.edit().putFloat("wheel.range", v.toFloat()).apply()
+  /** Wheel: the gas keeps the level the thumb leaves it at (true), or is a pedal that springs back. */
+  var gasStays: Boolean
+    get() = d.getBoolean("wheel.gas.stays", true)
+    set(v) = d.edit().putBoolean("wheel.gas.stays", v).apply()
   /** Flight: fly by tilting the phone (true) or by dragging the instrument like a stick. */
   var tiltFlight: Boolean
     get() = d.getBoolean("flight.tilt", true)

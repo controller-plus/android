@@ -3,6 +3,7 @@ package controller.plus
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 
 class FaceButtonLabelsTest {
   @Test fun flightUsesTheGamesActionAndFallsBackToTheTranslatedDefault() {
@@ -36,6 +37,14 @@ class FaceButtonLabelsTest {
     assertEquals("B", FaceButtonLabels.letter(0, false, null))
     v.getJSONObject("faceLabels").put("face.south", "A1")
     assertEquals("A1", FaceButtonLabels.from(v)!![0])
+  }
+  @Test fun aGamesNamesLeaveWithTheGame() {
+    assertNull(FaceButtonLabels.from(JSONObject()))
+    // Leaving empties the view first. Then the buttons, the parts and the home ask it again.
+    val leave = File("src/main/java/controller/plus/MainActivity.kt").readText().substringAfter("private fun leave(").substringBefore("\n  }\n")
+    val emptied = leave.indexOf("privateView = JSONObject()")
+    assertTrue(emptied >= 0)
+    for (again in listOf("applyLabels()", "applyPadStyle()", "showEntry()")) assertTrue(again, leave.indexOf(again) > emptied)
   }
   @Test fun aGameNamesTheKeysWithWords() {
     // Up to eight characters, as in the browser.

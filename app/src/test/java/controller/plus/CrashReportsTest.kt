@@ -278,6 +278,13 @@ class CrashReportsTest {
         assertTrue("$at help is clipped: $shown", tall(size) <= height + .5f)
         report += "$at help %.2f".format(size / (g.size * .78f))
       }
+      // The longest sentences of the menu, at the smallest letters the display goes down to (LCDScreen.drawMenu).
+      val least = generateSequence(g.size * .78f) { it - .5f }.first { it <= g.size * .45f }
+      for (help in (MenuGroup.entries.map { it.help } + VolumeKeys.HELP +
+          "Stays: it holds where you leave it, so your right thumb is free. Returns: it goes back to zero when you let go, and the buttons move to your left thumb.").map(::tr)) {
+        val lines = NoticePages.wrap(L10n.upper(help), g.width - g.pad * 2) { m.width(it, least, false) }.size
+        assertTrue("$at help is clipped: $help", lines * m.line(false) * least <= g.line * 1.12f + .5f)
+      }
       // NoticeGlass: the message fills the glass under its header, at its readable size.
       val area = Pair(g.width - 10, g.height - 10); val header = min(12f, max(9f, area.second * .18f))
       val body = Pair(area.first, area.second - header); val size = min(14f, max(10f, body.second * .22f))

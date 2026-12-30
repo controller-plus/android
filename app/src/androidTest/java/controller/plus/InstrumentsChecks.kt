@@ -52,7 +52,14 @@ class InstrumentsChecks(private val test: Instrumentation, private val stage: St
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("mode", mode).putExtra("screen", "gamepad")
       .putExtra("skin", "classic").putExtra("effects", false)) as MainActivity
     val until = SystemClock.uptimeMillis() + 8000
-    while (!main { activity!!.hasWindowFocus() && displayed().width > displayed().height && displayed().height > 0 } && SystemClock.uptimeMillis() < until) SystemClock.sleep(40)
+    // In front for a whole second: right after another screen closed, the focus can leave once more,
+    // and a controller that is not in front lets go of everything.
+    var since = 0L
+    while ((since == 0L || SystemClock.uptimeMillis() - since < 1000) && SystemClock.uptimeMillis() < until) {
+      if (!main { activity!!.hasWindowFocus() && displayed().width > displayed().height && displayed().height > 0 }) since = 0L
+      else if (since == 0L) since = SystemClock.uptimeMillis()
+      SystemClock.sleep(40)
+    }
     check(main { displayed().isShown && displayed().width > displayed().height })
     test.waitForIdleSync()
   }
@@ -153,7 +160,8 @@ class InstrumentsChecks(private val test: Instrumentation, private val stage: St
       .put("root", JSONObject().put("type", "lcd").put("text", "READY"))))
     check(main { pad().instruments == GamepadInstruments.NONE && field(activity!!, "surface") == null })
     game(telemetry("stall" to true))
-    main { session().suspend() }
+    // Only a session that is open can lose its connection.
+    main { ControllerSession::class.java.getDeclaredField("closed").apply { isAccessible = true }.setBoolean(session(), false); session().suspend() }
     check(main { pad().instruments == GamepadInstruments.NONE && surface().instruments == GamepadInstruments.NONE })
     game(telemetry("stall" to true)); invoke("showEntry")
     check(main { surface().instruments == GamepadInstruments.NONE })
@@ -226,6 +234,32 @@ class InstrumentsChecks(private val test: Instrumentation, private val stage: St
     main { pad.connectionText = "NEARBY SERVER · 120 MS" }; captureScreen("connection")
     checks.add("Gamepad: game LCD uses the existing screen; omission restores its status lines")
   }
+  /** The flight instrument shrinks as one: on every screen the ring and the aircraft stand on the ball's centre. */
+  private fun checkPlate() {
+    for ((w, h) in listOf(1920 to 1080, 2400 to 1080, 1480 to 1080, 2208 to 1840)) main {
+      val s = FlightSurface(test.targetContext).apply { ignoreSafeInsets = true; effects = false }
+      s.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+      s.layout(0, 0, w, h)
+      s.pose(0.0, 0.0, 0.0)
+      val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { s.draw(Canvas(it)) }
+      save(image, "plate-${w}x$h")
+      val c = s.view(s.geometry.instrument); val unit = s.geometry.plateScale * (field(s, "scale") as Float)
+      val window = field(s, "ballWindow") as android.view.View
+      val ball = (window.left + window.right) / 2f to (window.top + window.bottom) / 2f
+      check(kotlin.math.hypot(ball.first - c[0], ball.second - c[1]) < 2f) { "$w x $h: ball at $ball, instrument at ${c.toList()}" }
+      // The aircraft's orange: its wings end 88.5 to each side of the centre, outline included.
+      val xs = (0 until image.width).filter { x -> kotlin.math.abs(x - c[0]) < 150 * unit && (-3..3).any { dy ->
+        val p = image.getPixel(x, (c[1] + dy).toInt()); Color.red(p) > 225 && Color.green(p) in 130..185 && Color.blue(p) < 90 } }
+      check(xs.isNotEmpty() && kotlin.math.abs(c[0] - xs.first() - 88.5f * unit) < 3 && kotlin.math.abs(xs.last() - c[0] - 88.5f * unit) < 3) { "$w x $h: aircraft from ${xs.firstOrNull()} to ${xs.lastOrNull()}, centre ${c[0]}, unit $unit" }
+      // The metal ring, 132 to 146 from the centre, on all four sides.
+      for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+        val p = image.getPixel((c[0] + dx * 139 * unit).toInt(), (c[1] + dy * 139 * unit).toInt())
+        check(minOf(Color.red(p), Color.green(p), Color.blue(p)) > 95) { "$w x $h: no ring at $dx, $dy but ${Integer.toHexString(p)}" }
+      }
+      checks.add("$w x $h: instrument at ${"%.2f".format(s.geometry.plateScale)} of its size, ring and aircraft centred on the ball")
+      image.recycle()
+    }
+  }
   fun run() {
     val result = Bundle()
     try {
@@ -233,7 +267,7 @@ class InstrumentsChecks(private val test: Instrumentation, private val stage: St
         for (name in listOf(MainActivity::class.java.name, "modes", "controller", "feedback")) test.targetContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         MotionSettings(test.targetContext).apply { tiltSteering = false; tiltFlight = false }
       }
-      if (stage == "readouts") checkReadouts() else {
+      if (stage == "plate") checkPlate() else if (stage == "readouts") checkReadouts() else {
       launch("wheel")
       main { (surface() as WheelSurface).pose(0.0, 0.0, 0.0) }; capture("wheel-idle")
       main { (surface() as WheelSurface).pose(0.25, 0.6, 0.2) }; capture("wheel-input")

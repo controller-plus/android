@@ -132,6 +132,20 @@ object LookContrast {
   }
   fun ratio(a:Int,b:Int):Double {val x=luminance(a);val y=luminance(b);return (maxOf(x,y)+.05)/(minOf(x,y)+.05)}
   fun ink(c:Int)=if(ratio(Color.BLACK,c)>=ratio(Color.WHITE,c))Color.BLACK else Color.WHITE
+  /** A picture's colour on a key of [ground]: its own, made lighter on a dark key and darker on a light
+   *  one until it can be seen. A colour that cannot, such as white on a white key, is the [ink]. */
+  fun legible(c:Int,ground:Int,ink:Int):Int {
+    val bright=light(ground);var step=if(bright)0f else .12f
+    while(step<=.601f) {
+      fun mixed(v:Int)=(v+((if(bright)0 else 255)-v)*step).toInt()
+      val k=(0xff shl 24)or(mixed((c shr 16)and 255)shl 16)or(mixed((c shr 8)and 255)shl 8)or mixed(c and 255)
+      if(ratio(k,ground)>=3)return k
+      step+=.12f
+    }
+    return ink
+  }
+  /** A colour that dark print reads better on. */
+  fun light(c:Int)=(((c shr 16)and 255)*299+((c shr 8)and 255)*587+(c and 255)*114)/1000>165
   fun rim(c:Int,backgrounds:List<Int>):Int?=if(backgrounds.none {ratio(c,it)<1.6})null else ink(c)
   fun hex(c:Int)="#%06x".format(c and 0xffffff)
 }
@@ -161,15 +175,11 @@ class LookStore(private val prefs:SharedPreferences) {
 val PadTheme.sourceBody get()=bodyID ?: id
 val PadTheme.sourceButtons get()=buttonsID ?: id
 val PadTheme.sourceScreen get()=screenID ?: "finish:$id"
-/** Preserve Remote's original Classic parts independently of the other three selections; colours
- *  of the player's own replace the mould's keys and stick. */
+/** Preserve Remote's original Classic stick and glass independently of the other three selections;
+ *  colours of the player's own replace the mould's stick. Its keys have the gamepad's colours. */
 val PadTheme.remotePalette:PadTheme get() {
   var t=this
-  if(sourceButtons=="classic" && "buttons" !in ownColours) {
-    val face=buttons.toMutableList();face[2]=Colors.hex("#a32c59");face[1]=Colors.hex("#3d64a2")
-    val ink=labels.toMutableList();for(i in listOf(1,2))ink[i]=if(mixed)LookContrast.ink(face[i])else Colors.hex("#fff8ef")
-    t=t.copy(buttons=face,labels=ink,buttonRims=if(mixed)face.map {LookContrast.ink(it)}else buttonRims)
-  }
+  if(mixed && sourceButtons=="classic" && "buttons" !in ownColours)t=t.copy(buttonRims=buttons.map {LookContrast.ink(it)})
   if(sourceButtons=="classic" && "dpad" !in ownColours)
     t=t.copy(stick=Colors.hex("#615d68"),stickRim=if(mixed)LookContrast.ink(Colors.hex("#615d68"))else stickRim)
   if(sourceScreen=="finish:classic")t=t.copy(lcdBack=Colors.hex("#b8c6a2"),lcdInk=Colors.hex("#203323"),bezel=Colors.hex("#49464e"),lcdGlow=false)

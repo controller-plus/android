@@ -51,7 +51,7 @@ class RemotePractice(private val key: () -> String = { "A" }) : PracticeGame {
 }
 
 /** Pixel-type text and plain shapes in the LCD's ink. */
-private object Pix {
+internal object Pix {
   private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 

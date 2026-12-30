@@ -47,12 +47,10 @@ internal class GameFeedbackWarnings {
     if(warned.size>32)warned.remove(warned.keys.first())
     val rumble = "rumble" in uses && !rumbleOn && seen.add("rumble")
     val sound = "sound" in uses && !soundOn && seen.add("sound")
-    return when {
-      rumble && sound -> "RUMBLE AND SOUND ARE OFF\nMENU > GAME RUMBLE / GAME SOUNDS"
-      rumble -> "RUMBLE IS OFF\nMENU > GAME RUMBLE TO TURN ON"
-      sound -> "SOUND IS OFF\nMENU > GAME SOUNDS TO TURN ON"
-      else -> null
-    }
+    if (!rumble && !sound) return null
+    // Both switches stand in the menu's list Sound and vibration.
+    return listOfNotNull(tr("RUMBLE IS OFF").takeIf { rumble }, tr("SOUND IS OFF").takeIf { sound },
+      tr("MENU > {0} TO TURN ON", L10n.upper(tr(MenuGroup.FEEL.title)))).joinToString("\n")
   }
 }
 

@@ -133,18 +133,46 @@ object GameSurfaceModel {
     fun design() = DesignRect(x, y, x + w, y + h)
   }
   data class Part(val node: JSONObject, val rect: Box, val path: String, var menu: Boolean = false)
-  data class Layout(val content: Box, val parts: List<Part>, val minimumKey: Float = 0f)
+  /** The body's edge around its parts. On the smallest phones it is thinner above and below, where
+   *  five rows of a crowded alphabet need every unit for their 44 dp. */
+  const val PLATE_X = 14f
+  const val PLATE_Y = 13f
+  const val SMALL_PLATE_Y = 11f
+  /** [roomy]: a nearly square screen (a foldable opened), whose screen keys may be a little taller.
+   *  [flows]: a deck there, whose keys take the number of columns that makes them largest. */
+  data class Layout(val content: Box, val parts: List<Part>, val minimumKey: Float = 0f, val roomy: Boolean = false, val flows: Boolean = false, val edge: Float = PLATE_Y) {
+    /** The body all parts stand on, with black around it. */
+    val plate get() = Box(content.x - PLATE_X, content.y - edge, content.w + PLATE_X * 2, content.h + edge * 2)
+    fun keyGrid(p: Part) = keyGrid(p.node, p.rect, minimumKey, roomy, flows)
+    fun keyTray(p: Part) = keyTray(p.node, p.rect, minimumKey, roomy, flows)
+  }
   data class Key(val key: JSONObject, val rect: Box)
-  private fun keyMinimum(n: JSONObject, minimum: Float) =
-    if (n.objects("keys").let { keys -> keys.size == 1 || keys.any { it.optString("toggle") == "target" } }) max(96f,minimum) else minimum
+  /** A single game action has the same presence as a face key: 64 dp. Palette, number and page keys
+   *  still keep their full 44 dp faces on the smallest phone. [minimum] is 44 dp in design units. */
+  private fun keyMinimum(n: JSONObject, minimum: Float) = n.objects("keys").let { keys ->
+    if (keys.size == 1 && !keys[0].has("tool") && n.optString("shape") != "paddle") minimum * 64 / 44 else minimum
+  }
   fun hasSecret(desc: JSONObject): Boolean {
     fun secret(node: JSONObject): Boolean = (node.optString("type") == "lcd" && node.optBoolean("secret")) || node.objects("children").any { secret(it) }
     return desc.optJSONObject("root")?.let { secret(it) } == true
   }
+  /** Whether a display of the surface says something of its own. */
+  fun hasWords(desc: JSONObject): Boolean {
+    fun says(node: JSONObject): Boolean = (node.optString("type") == "lcd" && listOf("title", "text", "sub").any { node.optString(it).isNotEmpty() }) || node.objects("children").any { says(it) }
+    return desc.optJSONObject("root")?.let { says(it) } == true
+  }
   fun layoutSurface(desc: JSONObject, fit: ScreenFit, density: Float = 1f): Layout {
-    val left = fit.side + 12; val content = Box(left, 14f, fit.width - left * 2, fit.height - 14 - fit.bottom - 12)
-    val parts = mutableListOf<Part>()
+    // The screen is a controller of its own: a body with black all round it, clear of the cutout and
+    // the corners, like the gamepad's. Its parts keep inside that body, and out of the edges where a
+    // touch belongs to the system.
+    val body = fit.hardware; val safe = fit.controls
     val minimum = 44f * density / fit.scale
+    val edge = if (minimum > 70) SMALL_PLATE_Y else PLATE_Y
+    val left = max(max(12f, body.left) + PLATE_X, safe.left); val top = body.top + edge
+    val content = Box(left, top, fit.width - left * 2, min(body.bottom - edge, safe.bottom) - top)
+    val parts = mutableListOf<Part>()
+    val roomy = max(fit.width, fit.height) < min(fit.width, fit.height) * 1.6f
+    val flows = roomy && desc.optString("id").startsWith("deck/")
     fun keyWidth(n: JSONObject, height: Float): Float {
       val count=n.objects("keys").size
       val unit=keyMinimum(n,minimum)
@@ -156,7 +184,8 @@ object GameSurfaceModel {
       "keys"->keyWidth(n,height)
       "column"->n.objects("children").maxOfOrNull {minimumWidth(it,height)}?:0f
       "row"->n.objects("children").let {kids->kids.sumOf {minimumWidth(it,height).toDouble()}.toFloat()+n.f("gap",14f)*(kids.size-1)}
-      "lcd"->120f
+      "lcd"->140*minimum/44
+      "canvas","trackpad"->144*minimum/44
       else->0f
     }
     fun minimumHeight(n: JSONObject, width: Float, compact: Boolean = false): Float = when(n.optString("type")) {
@@ -171,13 +200,26 @@ object GameSurfaceModel {
       "keyboard"->{val rows=4;16+rows*minimum+(rows-1)*3.5f}
       "column"->n.objects("children").let {kids->kids.sumOf {minimumHeight(it,width,compact).toDouble()}.toFloat()+n.f("gap",14f)*(kids.size-1)}
       "row"->n.objects("children").let {kids->kids.maxOfOrNull {minimumHeight(it,(width-n.f("gap",14f)*(kids.size-1))/kids.size,compact)}?:0f}
-      "lcd"->if(n.has("quick")) minimum*2+16f*minimum/44f else 76f
+      "lcd"->if(n.has("quick")) minimum*2+16f*minimum/44f else 54*minimum/44
+      "canvas","trackpad"->96*minimum/44
       else->0f
+    }
+    /** The lowest height at which a row's children still fit side by side, its trays of tools using
+     *  more columns than they prefer. Never lower than one whole key, or than what stands beside it. */
+    fun foldedHeight(n: JSONObject, width: Float): Float {
+      val kids=n.objects("children");val gaps=n.f("gap",14f)*(kids.size-1)
+      var low=kids.maxOfOrNull {if(it.optString("type")=="keys")24+keyMinimum(it,minimum) else minimumHeight(it,width)}?:0f
+      var high=max(low,kids.maxOfOrNull {minimumHeight(it,width)}?:0f)
+      repeat(24) {
+        val height=(low+high)/2
+        if(kids.sumOf {minimumWidth(it,height).toDouble()}.toFloat()+gaps<=width) high=height else low=height
+      }
+      return high
     }
     // Flexible space belongs to the readout, never to a key's height. These are the same
     // natural dimensions used by keyGrid/boardKeys, in the surface's design coordinates.
     fun keyHeight(n: JSONObject, width: Float): Float {
-      val grid = keyGrid(n, Box(0f, 0f, width, 4000f))
+      val grid = keyGrid(n, Box(0f, 0f, width, 4000f), roomy = roomy, flows = flows)
       return (grid.maxOfOrNull { it.rect.y + it.rect.h } ?: 0f) - (grid.minOfOrNull { it.rect.y } ?: 0f) + 24
     }
     fun wraps(n: JSONObject) = n.optString("type") == "row" && fit.height > fit.width * 1.15f &&
@@ -223,6 +265,9 @@ object GameSurfaceModel {
         }
         val free = max(0f, (if (horizontal) r.w else r.h) - gap * (kids.size - 1))
         var minimums=kids.map {if(horizontal)minimumWidth(it,r.h)else minimumHeight(it,r.w)}
+        // Trays in a row take another column before a display gives up the height it asked for.
+        if (!horizontal && fit.height <= fit.width * 1.15f && kids.indices.sumOf {max(minimums[it],kids[it].f("size")).toDouble()} > free)
+          minimums=kids.mapIndexed {i,c->if(c.optString("type")=="row")min(minimums[i],foldedHeight(c,r.w))else minimums[i]}
         // A preferred column count must not squeeze the faces below their floor.
         // Use the available width for another column before compressing a short stack.
         if (!horizontal && minimums.sum() > free) minimums=kids.map {minimumHeight(it,r.w,true)}
@@ -234,6 +279,13 @@ object GameSurfaceModel {
         rest-=wanted.sum()*share
         val weights = kids.sumOf { if (it.has("size")) 0.0 else it.f("weight", 1f).toDouble() }.toFloat().let { if (it == 0f) 1f else it }
         val spans = kids.mapIndexed {i,c->minimums[i]*floorScale+wanted[i]*share+if(c.has("size"))0f else rest*c.f("weight",1f)/weights}.toMutableList()
+        // Paper already fills its shape. Its unused width goes to the tools beside it, so roomy
+        // phones also get larger palette keys.
+        if (horizontal && floorScale == 1f) kids.indexOfFirst { it.optString("type") == "canvas" }.takeIf { it >= 0 }?.let { paper ->
+          val tools = kids.indices.filter { kids[it].optString("type") == "keys" }
+          val spare = max(0f, spans[paper] - r.h * kids[paper].f("aspect", 1.5f))
+          if (tools.isNotEmpty()) { spans[paper] -= spare; for (i in tools) spans[i] += spare / tools.size }
+        }
         if (!horizontal && fit.height > fit.width * 1.15f && kids.any { it.optString("type") == "lcd" }) {
           var extra = 0f
           kids.forEachIndexed { i, c -> if (!c.has("size") && c.optString("type") != "lcd") {
@@ -250,7 +302,8 @@ object GameSurfaceModel {
         }
       } else if (n.optString("type") != "spacer") {
         val rect = if (n.optString("type") == "canvas") {
-          val a = n.f("aspect", 1.5f); val w = min(r.w, r.h * a); val h = w / a
+          // The paper's frame ends where the key trays beside it end.
+          val a = n.f("aspect", 1.5f); val w = min(r.w - 18, (r.h - 18) * a); val h = w / a
           Box(r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h)
         } else r
         n.optJSONObject("quick")?.put("minimum",minimum)
@@ -260,9 +313,9 @@ object GameSurfaceModel {
     place(desc.getJSONObject("root"), content, "")
     val lcds = parts.filter { it.node.optString("type") == "lcd" }
     lcds.minOfOrNull { it.rect.y }?.let { top -> lcds.filter { it.rect.y - top < 1 }.maxByOrNull { it.rect.x }?.menu = true }
-    return Layout(content, parts, minimum)
+    return Layout(content, parts, minimum, roomy, flows, edge)
   }
-  fun keyGrid(part: JSONObject, r: Box, minimum: Float = 0f): List<Key> {
+  fun keyGrid(part: JSONObject, r: Box, minimum: Float = 0f, roomy: Boolean = false, flows: Boolean = false): List<Key> {
     val list = part.objects("keys"); val n = list.size
     if (n == 0) return emptyList()
     val iw = r.w - 24; val ih = r.h - 24; val gap = 12f
@@ -275,19 +328,36 @@ object GameSurfaceModel {
       columns = 1; var best = 0f
       for (c in 1..n) { val rows = ceil(n.toFloat() / c).toInt(); val size = min((iw - gap * (c - 1)) / c, (ih - gap * (rows - 1)) / rows); if (size > best) { best = size; columns = c } }
     }
+    val shape = part.optString("shape")
+    /** A screen key on a nearly square screen: as big as its cell allows, up to a quarter taller than wide. */
+    fun roomyKey(c: Int): Pair<Float, Float> {
+      val rows = ceil(n.toFloat() / c).toInt(); val cell = (iw - gap * (c - 1)) / c
+      val h = min((ih - gap * (rows - 1)) / rows, cell * 1.25f)
+      return min(cell, h * 1.75f) to h
+    }
+    if (flows && shape == "screen") {
+      fun area(c: Int) = roomyKey(c).let { (w, h) -> if (w > 0 && h > 0) w * h else 0f }
+      val best = (1..n).maxByOrNull { area(it) }!!
+      if (area(best) >= area(columns) * 1.1f) columns = best
+    }
     val rows = ceil(n.toFloat() / columns).toInt()
     var cw = (iw - gap * (columns - 1)) / columns; var ch = (ih - gap * (rows - 1)) / rows
-    if (part.optString("shape") == "round") { cw = min(min(cw, ch), max(minimum,if(n == 1) 190f else 96f)); ch = cw }
-    else if (part.optString("shape") == "screen") { cw = min(min(cw, ch), max(minimum,132f)); ch = cw }
-    else if (part.optString("shape") == "square") { cw = min(min(cw, ch), max(minimum,132f)); ch = cw }
-    else if (part.optString("shape") == "paddle") { cw = min(cw, max(minimum,280f)); ch = min(ch, max(minimum,96f)) }
-    else { if (!part.optBoolean("fillWidth")) cw = min(cw, max(minimum,200f)); ch = min(ch, max(minimum,min(132f, max(cw * .9f, 56f)))) }
+    // Keys fill the body: wide rather than square, never wider than a word needs.
+    when {
+      shape == "round" -> { cw = min(min(cw, ch), max(minimum, if (n == 1) 190f else 96f)); ch = cw }
+      shape == "screen" && roomy -> roomyKey(columns).let { cw = it.first; ch = it.second }
+      shape == "screen" -> { ch = min(ch, cw * 1.1f); cw = min(cw, ch * 1.75f) }
+      shape == "paddle" -> { ch = min(ch, max(minimum, 100f)); cw = min(cw, ch * 3.5f) }
+      shape == "square" -> { ch = min(min(ch, cw), max(minimum, 132f)); cw = min(cw, ch * if (list.any { it.has("icon") }) 1f else 1.9f) }
+      n == 1 -> ch = min(ch, cw * 1.8f)
+      else -> { ch = min(min(ch, cw), max(minimum, 132f)); if (!part.optBoolean("fillWidth")) cw = min(cw, ch * 3.6f) }
+    }
     val bx = r.x + 12 + (iw - columns * cw - gap * (columns - 1)) / 2; val by = r.y + 12 + (ih - rows * ch - gap * (rows - 1)) / 2
     return list.mapIndexed { i, k -> val row = i / columns; val inRow = if (row == rows - 1) n - columns * (rows - 1) else columns
       Key(k, Box(bx + (columns - inRow) * (cw + gap) / 2 + i % columns * (cw + gap), by + row * (ch + gap), cw, ch)) }
   }
-  fun keyTray(part: JSONObject, r: Box, minimum: Float = 0f): Box {
-    val grid = keyGrid(part, r, minimum); if (grid.isEmpty()) return r
+  fun keyTray(part: JSONObject, r: Box, minimum: Float = 0f, roomy: Boolean = false, flows: Boolean = false): Box {
+    val grid = keyGrid(part, r, minimum, roomy, flows); if (grid.isEmpty()) return r
     val x = grid.minOf { it.rect.x }; val y = grid.minOf { it.rect.y }
     return Box(max(r.x, x - 12), max(r.y, y - 12), min(r.w, grid.maxOf { it.rect.x + it.rect.w } - x + 24), min(r.h, grid.maxOf { it.rect.y + it.rect.h } - y + 24))
   }

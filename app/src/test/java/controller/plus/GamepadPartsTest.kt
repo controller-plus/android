@@ -142,6 +142,21 @@ class GamepadPartsTest {
     assertNull(GamepadParts.normalize(JSONObject("""{"left":"dpad","right":"buttons-6","shoulders":null}""")))
   }
 
+  /** A letter has the colour it has on the gamepad; a button that has none there is dark rubber. */
+  @Test fun sixButtonsHaveTheGamepadsColoursAndNineAreDark() {
+    fun colours(part: String) = GamepadParts.controls(GamepadParts.Parts("none", part, "none")).associate { it.name to it.color }
+    val gamepad = GamepadParts.controls(GamepadParts.Parts("none", "buttons-4", "none")).associate { it.sends to it.color }
+    val six = colours("buttons-6")
+    assertEquals(mapOf("X" to gamepad["face.north"], "A" to gamepad["face.east"], "B" to gamepad["face.south"], "Y" to gamepad["face.west"]), six - "C" - "Z")
+    assertEquals(listOf(GamepadParts.RUBBER, GamepadParts.RUBBER), listOf(six["C"], six["Z"]))
+    assertEquals((1..9).associate { "$it" to GamepadParts.RUBBER }, colours("buttons-9"))
+    // The Remote's A and B are the gamepad's too.
+    assertEquals(listOf(six["A"], six["B"]), listOf(RemoteFacePaint.slot(0), RemoteFacePaint.slot(1)))
+    // A game may still colour its own buttons, with the finish's four.
+    val game = GamepadParts.normalize(JSONObject("""{"left":"none","right":"buttons-9","shoulders":"none","colors":{"part.right.5":1}}"""))!!
+    assertEquals(listOf(4, 4, 4, 4, 1, 4, 4, 4, 4), GamepadParts.controls(game).map { it.color })
+  }
+
   @Test fun scaleFloorsAreTheKits() {
     val floors = vectors.getJSONObject("floors")
     for (name in floors.keys()) for (id in GamepadParts.PART_IDS) near(name, "floor $id", floors.getJSONObject(name).getDouble(id), GamepadParts.partScaleFloor(id, screen(name)), .001)
@@ -185,7 +200,8 @@ class GamepadPartsTest {
     point(w, "select", v.opt("select"), l.select); point(w, "start", v.opt("start"), l.start); point(w, "menu", v.get("menu"), l.menu)
     near(w, "menu radius", v.getDouble("menuRadius"), l.menuRadius); near(w, "pill length", v.getDouble("pillLength"), l.pillLength); near(w, "pill thickness", v.getDouble("pillThickness"), l.pillThickness)
     // The gap SELECT's and START's names print at: the design's, closed where the keys' closest spot needs it (18 Dec 2026).
-    near(w, "name gap", v.getDouble("nameGap"), GamepadParts.keyNameGap(l))
+    // The kit leaves the design's own gap out: 12 on the full controller, 14 on the others.
+    near(w, "name gap", v.optDouble("nameGap", if (l.kind == "complete") 12.0 else 14.0), GamepadParts.keyNameGap(l))
     same(w, "triggers", v.getBoolean("triggers"), l.triggers); same(w, "trigger style", v.getString("triggerStyleOut"), l.triggerStyle); same(w, "shoulder row", v.getString("shoulderRow"), l.shoulderRow)
     v.optJSONArray("grips")?.let { grips ->
       for (g in 0 until 2) { val e = grips.getJSONArray(g); val a = l.grips[g]

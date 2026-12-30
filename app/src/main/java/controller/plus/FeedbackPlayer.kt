@@ -18,6 +18,7 @@ class FeedbackPlayer(private val context:Context) {
  private val prefs=GameFeedbackPreferences(context.getSharedPreferences("feedback",Context.MODE_PRIVATE))
  private val warnings=GameFeedbackWarnings()
  private val rumbleGate=GameRumbleGate()
+ /** Says in the player's language that the game's sound or rumble is off. */
  var notice:(String)->Unit={}
  fun view(view:JSONObject){warnings.view(view,vibration,sound)?.let(notice)}
  var sound:Boolean

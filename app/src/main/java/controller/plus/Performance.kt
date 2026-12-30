@@ -27,7 +27,7 @@ import kotlin.math.roundToLong
 /** The screen a health record was taken on, as the event contract names it. */
 object PerfScreen {
   val ALL = setOf("home", "scanner", "code", "menu", "gamepad", "wheel", "flight", "remote", "game", "practice", "pro",
-    "guide", "support", "bluetooth", "desktop", "site", "unknown")
+    "guide", "support", "computer", "bluetooth", "desktop", "site", "unknown")
 
   /**
    * What is in front of the activity: an overlay first (the guide, Pro, the settings menu), then

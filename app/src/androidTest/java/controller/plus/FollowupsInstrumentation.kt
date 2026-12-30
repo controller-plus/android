@@ -245,11 +245,11 @@ class FollowupsInstrumentation : Instrumentation() {
       }
     }
     // The real settings: the player's long name and the contact address.
-    val rows = main { (field("settingsMenu") as LCDMenu).rows.map { it.title } }
-    main { val m = field("settingsMenu") as LCDMenu; m.cursor = rows.indexOf("Name"); pad().screen.invalidate() }
+    fun choose(key: String) = main { val m = activity!!.menuWith(key); m.cursor = m.rows.indexOfFirst { it.key == key }; pad().screen.invalidate() }
+    choose("Name")
     settle(); capture("menu-name-small")
     inkCheck("Name row", listOf(name.uppercase()))
-    main { val m = field("settingsMenu") as LCDMenu; m.cursor = rows.indexOf("Contact"); pad().screen.invalidate() }
+    choose("Contact")
     settle(); capture("menu-contact-small")
     inkCheck("Contact row", listOf(ProblemReport.EMAIL.uppercase()))
     // Longer than any real value, with the selected row's arrows.

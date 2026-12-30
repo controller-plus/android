@@ -122,10 +122,9 @@ class RemoteTransparencyInstrumentation : Instrumentation() {
     main {call("options")}
     await("settings"){main {field("settingsMenu")!=null}}
     main {
-      val menu=field("settingsMenu") as LCDMenu
-      for(title in listOf("Hand","Buttons","Stick","Connection details","Report a problem","Contact"))check(menu.rows.any {it.title==title}){title}
-      menu.rows.first {it.title=="Hand"}.setting!!.set("left")
-      menu.rows.first {it.title=="Stick"}.setting!!.set("on")
+      for(key in listOf("Hand","Remote buttons","Remote stick","Connection details","Report a problem","Contact"))check(activity!!.menuWith(key).rows.any {it.key==key}){key}
+      activity!!.menuWith("Hand").rows.first {it.key=="Hand"}.setting!!.set("left")
+      activity!!.menuWith("Remote stick").rows.first {it.key=="Remote stick"}.setting!!.set("on")
       call("closeSettings")
     }
     await("left stick layout"){main {remote()?.let{it.config.hand=="left"&&it.config.stick}==true}}
@@ -139,8 +138,7 @@ class RemoteTransparencyInstrumentation : Instrumentation() {
     capture("relay-fallback-L2")
     main {
       call("options")
-      val menu=field("settingsMenu") as LCDMenu
-      menu.rows.first {it.title=="Mouse & keys"}.action(1)
+      activity!!.menuWith("Mouse & keys").rows.first {it.key=="Mouse & keys"}.action(1)
       check(session().linkStatus?.code=="D6")
       call("closeSettings")
     }
@@ -204,7 +202,7 @@ class RemoteTransparencyInstrumentation : Instrumentation() {
     await("no mail app available") {main {activity!!.packageManager.queryIntentActivities(Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("mailto:hello@controller.plus")),0).isEmpty()}}
     main {
       call("options")
-      (field("settingsMenu") as LCDMenu).rows.first {it.title=="Report a problem"}.action(1)
+      activity!!.menuWith("Report a problem").rows.first {it.key=="Report a problem"}.action(1)
     }
     await("report screenshot option from Settings") {
       uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Picture: Off")?.any {it.isEnabled}==true

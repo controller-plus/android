@@ -48,9 +48,9 @@ class GameFeedbackTest {
   private fun view(title:String="Racket",vararg feedback:Any)=JSONObject().put("kind","remote").put("title",title).put("feedback",JSONArray(feedback.toList()))
   @Test fun hintsWarnOnlyForDisabledChannelsAndOnlyOncePerGame() {
     val warnings=GameFeedbackWarnings()
-    assertEquals("RUMBLE IS OFF\nMENU > GAME RUMBLE TO TURN ON",warnings.view(view("Racket","rumble","sound"),false,true))
+    assertEquals("RUMBLE IS OFF\nMENU > SOUND AND VIBRATION TO TURN ON",warnings.view(view("Racket","rumble","sound"),false,true))
     assertNull(warnings.view(view("Racket","rumble","sound"),false,true))
-    assertEquals("SOUND IS OFF\nMENU > GAME SOUNDS TO TURN ON",warnings.view(view("Racket","rumble","sound"),false,false))
+    assertEquals("SOUND IS OFF\nMENU > SOUND AND VIBRATION TO TURN ON",warnings.view(view("Racket","rumble","sound"),false,false))
     assertNotNull(warnings.view(view("Plane","rumble"),false,false))
     assertNull(warnings.view(view("Racket","rumble","sound"),false,false))
     warnings.reset()
@@ -62,7 +62,7 @@ class GameFeedbackTest {
     assertNull(warnings.view(view("Racket",7,"unknown","RUMBLE",JSONObject()),false,false))
     assertNull(warnings.view(view("Racket","sound","rumble"),true,true))
     assertNull(warnings.view(view("Waiting","sound").put("kind","waiting"),false,false))
-    assertNotNull(warnings.view(view("Racket","sound","rumble"),false,false))
+    assertEquals("RUMBLE IS OFF\nSOUND IS OFF\nMENU > SOUND AND VIBRATION TO TURN ON",warnings.view(view("Racket","sound","rumble"),false,false))
   }
   @Test fun actualCuesCoverOldGamesWithoutRepeatingHintWarnings() {
     val warnings=GameFeedbackWarnings()

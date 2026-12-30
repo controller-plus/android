@@ -232,6 +232,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   /** Which relays this phone may use, learned from controller.plus (RelayDirectory). */
   internal val relays: RelayDirectory = RelayDirectory.shared(context)) {
   companion object {
+    private val CAPABILITIES = listOf("input.touch", "input.motion", "input.remote", "input.gamepad", "input.drawing", "input.text", "view.private", "output.haptics", "output.audio", "output.feedback.v1")
     val FEATURES = listOf("input-time", "surface-patch", "motion-state", "view-result", "relay-drain", "peer-drain", "surface-quick", "surface-keyboard-live", "surface-icons-2")
   }
   var features: Set<String> = emptySet(); private set
@@ -778,9 +779,11 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     if (!fellBack && relayFallback() != null) handler.postDelayed(fallback, FALLBACK_MS)
   }
 
+  /** This phone has volume buttons a game may use as controller buttons ([VolumeKeys]). */
+  var volumeKeys = false
   private fun hello(p: Pairing, resuming: Boolean = true): JSONObject {
     val hello = JSONObject().put("v", 1).put("type", "hello").put("role", "player").put("name", name)
-      .put("capabilities", JSONArray(listOf("input.touch", "input.motion", "input.remote", "input.gamepad", "input.drawing", "input.text", "view.private", "output.haptics", "output.audio", "output.feedback.v1")))
+      .put("capabilities", JSONArray(CAPABILITIES + if (volumeKeys) listOf("input.volume-keys") else emptyList()))
       .put("wire", 1).put("pairingUpdates",1).put("motionRevision",1).put("features", JSONArray(FEATURES)).put("peer", JSONArray(listOf("webrtc")))
       // Which app this is, so a game that needs a newer Controller+ can say so, and the network.
       .put("app", AppVersion.hello()).put("network", network)

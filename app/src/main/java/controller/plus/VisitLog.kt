@@ -45,6 +45,8 @@ internal class VisitLog(
   private var pressedBefore = false
   /** The status code on the screen now. */
   private var shown: String? = null
+  /** The mode of the game that ended last, and whether it was a computer. */
+  private var last: Pair<String, Boolean>? = null
 
   // The visit
 
@@ -136,6 +138,11 @@ internal class VisitLog(
   fun ended() = finish("closed")
   /** The player left, or went on to something else. */
   fun left() { finish("left"); giveUp(forGood = true) }
+  /** The answer to "Did it work?" about the game that ended last. Skip says nothing. */
+  fun worked(yes: Boolean) {
+    val (mode, desktop) = last ?: return
+    send("worked", mapOf("rid" to PerfContext.rid(), "mode" to mode, "kind" to kind(desktop), "yes" to yes))
+  }
 
   private fun pause() {
     val p = play ?: return
@@ -146,6 +153,7 @@ internal class VisitLog(
     pause()
     val p = play ?: return
     play = null
+    last = p.mode to p.desktop
     pressedBefore = p.pressed
     val fields = linkedMapOf<String, Any>("rid" to PerfContext.rid(), "mode" to p.mode, "kind" to kind(p.desktop), "s" to seconds(p.played),
       "why" to (if (p.hostGone) "closed" else if (p.dropped) "lost" else why), "back" to p.back, "input" to p.pressed)
@@ -157,7 +165,7 @@ internal class VisitLog(
 
   companion object {
     val MODES = setOf("gamepad", "wheel", "flight", "remote", "game", "trackpad", "keyboard", "deck")
-    val SCREENS = MODES + setOf("home", "scanner", "code", "name", "menu", "practice", "pro", "guide", "support", "bluetooth", "desktop", "site", "unknown")
+    val SCREENS = MODES + setOf("home", "scanner", "code", "name", "menu", "practice", "pro", "guide", "support", "computer", "bluetooth", "desktop", "site", "unknown")
     /** A path keeps its first screens and always ends on the last one. */
     const val LONGEST_PATH = 12
     /** The app's own word for how a link arrived (a link handed over by the phone says so itself). */

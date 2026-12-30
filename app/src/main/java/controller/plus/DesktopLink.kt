@@ -5,8 +5,9 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * Where to get the desktop app: the website (WEBSITE / APP) and the link to send yourself (SHARE),
- * the same words on iPhone. Tests record the intents through [launcher] instead of starting them.
+ * controller.plus from the phone: WEBSITE / APP opens the page with the way to a computer
+ * ([ComputerPage]), which sends the link there or opens the website here, and SHARE sends the link.
+ * The same words on iPhone. Tests record the intents through [launcher] instead of starting them.
  */
 internal object DesktopLink {
   const val SHARE_TEXT = "Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share"
@@ -23,7 +24,7 @@ internal object DesktopLink {
   fun shareText() = tr("Turn your phone into a gamepad: get the free Controller+ desktop app at {0}", "https://controller.plus/?ref=app-share")
   fun shareIntent(): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText())
   fun openIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_URL))
-  /** [surface]: "settings" or "scanner", for the usage event (nothing is recorded with Usage data off). */
+  /** [surface]: "computer", "settings" or "scanner", for the usage event (nothing is recorded with Usage data off). */
   fun open(activity: Activity, surface: String) {
     Analytics.track("desktop_link_open", mapOf("surface" to surface))
     VisitLog.shared.leaves("site")

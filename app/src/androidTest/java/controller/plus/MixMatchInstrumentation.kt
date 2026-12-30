@@ -76,7 +76,7 @@ class MixMatchInstrumentation:Instrumentation() {
       val v=RemoteSurface(renderContext);v.theme=t;v.effects=false;v.config=RemoteConfig(stick=true);place(v,450,900);v.captureTime=1000
       val remote=v.remoteLayout
       val l=remote
-      checkPixels(v,listOf(Probe("face.south",RectF(l.a.x-l.aRadius,l.a.y-l.aRadius,l.a.x+l.aRadius,l.a.y+l.aRadius),2),Probe("face.east",RectF(l.b.x-l.bRadius,l.b.y-l.bRadius,l.b.x+l.bRadius,l.b.y+l.bRadius),1),Probe("remote stick",RectF(l.rest.x-l.stickRadius*.65f,l.rest.y-l.stickRadius*.65f,l.rest.x+l.stickRadius*.65f,l.rest.y+l.stickRadius*.65f),-2)),t.remotePalette,"remote-$tag")
+      checkPixels(v,listOf(Probe("face.south",RectF(l.a.x-l.aRadius,l.a.y-l.aRadius,l.a.x+l.aRadius,l.a.y+l.aRadius),1),Probe("face.east",RectF(l.b.x-l.bRadius,l.b.y-l.bRadius,l.b.x+l.bRadius,l.b.y+l.bRadius),2),Probe("remote stick",RectF(l.rest.x-l.stickRadius*.65f,l.rest.y-l.stickRadius*.65f,l.rest.x+l.stickRadius*.65f,l.rest.y+l.stickRadius*.65f),-2)),t.remotePalette,"remote-$tag")
     }
   }
   private fun effectIsolation()=main {
@@ -133,8 +133,8 @@ class MixMatchInstrumentation:Instrumentation() {
         (field(Analytics,"queue") as EventQueue).clear();Analytics.enabled=true
         analyticsEndpoint.set(null,"http://127.0.0.1:49598/events");analyticsInstall.set(null,"00000000000000000000000000000001")
         call(a,"options")
-        val menu=field(a,"settingsMenu") as LCDMenu;val names=menu.rows.map{it.title}
-        val at=names.indexOf("Finish");check(names.subList(at,at+7)==listOf("Finish","Body","Buttons","Screen","Effect","Surprise me","Save this look"))
+        val menu=a.menuWith("Finish");val names=menu.rows.map{it.title}
+        val at=names.indexOf("Finish");check(names.subList(at,at+9)==listOf("Finish","Body","Buttons","Screen","Effect","Colours","Surface","Surprise me","Save this look"))
         menu.cursor=at+4;(field(a,"pad") as ControllerPad).screen.invalidate()
         image(a.window.decorView).also{save(it,"android-look-rows");it.recycle()};menu.cursor=at+1
         val rows=callSettings(a);val report=ControllerSetting.reports(rows);File(folder,"android-settings.json").writeText(JSONObject().put("settings",report).toString(2))
@@ -150,7 +150,10 @@ class MixMatchInstrumentation:Instrumentation() {
         val pad=field(a,"pad") as ControllerPad;val held=ControllerLook.matched("sand").changed("look-buttons","cobalt")
         check(pad.look==held){"Held mix lost: ${pad.look}"};check(pad.screen.message?.contains("PART OF PRO")!=true)
         check(LookStore(prefs).committed==ControllerLook.matched("sand"))
-        // Back on the main menu closes it and asks once, on the Get Pro page, showing that exact mix.
+        // Back leads from the Look list to the menu, still wearing it; there it closes the menu and
+        // asks once, on the Get Pro page, showing that exact mix.
+        (field(a,"settingsMenu") as LCDMenu).back!!.invoke()
+        check((field(a,"settingsMenu") as LCDMenu).let{it.isMain&&it.rows[it.cursor].key=="Look"});check(pad.look==held)
         (field(a,"settingsMenu") as LCDMenu).back!!.invoke()
         check(field(a,"settingsMenu")==null);check(field(a,"proView") is ProView);check(pad.look==held)
         check(field(a,"proSource")==null)

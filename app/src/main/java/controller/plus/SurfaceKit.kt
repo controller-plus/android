@@ -27,6 +27,8 @@ import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.Button
 import android.widget.FrameLayout
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -157,6 +159,104 @@ object Kit {
     LookMaterial.paint(c,pen,path,t)
     // The light rim, where a dark shell would meet the glow (LookColour).
     LookColour.paintRim(c, pen, listOf(path), t, b.top, b.bottom)
+  }
+
+  // The parts the wheel and the flight stick share with the gamepad
+
+  /** The D-pad's outline: a cross with arms [a] long and rounded corners, the four inner ones a little tighter. */
+  fun crossPath(c: P, a: Float): Path {
+    val h = a * 0.355f
+    val k = h * 0.32f
+    val points = listOf(
+      -h to -a, h to -a, h to -h, a to -h, a to h, h to h,
+      h to a, -h to a, -h to h, -a to h, -a to -h, -h to -h,
+    ).map { P(c.x + it.first, c.y + it.second) }
+    return roundedPolygon(points, List(12) { i -> if (i in listOf(2, 5, 8, 11)) k * 0.8f else k })
+  }
+
+  /** The gamepad's D-pad on another surface: the same cross, arrows and held light. [dirs] are the
+   *  directions held now (12 up, 13 down, 14 left, 15 right). */
+  fun cross(c: Canvas, pen: Pen, at: P, a: Float, theme: PadTheme, dirs: Set<Int>) {
+    val path = crossPath(at, a)
+    val d = theme.dpad
+    val arms = listOf(Triple(12, 0f, -1f), Triple(13, 0f, 1f), Triple(14, -1f, 0f), Triple(15, 1f, 0f))
+    val sx = (if (15 in dirs) 3.5f else 0f) - (if (14 in dirs) 3.5f else 0f)
+    val sy = (if (13 in dirs) 3.5f else 0f) - (if (12 in dirs) 3.5f else 0f)
+    pen.drop(c, path, sx * 0.6f, 5 + sy * 0.6f, if (dirs.isEmpty()) 7f else 5f, Colors.alpha(Color.BLACK, 0.55f))
+    pen.linear(c, path, intArrayOf(Colors.shade(d, 0.9f), Colors.shade(d, 0.2f), d), at.x, at.y - a, at.x, at.y + a, floatArrayOf(0f, 0.35f, 1f))
+    pen.inner(c, path, 0f, 2f, 2f, Colors.alpha(Color.WHITE, 0.28f))
+    pen.inner(c, path, 0f, -2.5f, 4f, Colors.alpha(Color.BLACK, 0.55f))
+    for ((i, x, y) in arms) if (i in dirs) pen.radial(c, path, intArrayOf(Colors.alpha(Color.BLACK, 0.6f), Color.TRANSPARENT), at.x + x * a, at.y + y * a, a * 0.95f)
+    theme.dpadRim?.let { pen.stroke(c, path, it, 2.5f) }
+    for ((i, x, y) in arms) if (i in dirs) {
+      val h = a * 0.355f + 1
+      val near = min(x, 0f) * (a + 1) - abs(y) * h
+      val top = min(y, 0f) * (a + 1) - abs(x) * h
+      val arm = RectF(at.x + near, at.y + top, at.x + near + abs(x) * (a + 1) + abs(y) * h * 2, at.y + top + abs(y) * (a + 1) + abs(x) * h * 2)
+      c.save()
+      c.clipRect(arm.also { pen.m.mapRect(it) })
+      heldLight(c, pen, path, d, P(at.x + x * a * 0.18f, at.y + y * a * 0.18f), P(at.x + x * a * 0.5f, at.y + y * a * 0.5f))
+      c.restore()
+    }
+    val dimple = circle(at.x, at.y, a * 0.26f)
+    pen.radial(c, dimple, intArrayOf(Colors.shade(d, -0.4f), Colors.shade(d, 0.35f)), at.x, at.y - a * 0.06f, a * 0.3f)
+    pen.inner(c, dimple, 0f, 2f, 3f, Colors.alpha(Color.BLACK, 0.6f))
+    for (angle in listOf(-90f, 90f, 180f, 0f)) {
+      val arrow = triangle(at.at(angle, a * 0.8f), angle, a * 0.11f)
+      pen.fillPath(c, arrow, Colors.alpha(Color.BLACK, 0.55f))
+      pen.inner(c, arrow, 0f, 1f, 1f, Colors.alpha(Color.WHITE, 0.25f))
+    }
+  }
+
+  /** A small arrow whose point is at [tip], pointing along [angle] (degrees). */
+  fun triangle(tip: P, angle: Float, size: Float): Path {
+    val base = tip.at(angle, -size * 1.6f)
+    val a = base.at(angle + 90, size)
+    val b = base.at(angle + 90, -size)
+    return Path().apply { moveTo(tip.x, tip.y); lineTo(a.x, a.y); lineTo(b.x, b.y); close() }
+  }
+
+  /** The two grooves under four buttons of radius [r], as in the gamepad's dish. */
+  fun grooves(north: P, east: P, south: P, west: P, r: Float): List<Path> = listOf(west to north, south to east).map { (a, b) ->
+    val length = hypot(b.x - a.x, b.y - a.y) + r * 2.5f
+    val thick = r * 2.5f
+    rect(RectF(-length / 2, -thick / 2, length / 2, thick / 2), thick / 2).apply {
+      transform(Matrix().apply {
+        setRotate(Math.toDegrees(atan2(b.y - a.y, b.x - a.x).toDouble()).toFloat())
+        postTranslate((a.x + b.x) / 2, (a.y + b.y) / 2)
+      })
+    }
+  }
+
+  /** L and R on the wheel and the flight stick: a metal key at each end of the dash, under the
+   *  index fingers, where the gamepad has its shoulder keys. [mark] paints beside the letter, in the
+   *  colour and about the point it is given. */
+  fun endKey(c: Canvas, pen: Pen, r: RectF, left: Boolean, down: Boolean, theme: PadTheme, mark: (Int, P) -> Unit) {
+    c.save()
+    if (down) c.translate(0f, 2 * pen.s)
+    val path = rect(r, 15f)
+    pen.drop(c, path, 0f, if (down) 1f else 4f, if (down) 2f else 6f, Colors.alpha(Color.BLACK, 0.6f))
+    metal(c, pen, path, if (theme.controlFX == PadTheme.FX.NONE) Colors.hex("#33333b") else Colors.mix(theme.bumper, Color.BLACK, 0.3f), 0f)
+    if (down) heldLight(c, pen, path, theme.bumper)
+    // A short key (the narrowest screens) keeps the letter and its mark the same share apart.
+    val apart = min(1f, r.width() / 122f)
+    pen.fillPath(c, Pen.glyphs(if (left) "L" else "R", Fonts.rounded(800), 30f, r.centerX() + (if (left) -21 else 21) * apart, r.centerY() + 0.5f), Colors.alpha(Color.WHITE, 0.92f))
+    mark(Colors.alpha(Color.WHITE, 0.62f), P(r.centerX() + (if (left) 23 else -23) * apart, r.centerY()))
+    c.restore()
+  }
+
+  /** The light behind a lever that stays: chevrons from the bottom up to its [level]. [off] is a
+   *  level that is kept but not sent now (the brake is down). */
+  fun chevrons(c: Canvas, pen: Pen, r: RectF, level: Float, off: Boolean, count: Int = 9, tone: Int = Colors.hex("#3ee86b"), top: Int = Colors.hex("#ffb52e")) {
+    val step = r.height() / count
+    val w = min(24f, r.width() / 2 - 8)
+    for (i in 0 until count) {
+      val y = r.bottom - (i + 0.5f) * step
+      val lit = i + 0.5f < level * count
+      val color = if (i >= count - 2) top else tone
+      val mark = Path().apply { moveTo(r.centerX() - w, y + 7); lineTo(r.centerX(), y - 6); lineTo(r.centerX() + w, y + 7) }
+      pen.stroke(c, mark, if (!lit) Colors.alpha(Color.WHITE, 0.09f) else if (off) Colors.mix(color, Color.BLACK, 0.55f) else color, 7f, if (lit && !off) color else null, 9f)
+    }
   }
 
   /** The dark well beneath the full-screen wheel or instrument frame. */
@@ -508,7 +608,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   internal open val glowSurface: String? get() = null
   /** The plastic the glow beside it is judged against (the modules; the flight stick's plate). */
   internal open val glowBodies: List<Path> get() = bodyPaths
-  /** Fittings that stand on the glow outside the silhouette (the wheel's paddles, spokes and hub). */
+  /** Fittings that stand on the glow outside the silhouette (the wheel's spokes and hub). */
   internal open val standingOnGlow: List<Path> get() = emptyList()
   /** Replaced whenever the hardware's outline changes. */
   protected open val glowShape: Any get() = geometry
@@ -629,8 +729,8 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   protected val hardware get() = fit.hardware
   private var geometryCache: SurfaceLayout? = null
   internal val geometry: SurfaceLayout
-    get() = geometryCache?.takeIf { it.fit == fit && it.mode == mode && it.lock == max(10.0, settings.wheelRange / 2).toFloat() }
-      ?: SurfaceLayout(fit, mode, max(10.0, settings.wheelRange / 2).toFloat()).also { geometryCache = it }
+    get() = geometryCache?.takeIf { it.fit == fit && it.mode == mode && it.lock == max(10.0, settings.wheelRange / 2).toFloat() && it.gasStays == settings.gasStays }
+      ?: SurfaceLayout(fit, mode, max(10.0, settings.wheelRange / 2).toFloat(), settings.gasStays).also { geometryCache = it }
   var selectCloses = false
     set(value) {
       if (field != value) { field = value; clearSprites(); redraw(); sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
@@ -825,7 +925,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     layoutParts()
   }
 
-  /** Range changes reshape the wheel even when the screen's size is unchanged. */
+  /** The wheel's range and its gas reshape it even when the screen's size is unchanged. */
   fun refreshGeometry() { geometryCache=null; mappedFor=null; requestLayout(); invalidate() }
   /** Called when the design canvas was mapped onto the view again. */
   protected open fun laidOut() {}
@@ -878,6 +978,26 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     } finally { inputAt=null }
   }
 
+  /** A phone's volume key presses the drawn button at a standard index (0 to 9) as another finger
+   *  on it would: [pointer] is the key's own number, never a finger's. False when this controller
+   *  has no such button. */
+  fun volumeDown(pointer: Int, index: Int, at: Long): Boolean {
+    if (!draws(index)) return false
+    inputAt = at.toDouble()
+    try { pressKey(pointer, index) } finally { inputAt = null }
+    return true
+  }
+  /** The volume key is up again: what it holds here, if anything, is let go. */
+  fun volumeUp(pointer: Int, at: Long) {
+    inputAt = at.toDouble()
+    try { touchUp(pointer, P(0f, 0f), cancelled = false) } finally { inputAt = null }
+  }
+  /** Whether the button at a standard index is on this controller. */
+  abstract fun draws(index: Int): Boolean
+  protected abstract fun pressKey(pointer: Int, index: Int)
+  /** What is printed on that button, in the player's language. */
+  open fun printedName(index: Int): String = if (index < 4) legend(index).shownName else FaceButtonLabels.printed(index)
+
   protected abstract fun touchDown(id: Int, p: P)
   protected abstract fun touchMove(id: Int, p: P)
   protected abstract fun touchUp(id: Int, p: P, cancelled: Boolean)
@@ -893,6 +1013,12 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
 
   protected class AccessItem(val label: String, val id: String, val rect: RectF, val action: () -> Unit)
   protected abstract fun accessItems(): List<AccessItem>
+  /** The D-pad of the wheel and the flight stick, one item a direction as on the gamepad: a screen
+   *  reader's tap has no place of its own on the cross. [press] holds the direction for a moment. */
+  protected fun crossItems(id: String, press: (Int) -> Unit): List<AccessItem> {
+    val names = listOf("up" to tr("D-pad up"), "down" to tr("D-pad down"), "left" to tr("D-pad left"), "right" to tr("D-pad right"))
+    return geometry.arms(44 * density / scale).mapIndexed { i, r -> AccessItem(names[i].second, "$id.${names[i].first}", r.rect()) { press(12 + i) } }
+  }
 
   /** Centre of an accessibility target in view coordinates (tests and screenshots). */
   fun targetCenter(id: String): FloatArray? = accessItems().firstOrNull { it.id == id }?.let { view(P(it.rect.centerX(), it.rect.centerY())) }

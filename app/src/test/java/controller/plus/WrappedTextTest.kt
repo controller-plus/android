@@ -27,6 +27,18 @@ class WrappedTextTest {
     }
   }
 
+  /** A display's largest word starts bigger than it used to: a long one goes down to the size it always had
+   *  before its letters are made narrower. */
+  @Test fun aLongWordKeepsItsLettersDownToTheSizeItAlwaysHad() {
+    val word = "MMMMWWWWMMMMWWWWMMMMWWWW"
+    val before = WrappedText.fit(word, 300f, 34f, 34f, maxLines = 1, measure = measure)
+    val narrow = WrappedText.fit(word, 300f, 60f, 48f, maxLines = 1, measure = measure)
+    val kept = WrappedText.fit(word, 300f, 60f, 48f, maxLines = 1, least = 34f * .6f, measure = measure)
+    assertTrue("a bigger start alone squeezes more", narrow.scaleX < before.scaleX - .01f)
+    assertTrue("${kept.scaleX} against ${before.scaleX}", kept.scaleX >= before.scaleX - .01f)
+    assertEquals("a word that fits keeps the bigger size", 48f, WrappedText.fit("MOON", 300f, 60f, 48f, maxLines = 1, least = 20f, measure = measure).size, .001f)
+  }
+
   @Test fun twoWordsStillWrapBetweenWords() {
     val fit = WrappedText.fit("VOLUME DOWN", 85f, 64f, 20f, maxLines = 2, breakLongWords = true, measure = measure)
     assertEquals(listOf("VOLUME", "DOWN"), fit.lines)

@@ -1109,7 +1109,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
    *  every face button and every part button. [legend] null leaves the cap blank. A menu [icon]
    *  takes the cap's colour and mark (white) in the finish's own treatment. */
   private fun paintCap(c: Canvas, pen: Pen, position: Int, cpos: P, r: Float, down: Boolean, legend: FaceLegend?, print: CapPrint, icon: MenuKeyIcon? = null) {
-    val color = icon?.cap ?: theme.buttons[position]
+    val rubber = position == GamepadParts.RUBBER
+    val own = if (rubber) Colors.shade(theme.dpad, .12f) else theme.buttons[position]
+    val letters = if (!rubber) theme.labels[position] else Colors.hex(if (LookContrast.light(own)) "#26232c" else "#f3efe6")
+    val color = icon?.cap ?: own
     val circle = layout.circle(cpos, r)
     pen.drop(c, circle, 0f, if (down) 1f else 6f, if (down) 2f else 8f, Colors.alpha(Color.BLACK, 0.55f))
     c.save()
@@ -1117,7 +1120,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val neon = theme.controlFX == PadTheme.FX.NEON && !theme.mixed
     if(theme.mixed) {pen.fillPath(c,circle,color)} else if (neon) {
       pen.radial(c, circle, intArrayOf(Colors.alpha(color, if (down) 0.65f else 0.22f), Colors.hex("#0b0b10")), cpos.x, cpos.y, r)
-      pen.stroke(c, circle, color, 4f, color, if (down) 18f else 9f)
+      // A rubber cap has no light of its own: its line is the D-pad's.
+      val line = if (rubber) theme.controlAccent.firstOrNull() ?: color else color
+      pen.stroke(c, circle, line, 4f, line, if (down) 18f else 9f)
     } else {
       val base = if (down) Colors.shade(color, -0.24f) else color
       pen.radial(c, circle, intArrayOf(Colors.shade(base, if (down) 0.12f else 0.35f), base, Colors.shade(base, -0.3f)), cpos.x - r * 0.3f, cpos.y - r * 0.35f, r * 1.45f, floatArrayOf(0f, 0.45f, 1f))
@@ -1129,7 +1134,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     }
     if (icon == null && !neon) LookPattern.keyGlint(c, pen, circle, cpos.x, cpos.y, r, theme.keyMetal, shine)
     // A mixed look rims its caps in their ink: a menu key's is white, as its mark is.
-    theme.buttonRims[position]?.let {pen.stroke(c,circle,if (icon != null) Color.WHITE else it,2.5f)}
+    theme.buttonRims.getOrNull(position)?.let {pen.stroke(c,circle,if (icon != null) Color.WHITE else it,2.5f)}
     // The held light is part of the cap, so a check that hides the legend still sees it.
     if (down) Kit.heldLight(c, pen, circle, color)
     if (legendsHidden || icon == null && (legend == null || legend.shape == null && legend.text.isNullOrEmpty())) { c.restore(); return }
@@ -1151,7 +1156,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         glyphs.transform(Matrix().apply { setScale(min(shrink, ratio), shrink) })
         glyphs.offset(cpos.x, cpos.y)
       }
-    val ink = Colors.alpha(if (neon || icon != null) Color.WHITE else theme.labels[position], if(theme.mixed)1f else 0.94f)
+    val ink = Colors.alpha(if (neon || icon != null) Color.WHITE else letters, if(theme.mixed)1f else 0.94f)
     if (neon) pen.fillGlow(c, letter, ink, color, 6f) else pen.fillPath(c, letter, ink)
     if(!theme.mixed)pen.inner(c, letter, 0f, 1.2f, 1f, Colors.alpha(Color.BLACK, 0.35f))
     c.restore()
@@ -1275,13 +1280,15 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     return Pen.glyphsFit(text,english,typeface,size,r.centerX(),r.centerY(),slack=if(ink>0f&&room>0f)room/ink else 1.15f)
   }
 
-  /** WEBSITE / APP (its own teal, white lettering) or SHARE (dark rubber), each in a moulded well like Get Pro's. [k] scales it. */
+  /** WEBSITE / APP (its own teal, white lettering), SHARE or LANGUAGE (the look's rubber), each in a moulded well like Get Pro's. [k] scales it. */
   private fun paintLinkKey(c: Canvas, pen: Pen, box: RectF, website: Boolean, down: Boolean, k: Float = 1f, language: Boolean = false) {
     val well=RectF(box).apply { inset(-7f*k,-6f*k) }
     recess(c,pen,Path().apply { addRoundRect(well,well.height()/2,well.height()/2,Path.Direction.CW) },theme.dpadRecess,.9f)
     val r=RectF(box).apply { if(down)offset(0f,2f*k) }
     val path=Path().apply { addRoundRect(r,r.height()/2,r.height()/2,Path.Direction.CW) }
-    val base=if(language) Colors.hex("#3456aa") else if(website)Colors.hex(DesktopLink.TEAL) else theme.rubber
+    val base=if(website)Colors.hex(DesktopLink.TEAL) else theme.rubber
+    // Dark print on a light look's rubber.
+    val print=if(!website&&(Color.red(base)*299+Color.green(base)*587+Color.blue(base)*114)/1000>150)Colors.hex("#2a2410") else Color.WHITE
     pen.drop(c,path,0f,(if(down)1f else 3f)*k,(if(down)2f else 5f)*k,Colors.alpha(Color.BLACK,.45f))
     pen.linear(c,path,intArrayOf(Colors.shade(base,if(down).05f else .28f),Colors.shade(base,if(down)-.2f else 0f),Colors.shade(base,-.3f)),0f,r.top,0f,r.bottom,floatArrayOf(0f,.5f,1f))
     pen.inner(c,path,0f,2f*k,2f*k,Colors.alpha(Color.WHITE,if(down).1f else .35f))
@@ -1293,17 +1300,16 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         addOval(x-3.5f*k,y-8*k,x+3.5f*k,y+8*k,Path.Direction.CW)
         moveTo(x-8*k,y); lineTo(x+8*k,y)
       }
-      pen.stroke(c,globe,Color.WHITE,1.4f*k)
+      pen.stroke(c,globe,print,1.4f*k)
       val label = Pen.glyphsInside(L10n.upper(tr("Language")),Fonts.rounded(900),13*k,r.centerX()+10*k,y,r.width()-50*k,r.height()*.42f)
-      pen.fillPath(c,label,Color.WHITE)
+      pen.fillPath(c,label,print)
       return
     }
-    val light=!website&&(Color.red(base)*299+Color.green(base)*587+Color.blue(base)*114)/1000>150
     // Every language, English included: the word's ink shrinks evenly about the key's centre (k
     // lower, as the keys always drew it) into a smaller room clear of the round ends; 12 is its largest.
     val room=layout.linkInkRoom(website,r.width(),r.height())
     val word=Pen.glyphsInside(L10n.upper(if(website)tr("WEBSITE / APP") else tr("SHARE")),Fonts.rounded(900),12f*k,r.centerX(),r.centerY()+k,room.x,room.y)
-    pen.fillPath(c,word,if(light)Colors.hex("#2a2410") else Color.WHITE)
+    pen.fillPath(c,word,print)
   }
 
   private fun paintLight(c: Canvas, pen: Pen, state: Light) {
@@ -1396,7 +1402,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       if (opacity <= 0.01f) continue
       val center = floatArrayOf(p.x, p.y).also { mapping.mapPoints(it) }
       val r = (part?.cap?.toFloat() ?: layout.faceButtonRadius) * scale
-      val glow = theme.buttons[part?.control?.color ?: position]
+      val glow = capColour(part?.control?.color ?: position)
       fxPaint.reset()
       fxPaint.isAntiAlias = true
       fxPaint.shader = RadialGradient(center[0], center[1], r + 14 * density, intArrayOf(Colors.alpha(glow, opacity), Colors.alpha(glow, opacity * 0.6f), Color.TRANSPARENT), floatArrayOf(0f, r / (r + 14 * density), 1f), Shader.TileMode.CLAMP)
@@ -1746,6 +1752,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val time = now()
     pulses.entries.removeAll { it.value <= time }
     for (i in pulses.keys) c.buttons[i] = 1.0
+    for (i in keyHolds.values) c.buttons[i] = 1.0
     for (i in dirs) c.buttons[i] = 1.0
     for (i in pulses.keys.filter { it >= 12 }) dirs.add(i)
     for (i in listOf(12,14)) if (c.buttons[i] > 0 && c.buttons[i+1] > 0) {
@@ -1809,16 +1816,18 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (extrasChanged) onParts(extras)
   }
 
+  /** The colour of a round button's light and sparks: one of the finish's four, or the D-pad's for dark rubber. */
+  private fun capColour(position: Int) = if (position == GamepadParts.RUBBER) theme.dpad else theme.buttons[position]
   /** A part button's own burst and sparks, in its colour. */
   private fun burstPart(p: GamepadParts.Placed) {
     val point = floatArrayOf(p.center.x.toFloat(), p.center.y.toFloat()).also { mapping.mapPoints(it) }
-    val color = theme.buttons[p.control.color ?: 0]
+    val color = capColour(p.control.color ?: 0)
     if (effectsOn) burst(point[0], point[1], color, p.cap!!.toFloat() * scale)
   }
   private fun pixelBurstPart(p: GamepadParts.Placed) {
     if (pixelFX == PixelFX.OFF) return
     val point = floatArrayOf(p.center.x.toFloat(), p.center.y.toFloat()).also { mapping.mapPoints(it) }
-    pixelBursts.emit(point[0], point[1], theme.buttons[p.control.color ?: 0], pixelFX, max(.5f * density, scale), now())
+    pixelBursts.emit(point[0], point[1], capColour(p.control.color ?: 0), pixelFX, max(.5f * density, scale), now())
   }
   private fun pixelBurst(button: Int) {
     if(pixelFX == PixelFX.OFF) return
@@ -1878,6 +1887,30 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     touches[key] = Touch(Target.PartDpad(pad.id), point[0], point[1], now()); update()
     postDelayed({ touches.remove(key); update() }, 160)
   }
+  /** Buttons a phone's volume keys hold down, by the key's own number. */
+  private val keyHolds = HashMap<Int, Int>()
+  /** A phone's volume key presses the drawn button at a standard index (0 to 9) as another finger
+   *  on it would: [pointer] is the key's own number. False when this pad has no such button. */
+  fun volumeDown(pointer: Int, button: Int, at: Long): Boolean {
+    if (!draws(button)) return false
+    keyHolds[pointer] = button
+    update(at.toDouble())
+    return true
+  }
+  /** The volume key is up again: what it holds here, if anything, is let go. */
+  fun volumeUp(pointer: Int, at: Long) { if (keyHolds.remove(pointer) != null) update(at.toDouble()) }
+  /** Whether the button at a standard index (0 to 9) is on this pad. */
+  fun draws(button: Int) = partSending(GamepadParts.BUTTONS.getOrNull(button)) != null || when (button) {
+    in 0..3 -> layout.facePositions[intArrayOf(2, 1, 3, 0)[button]] != null
+    4, 5 -> layout.hasShoulders
+    6, 7 -> layout.hasShoulders && layout.triggers
+    8 -> layout.hasSelect
+    9 -> layout.hasStart
+    else -> false
+  }
+  /** What is printed on that button, in the player's language. */
+  fun printedName(button: Int) = partSending(GamepadParts.BUTTONS.getOrNull(button))?.let { partLegend(it)?.shownName }
+    ?: if (button < 4) legend(button).shownName else FaceButtonLabels.printed(button)
   /** Presses and releases a button (accessibility and tests). */
   fun tap(button: Int) {
     pulses[button] = now() + 120
@@ -1886,7 +1919,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   }
 
   fun reset() {
-    touches.clear()
+    touches.clear(); keyHolds.clear()
     pulses.clear(); lastTap.clear()
     partPulses.clear()
     partDirs = emptyMap()

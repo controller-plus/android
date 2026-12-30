@@ -88,12 +88,15 @@ object GamepadParts {
   private val SIDES = listOf("left", "right")
   private val DIAMOND = listOf("face.south", "face.east", "face.west", "face.north")
   private class ButtonPart(val natural: List<String?>, val names: List<String>? = null, val colors: List<Int>? = null)
-  /** Slot order, the gamepad button each slot takes when it is free, and the printed defaults. */
+  /** The colour of a button that has none on a gamepad: dark rubber, like the D-pad. */
+  const val RUBBER = 4
+  /** Slot order, the gamepad button each slot takes when it is free, and the printed defaults.
+   *  A letter has the colour it has on the gamepad. */
   private val BUTTON_PARTS = mapOf(
     "buttons-2" to ButtonPart(listOf("face.south", "face.east")),
     "buttons-4" to ButtonPart(DIAMOND),
-    "buttons-6" to ButtonPart(listOf("face.south", "face.east", null, "face.west", "face.north", null), listOf("A", "B", "C", "X", "Y", "Z"), listOf(2, 1, 3, 3, 0, 1)),
-    "buttons-9" to ButtonPart(DIAMOND + List(5) { null }, (1..9).map { "$it" }, listOf(0, 1, 2, 1, 2, 3, 2, 3, 0)),
+    "buttons-6" to ButtonPart(listOf("face.south", "face.east", null, "face.west", "face.north", null), listOf("A", "B", "C", "X", "Y", "Z"), listOf(1, 2, RUBBER, 0, 3, RUBBER)),
+    "buttons-9" to ButtonPart(DIAMOND + List(5) { null }, (1..9).map { "$it" }, List(9) { RUBBER }),
   )
   /** A finish lists its four button colours top, right, bottom, left. */
   private val FACE_COLOR = mapOf("face.north" to 0, "face.east" to 1, "face.south" to 2, "face.west" to 3)

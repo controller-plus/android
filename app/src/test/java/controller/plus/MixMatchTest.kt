@@ -28,8 +28,8 @@ class MixMatchTest {
     for(v in listOf("#fff","#ffffff,","#ffffff,#ffffff,#ffffff","#ffffff,#ffffff,#ffffff,#ffffff,","none"))assertFalse(v,ControllerLook.valid("look-buttons",v))
     for(id in ControllerLook.rowIDs)for(option in ControllerLook.matched("classic").options(id)){assertTrue(option.first.length<=32);assertTrue(option.second.length<=48)}
   }
+  private fun hex(v:String)=(0xff000000L or v.drop(1).toLong(16)).toInt()
   @Test fun allNewScreensHaveSevenToOneContrast() {
-    fun hex(v:String)=(0xff000000L or v.drop(1).toLong(16)).toInt()
     for(s in ControllerLook.screens)assertTrue(s.id,LookContrast.ratio(hex(s.glass),hex(s.ink))>=7)
   }
   @Test fun surpriseAlwaysBuildsAValidMixAndSavedValuesValidate() {
@@ -49,5 +49,20 @@ class MixMatchTest {
     val row=ControllerSetting("look-buttons","Buttons","Colours",l.options("look-buttons"),{l.buttons},custom="colors4"){changed=it}
     row.set("#ffffff,#000000,#ff0000,#00ff00");assertEquals("#ffffff,#000000,#ff0000,#00ff00",changed)
     row.set("#fff");assertEquals("#ffffff,#000000,#ff0000,#00ff00",changed)
+  }
+  /** The picture on a dark rubber key is its only colour, on whatever colour a finish or a player gives the keys:
+   *  lighter on a dark key, darker on a light one, and the key's own ink where the colour itself cannot be seen. */
+  @Test fun aKeysPictureCanAlwaysBeSeen() {
+    fun grey(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+    val desktop = listOf("#3fcf72", "#ffb52e", "#5a95ff", "#ff5a52", "#e9e6df").map { hex(it) }
+    for (ground in (0..255 step 5).map(::grey) + listOf("#1b1b1f", "#4a5d33", "#3456aa", "#f4e9d0", "#c8102e", "#ffd21e").map { hex(it) }) for (colour in desktop) {
+      val ink = if (LookContrast.light(ground)) hex("#26232c") else hex("#f3efe6")
+      val shown = LookContrast.legible(colour, ground, ink)
+      assertTrue(LookContrast.hex(colour) + " on " + LookContrast.hex(ground), shown == ink || LookContrast.ratio(shown, ground) >= 3)
+    }
+    val dark = hex("#26262b"); val light = grey(245); val amber = hex("#ffb52e")
+    assertTrue("lighter on a dark key", LookContrast.luminance(LookContrast.legible(amber, dark, 0)) > LookContrast.luminance(amber))
+    assertTrue("darker on a light one", LookContrast.luminance(LookContrast.legible(amber, light, 0)) < LookContrast.luminance(amber))
+    assertEquals("a dark colour stays itself on a light key", hex("#8a1d16"), LookContrast.legible(hex("#8a1d16"), light, 0))
   }
 }

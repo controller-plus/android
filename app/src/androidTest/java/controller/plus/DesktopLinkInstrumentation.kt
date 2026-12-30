@@ -19,10 +19,11 @@ import java.io.File
 import java.io.FileInputStream
 
 /**
- * Where to get the desktop app, in the running app: WEBSITE / APP and SHARE in the settings console,
- * and on the scanner while no computer is saved (not with one); they open exactly the agreed page
- * and share exactly the agreed text (recorded, never launched), counted by surface (nothing with
- * Usage data off). Pictures go to files/desktop-link. Rotation, app settings and analytics are put back.
+ * The way to a computer, in the running app: WEBSITE / APP and SHARE in the settings console, and on
+ * the scanner while no computer is saved (not with one). WEBSITE / APP opens the page with the picture;
+ * its keys and SHARE open exactly the agreed page and share exactly the agreed text (recorded, never
+ * launched), counted by surface (nothing with Usage data off). Pictures go to files/desktop-link.
+ * Rotation, app settings and analytics are put back.
  */
 class DesktopLinkInstrumentation : Instrumentation() {
   private var activity: MainActivity? = null
@@ -89,7 +90,24 @@ class DesktopLinkInstrumentation : Instrumentation() {
   private fun shared() = intents.any { it.action == Intent.ACTION_SEND && it.type == "text/plain" && it.getStringExtra(Intent.EXTRA_TEXT) == "Turn your phone into a gamepad: get the free Controller+ desktop app at https://controller.plus/?ref=app-share" }
   private fun counted(name: String, surface: String) = events().any { it.optString("n") == name && it.optJSONObject("p")?.optString("surface") == surface }
 
-  /** The settings console's WEBSITE / APP opens the page, SHARE shares the link, each counted. */
+  private fun tapText(text: String) {
+    val nodes = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).orEmpty()
+    checkNotNull(nodes.firstOrNull()) { "No $text on the screen" }.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); settle()
+  }
+  private fun onPage() = main { (field("controllerPanel") as? ControllerPanel)?.let { it.pictured && it.dialog.isShowing } == true }
+  /** The page's own keys, from wherever WEBSITE / APP opened it; it is open before and closed after. */
+  private fun page(name: String) {
+    case("$name: WEBSITE / APP opens the way to a computer and leaves the app alone") { check(onPage()) { "The page is not open" }; check(!opened()); check(!counted("desktop_link_open", "settings")) }
+    capture("computer-$name")
+    tapText("SEND LINK")
+    case("$name: SEND LINK shares exactly the agreed text, counted") { check(shared()) { intents.joinToString() }; check(counted("desktop_link_share", "computer")) { events().toString() } }
+    tapText("OPEN ON PHONE")
+    case("$name: OPEN ON PHONE opens exactly the agreed page, counted") { check(opened()) { intents.joinToString() }; check(counted("desktop_link_open", "computer")) { events().toString() } }
+    tapText("CLOSE")
+    case("$name: CLOSE closes it") { check(!onPage()) }
+  }
+
+  /** The settings console's WEBSITE / APP opens the page, SHARE shares the link, counted. */
   private fun settings(mode: String, portrait: Boolean, name: String) {
     launch(mode, portrait); openSettings()
     case("$name: the settings console has WEBSITE / APP and SHARE beside Get Pro") {
@@ -100,7 +118,8 @@ class DesktopLinkInstrumentation : Instrumentation() {
     capture("settings-$name")
     recordEvents(); intents.clear()
     tapKey(true)
-    case("$name: WEBSITE / APP opens exactly the agreed page, counted") { check(opened()) { intents.joinToString() }; check(counted("desktop_link_open", "settings")) { events().toString() } }
+    page(name)
+    recordEvents(); intents.clear()
     tapKey(false)
     case("$name: SHARE shares exactly the agreed text, counted") { check(shared()) { intents.joinToString { "${it.action} ${it.getStringExtra(Intent.EXTRA_TEXT)}" } }; check(counted("desktop_link_share", "settings")) { events().toString() } }
   }
@@ -122,12 +141,14 @@ class DesktopLinkInstrumentation : Instrumentation() {
       check(root?.findAccessibilityNodeInfosByText("WEBSITE / APP")?.isNotEmpty() == true && root.findAccessibilityNodeInfosByText("Share the app link")?.isNotEmpty() == true)
     }
     capture("scanner-no-computer")
-    uiAutomation.rootInActiveWindow!!.findAccessibilityNodeInfosByText("WEBSITE / APP").first().performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); settle()
-    uiAutomation.rootInActiveWindow!!.findAccessibilityNodeInfosByText("Share the app link").first().performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); settle()
-    case("The scanner's keys open the page and share the link, counted as the scanner's") {
-      check(opened() && shared()) { intents.joinToString() }
-      check(counted("desktop_link_open", "scanner") && counted("desktop_link_share", "scanner")) { events().toString() }
+    fun scanning() = main { (field("scanner") as? QRScanner)?.isShowing == true }
+    tapText("WEBSITE / APP"); page("scanner")
+    case("The page leads back to the camera, by CLOSE and by SCAN QR") {
+      check(scanning() && uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("WEBSITE / APP")?.isNotEmpty() == true) { "Not back on the scanner" }
+      tapText("WEBSITE / APP"); check(onPage()); tapText("SCAN QR"); check(!onPage() && scanning())
     }
+    recordEvents(); intents.clear(); tapText("Share the app link")
+    case("The scanner's SHARE shares the link, counted as the scanner's") { check(shared()) { intents.joinToString() }; check(counted("desktop_link_share", "scanner")) { events().toString() } }
     uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); settle()
     val computer = RememberedComputer("desktop-link-check", "Studio Mac", "macOS", "192.168.1.20", 49155, "/ws", "67e6c3bf1b24fcd84e70a00f198ee3b3500fe36fe9742291c7dc374adc221ab3", "http://192.168.1.20:49156", 0L)
     main { computers.save(computer, "s".repeat(43)); call("refreshBayComputers") }
@@ -159,7 +180,7 @@ class DesktopLinkInstrumentation : Instrumentation() {
       settings("remote", true, "upright")
       scanner()
       // Usage data off: the keys still work, nothing is counted.
-      launch("gamepad", false); openSettings(); recordEvents(on = false); intents.clear(); tapKey(true); tapKey(false)
+      launch("gamepad", false); openSettings(); recordEvents(on = false); intents.clear(); tapKey(true); tapText("OPEN ON PHONE"); tapText("CLOSE"); tapKey(false)
       case("Usage data off: the keys work and nothing is counted") { check(opened() && shared()); check(events().isEmpty()) { events().toString() } }
       result.putBoolean("passed", failures.isEmpty()); if (failures.isEmpty()) code = Activity.RESULT_OK
     } catch (t: Throwable) { failures.add("Stopped: ${t.stackTraceToString().take(1500)}") }

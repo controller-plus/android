@@ -106,19 +106,19 @@ class LCDListInstrumentation:Instrumentation() {
           main {
             val m=menu();val lcd=pad().screen
             check(lcd.menu===m)
-            check(m.rows.map{it.section}.distinct()==listOf("PLAY","LOOK","FEEL","CONNECTION","ABOUT").filter{section->m.rows.any{it.section==section}})
-            check(m.rows.count{it.title=="Get Pro"||it.title=="Pro is active"}==1)
+            check(m.isMain&&m.rows.all{it.section.isEmpty()})
+            check(m.rows.map{it.key}.takeLast(5)==listOf("Shape")+MenuGroup.entries.map{it.title})
             check(lcd.rowRects.size>=4){"$shape $entry $portrait: ${lcd.rowRects.size} visible rows"}
             m.cursor=0;lcd.move(-1);check(m.cursor==m.rows.size-1);lcd.move(1);check(m.cursor==0)
           }
           settle();capture("$entry-$orientation-menu")
           main {
-            check(pad().screen.drawnInk.any{it.text=="SETTINGS 1/${menu().rows.size}"})
+            check(pad().screen.drawnInk.any{it.text=="MENU 1/${menu().rows.size}"})
             check(pad().screen.drawnInk.any{it.text.startsWith("1 ")})
           }
           if(entry=="full") {
             main { menu().cursor=3;pad().screen.invalidate() };settle()
-            main { check(pad().screen.drawnInk.any{it.text=="SETTINGS 4/${menu().rows.size}"}) }
+            main { check(pad().screen.drawnInk.any{it.text=="MENU 4/${menu().rows.size}"}) }
             capture("$entry-$orientation-position")
             main { menu().cursor=0;pad().screen.invalidate() };settle()
           }
