@@ -111,6 +111,13 @@ internal object Graphemes {
     while (b.next() != BreakIterator.DONE) n++
     return n
   }
+  /** The user-perceived characters of [s], one by one. */
+  fun of(s: String): List<String> {
+    val b = BreakIterator.getCharacterInstance().apply { setText(s) }
+    val out = mutableListOf<String>(); var from = b.first(); var to = b.next()
+    while (to != BreakIterator.DONE) { out.add(s.substring(from, to)); from = to; to = b.next() }
+    return out
+  }
   fun dropLast(s: String): String {
     if (s.isEmpty()) return s
     val b = BreakIterator.getCharacterInstance().apply { setText(s) }

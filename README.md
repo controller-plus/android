@@ -25,8 +25,8 @@ Your friend takes the gamepad. You scan the game’s QR code and play on your An
 
 | **[Bumper Circuit](https://controller.plus/play#game=bumper-circuit)** | **[Sky Slalom](https://controller.plus/play#game=sky-slalom)** |
 | --- | --- |
-| ![The steering wheel in Bumper Circuit: a brake and a D-pad on the left, four round keys that say RESET, DRIFT, BRAKE and BOOST and the gas on the right, L and R in the corners](docs/images/wheel.webp) | ![The flight controls in Sky Slalom: a throttle and a D-pad on the left, a horizon in the middle, round keys that say BOOST, STEADY and BRAKE and a large FIRE on the right](docs/images/flight.webp) |
-| Tilt to steer and slide the gas up. It stays where you leave it, so your thumb is free for **DRIFT**: hold it through a bend, then let go for a boost. | Slide the throttle up and bank through the rings. Pull it below zero to brake. **STEADY** levels the wings. |
+| ![The steering wheel in Bumper Circuit: the brake and a big DRIFT button shaped like a tire on the left, a big blue BOOST button in a ring of lights and the gas on the right](docs/images/wheel.webp) | ![The flight controls in Sky Slalom: the throttle and a big blue BOOST button on the left, a horizon in the middle, a green STEADY button and a large red FIRE button on the right](docs/images/flight.webp) |
+| Tilt to steer and slide the gas up. It stays where you leave it. Hold **DRIFT** with your left thumb through a bend, and press **BOOST** with your right thumb on the straight. | Slide the throttle up and bank through the rings. **BOOST** is right beside it, **FIRE** pops the balloons and **STEADY** levels the wings. Pull the throttle below zero to brake. |
 
 ## See whose phone is whose
 

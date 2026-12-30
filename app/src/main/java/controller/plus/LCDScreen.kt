@@ -65,12 +65,31 @@ class LCDMenu(
     var titleParts: List<L10n.Part>? = null
     /** The value is the player's own name: the phone's language ([L10n.playerCapitals]). */
     var valueIsPlayerName = false
-    val shownTitle get() = titleParts?.let { L10n.upper(it) } ?: L10n.upper(title)
-    fun shownValue(): String? = value?.invoke()?.let { if (valueIsPlayerName) L10n.playerCapitals(it) else L10n.upper(it) }
+    /** The row is a game's ([LCDMenu.of]): its words keep English capitals. */
+    var fromGame = false
+    val shownTitle get() = if (fromGame) L10n.englishCapitals(title) else titleParts?.let { L10n.upper(it) } ?: L10n.upper(title)
+    fun shownValue(): String? = value?.invoke()?.let { if (fromGame) L10n.englishCapitals(it) else if (valueIsPlayerName) L10n.playerCapitals(it) else L10n.upper(it) }
   }
   /** The title is a computer's name: capitals by the name rule ([L10n.nameCapitals]). */
   var titleIsName = false
-  val shownTitle get() = if (titleIsName) L10n.nameCapitals(title) else L10n.upper(title)
+  /** The title is a game's own word: English capitals. */
+  var titleFromGame = false
+  val shownTitle get() = if (titleFromGame) L10n.englishCapitals(title) else if (titleIsName) L10n.nameCapitals(title) else L10n.upper(title)
+  /**
+   * A game's own list ([of]): told the row a finger picked. The game owns the list and the chosen row,
+   * so the arrows and the check key go to the game and the cursor here only follows it.
+   */
+  var onRow: ((Int) -> Unit)? = null
+  val fromGame get() = onRow != null
+  /** A finger picked a row of a game's list: it shows chosen at once and the game is told. The game
+   *  answers with its next view. */
+  fun pick(index: Int): Boolean {
+    val told = onRow ?: return false
+    if (index !in rows.indices) return false
+    cursor = index
+    told(index)
+    return true
+  }
   /**
    * The foot of the screen names the two keys by drawing them: the green accept key with its check
    * mark and the red back key with its arrow, whatever the buttons show in a game (Kaan, 18 Dec
@@ -78,6 +97,9 @@ class LCDMenu(
    * shelves (the finishes) says that left and right jump a shelf.
    */
   val navigationPieces: List<LCDPiece> get() {
+    // A game's list has nothing to change sideways, and its check key is OK as on the game's screen.
+    if (fromGame) return listOf(LCDPiece.Words("▲︎▼︎ " + tr("MOVE") + "   "), LCDPiece.Key(LCDKey.menu(MenuKeyIcon.CONFIRM)), LCDPiece.Words(tr("OK") + "   "),
+      LCDPiece.Key(LCDKey.menu(MenuKeyIcon.BACK)), LCDPiece.Words(tr("BACK")))
     val adjustable = rows.any { it.adjustable }
     val move = "▲︎▼︎ " + tr("MOVE") + "   "
     val lead = if (shelfNavigation) move + "◀︎▶︎ " + tr("SHELF") + "   " else if (adjustable) move + "◀︎▶︎ " + tr("CHANGE") + "   " else move
@@ -85,8 +107,14 @@ class LCDMenu(
     return listOf(LCDPiece.Words(lead), LCDPiece.Key(LCDKey.menu(MenuKeyIcon.CONFIRM)), LCDPiece.Words(accept),
       LCDPiece.Key(LCDKey.menu(MenuKeyIcon.BACK)), LCDPiece.Words(tr("BACK")))
   }
-  /** The selected row's help, or how to open a row, naming the green key the way the foot does. */
-  val help get() = rows.getOrNull(cursor)?.help ?: tr("Choose a row, then press OK.")
+  /** The selected row's help, or how to open a row, naming the green key the way the foot does. A
+   *  game's row without one says nothing. */
+  val help get() = rows.getOrNull(cursor)?.help ?: if (fromGame) "" else tr("Choose a row, then press OK.")
+  /** What a screen reader says of a row. In a game's list its help is part of it: the glass shows only the
+   *  chosen row's. */
+  fun spokenRow(index: Int) = rows[index].let { row ->
+    "${index + 1}. " + listOfNotNull(row.title, row.value?.invoke(), row.help?.takeIf { fromGame }).joinToString(", ")
+  }
   /** The hint as text, each key as its mark: "▲︎▼︎ MOVE   ◀︎▶︎ CHANGE   ✓ OK   ↩ BACK". */
   val navigationHint get() = LCDPiece.text(navigationPieces)
   /**
@@ -142,6 +170,17 @@ class LCDMenu(
     beforeAction()
     row.action(delta)
     return true
+  }
+
+  companion object {
+    /** A game's open list on the glass, with the row the game has chosen. A tap on a row is told to [onRow]. */
+    fun of(game: GameMenu, onRow: (Int) -> Unit) = LCDMenu(game.title ?: tr("Menu"), game.rows.map { row ->
+      Row(row.label, value = row.value?.let { value -> { value } }, help = row.help, adjustable = false) {}.apply { fromGame = true }
+    }).apply {
+      titleFromGame = game.title != null
+      cursor = game.at
+      this.onRow = onRow
+    }
   }
 }
 
@@ -246,6 +285,61 @@ internal object MenuBar {
   }
 }
 
+/** The wide display of a game's own wheel or flight stick, in numbers (the browser's paintDashReadout):
+ *  one, two or three lines, the first the largest. */
+internal object DashReadout {
+  /** The room kept free at each side, as a share of the glass's width. */
+  const val PAD = .035f
+  private val shares = listOf(floatArrayOf(1f), floatArrayOf(.6f, .4f), floatArrayOf(.4f, .3f, .3f))
+  private val most = listOf(floatArrayOf(.62f), floatArrayOf(.74f, .66f), floatArrayOf(.72f, .7f, .7f))
+  /** The lines as drawn: at most three of twenty letters, without the space round them and without
+   *  empty ones at the end. */
+  fun rows(lines: List<String>) = lines.take(3).map { it.take(20).trim() }.dropLastWhile { it.isEmpty() }
+  private val meter = Regex("(.+) \\[[#-]+]")
+  /** The game's lines without a meter that a big button beside them shows as its ring already. Older phones
+   *  have no ring, so games send the boost as a line too: "BOOST [####------]". */
+  fun beside(cockpit: Cockpit?, charge: Map<Int, Double>?, lines: List<String>?): List<String>? {
+    val rings = cockpit?.all.orEmpty().filter { it.look == CockpitButton.Look.BOOST && charge?.get(it.index) != null }
+    val left = lines?.filter { line -> meter.matchEntire(line.trim())?.let { m -> rings.none { it.label.equals(m.groupValues[1], ignoreCase = true) } } ?: true }
+    // A game that sent nothing else gets the phone's own readout and not an empty glass.
+    return left?.takeIf { it.isNotEmpty() || lines.isEmpty() }
+  }
+  /** Line [i]'s share of the glass's height, of [count] lines. */
+  fun share(count: Int, i: Int) = shares[count - 1][i]
+  /** Its letters at most, as a share of its row. */
+  fun most(count: Int, i: Int) = most[count - 1][i]
+  /** The letters' size: [base], or smaller until the line is no wider than [room]. */
+  fun size(base: Float, room: Float, width: (Float) -> Float): Float {
+    var size = base
+    repeat(4) { val wide = width(size); if (wide <= room) return size; size *= room / wide * .99f }
+    return size
+  }
+}
+
+/**
+ * A finger on a game's list. It picks the row it went down on if it lifts there, and only while the list is
+ * still the same: the same rows in the same places. A value, a help text or the cursor may have changed.
+ */
+internal class RowTap {
+  private var row = -1
+  private var began: Any? = null
+  fun down(row: Int, titles: List<String>, scroll: Int) { this.row = row; began = titles to scroll }
+  fun cancel() { row = -1 }
+  /** The row that was picked, or null. */
+  fun up(row: Int, titles: List<String>, scroll: Int): Int? =
+    this.row.takeIf { it >= 0 && it == row && began == titles to scroll }.also { cancel() }
+}
+
+/** How large a menu's help is: all of it stands in its room, however long the game wrote it. */
+internal object HelpSize {
+  /** [size], or as many [step]s less as it takes until its [height] keeps to the [room]. */
+  fun fit(size: Float, step: Float, room: Float, height: (Float) -> Float): Float {
+    var s = size
+    while (s > step && height(s) > room) s -= step
+    return s
+  }
+}
+
 /** The player line's words and capitals, apart from the view so JVM tests can check them. */
 internal object PlayerLine {
   /** [player] as the glass shows it: by the name rule when it [isName] (a name from elsewhere, or
@@ -290,6 +384,15 @@ class LCDScreen(context: Context) : View(context) {
   private val shownHint get() = if (hintFromGame) L10n.englishCapitals(hint) else L10n.upper(hint)
   var menu: LCDMenu? = null
     set(value) { field = value; scroll = 0; hold(0); invalidate(); announce() }
+  /** The list a game has open ([LCDMenu.of]). The app's own menu covers it and leaves it waiting. */
+  var gameMenu: LCDMenu? = null
+    set(value) {
+      if (field === value) return
+      if (value == null) rowTap.cancel()
+      field = value; invalidate(); announce()
+    }
+  /** The list on the glass now: the app's menu, or else the game's. */
+  val shownMenu get() = menu ?: gameMenu
   /**
    * Holding left or right on a bar keeps stepping it: the first repeat after a moment, then
    * quickly, and five steps at a time once held a while ([LookColour.REPEAT_DELAY]). 0 lets go.
@@ -336,6 +439,10 @@ class LCDScreen(context: Context) : View(context) {
   /** Game text replaces gauges/status. Menus and local messages still take priority. */
   var gameLines: List<String>? = null
     set(value) { if (field != value) { field = value; invalidate(); announce() } }
+  /** The wide display of a game's own wheel or flight stick ([Cockpit]): the game's lines fill it, the
+   *  first the largest. */
+  var dash = false
+    set(value) { if (field != value) { field = value; invalidate() } }
   var keepsConnectionHeader=false
     set(value) {if(field!=value){field=value;invalidate();announce()}}
   private var centreArrow=false
@@ -381,7 +488,7 @@ class LCDScreen(context: Context) : View(context) {
   private val pageNotice = Runnable { invalidate() }
   private val expireMessage = Runnable { expireIfRead() }
   private fun expireIfRead() {
-    if (message == null || status != null && (menu == null || statusOverMenu) || !noticeReader.allRead || !isShown || !hasWindowFocus()) return
+    if (message == null || status != null && (shownMenu == null || statusOverMenu) || !noticeReader.allRead || !isShown || !hasWindowFocus()) return
     val remaining = max(messageDeadline, noticeReader.readThroughAt ?: return) - SystemClock.uptimeMillis()
     if (remaining > 0) handler.postDelayed(expireMessage, remaining)
     else clearMessage()
@@ -397,7 +504,6 @@ class LCDScreen(context: Context) : View(context) {
   }
   val readoutActionLabel get() = if (status != null || message != null) noticeReader.actionLabel else tr("Connection details")
   private var scroll = 0
-  private var blink = true
   private val handler = Handler(Looper.getMainLooper())
   private val density = resources.displayMetrics.density
   /** Visible menu rows by index, in view coordinates. */
@@ -414,10 +520,9 @@ class LCDScreen(context: Context) : View(context) {
 
   private val blinker = object : Runnable {
     override fun run() {
-      if (menu != null || message != null) {
-        blink = !blink
-        invalidate()
-      }
+      // The app's own rows ask for their values as they are drawn. A game's list says when it changes, and a
+      // message waits under it.
+      if (menu != null || message != null && gameMenu == null) invalidate()
       handler.postDelayed(this, 500)
     }
   }
@@ -489,9 +594,9 @@ class LCDScreen(context: Context) : View(context) {
 
   private fun announce() {
     // TalkBack reads what the glass shows: the Remote's status rows, or the notice covering them.
-    val words=prompt?.takeIf { menu == null && practice == null }?.spoken(homeKey?.invoke())
-    val remote=if(keepsConnectionHeader&&menu==null&&status==null&&message==null&&words==null)listOfNotNull(tr("Remote"),if(remoteConnected)"$player, $connection" else tr("No game connected. Menu, Scan QR"),remoteSummary?.shownLine,gameLines?.joinToString(", ")).joinToString(", ")else null
-    val content = remote ?: status?.shownLine ?: message ?: menu?.let { it.title + ", " + (it.rows.getOrNull(it.cursor)?.let { row -> row.title + (row.help?.let { help -> ", " + help } ?: "") } ?: "") + (if (MenuBar.showsVersion(it)) ", " + MenuBar.spoken(tr("Version")) else "") } ?: words ?: gameLines?.joinToString(", ") ?: "$player, $connection"
+    val words=prompt?.takeIf { shownMenu == null && practice == null }?.spoken(homeKey?.invoke())
+    val remote=if(keepsConnectionHeader&&shownMenu==null&&status==null&&message==null&&words==null)listOfNotNull(tr("Remote"),if(remoteConnected)"$player, $connection" else tr("No game connected. Menu, Scan QR"),remoteSummary?.shownLine,gameLines?.joinToString(", ")).joinToString(", ")else null
+    val content = remote ?: status?.shownLine ?: message ?: shownMenu?.let { it.title + ", " + (it.rows.getOrNull(it.cursor)?.let { row -> row.title + (if (it.fromGame) row.value?.let { value -> ", " + value() } ?: "" else "") + (row.help?.let { help -> ", " + help } ?: "") } ?: "") + (if (MenuBar.showsVersion(it)) ", " + MenuBar.spoken(tr("Version")) else "") } ?: words ?: gameLines?.joinToString(", ") ?: "$player, $connection"
     contentDescription = listOfNotNull(content, if(status!=null||message!=null)noticeReader.actionLabel else null, linkMeaning, if (cellular) tr("Mobile data") else null).joinToString(", ")
     onContentChanged()
     sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
@@ -503,10 +608,7 @@ class LCDScreen(context: Context) : View(context) {
     val m = menu ?: return
     val previous = m.cursor
     if (!change(m)) return
-    if (m.cursor != previous) {
-      blink = true
-      haptics.tick()
-    }
+    if (m.cursor != previous) haptics.tick()
     invalidate()
     announce()
   }
@@ -538,12 +640,24 @@ class LCDScreen(context: Context) : View(context) {
     back()
   }
 
-  /** Touch and TalkBack select a row; activating the selected action opens it. */
-  fun choose(index: Int) = updateSelection {
-    val selected = it.cursor == index
-    val changed = it.choose(index)
-    if (selected && it.rows.getOrNull(index)?.adjustable == false) it.confirm { beforeAction(true) }
-    changed
+  /** Touch and TalkBack select a row; activating the selected action opens it. In a game's list a
+   *  row is picked at once. */
+  fun choose(index: Int) {
+    if (menu == null && gameMenu != null) return pickRow(index)
+    updateSelection {
+      val selected = it.cursor == index
+      val changed = it.choose(index)
+      if (selected && it.rows.getOrNull(index)?.adjustable == false) it.confirm { beforeAction(true) }
+      changed
+    }
+  }
+  private fun pickRow(index: Int) {
+    val m = gameMenu ?: return
+    if (index !in m.rows.indices) return
+    PressFeedback.press(context, Haptics.Kind.SMALL)
+    m.pick(index)
+    invalidate()
+    announce()
   }
 
   // Touch (forwarded by the pad, in this view's coordinates)
@@ -555,7 +669,22 @@ class LCDScreen(context: Context) : View(context) {
   private var lastT = 0L
   private var velocity = 0f
 
+  private val rowTap = RowTap()
+  private fun rowAt(x: Float, y: Float) = rowRects.entries.firstOrNull { it.value.contains(x, y) }?.key ?: -1
+  /** The game owns the chosen row: a finger that goes down and lifts on the same row picks it, and
+   *  dragging moves nothing. */
+  private fun touchGameMenu(action: Int, x: Float, y: Float) {
+    val titles = gameMenu?.rows.orEmpty().map { it.title }
+    when (action) {
+      0 -> rowTap.down(rowAt(x, y), titles, scroll)
+      1 -> {}
+      2 -> rowTap.up(rowAt(x, y), titles, scroll)?.let(::pickRow)
+      else -> rowTap.cancel()
+    }
+  }
+
   fun touch(action: Int, x: Float, y: Float) {
+    if (menu == null && gameMenu != null && !(status != null && statusOverMenu)) return touchGameMenu(action, x, y)
     val now = SystemClock.uptimeMillis()
     when (action) {
       0 -> { // down
@@ -610,8 +739,10 @@ class LCDScreen(context: Context) : View(context) {
    *  small"), and still four to a glass; the list scrolls for the rest. */
   // A finger's 44 dp or more where the screen has room; a small screen (the full pad's LCD) still
   // fits the title bar and the selected row.
-  private val line get() = if (menu == null) max(13 * density, height / 4.2f)
-    else min(50 * density, height / 7.6f)
+  private val line get() = shownMenu.let { m -> if (m == null) max(13 * density, height / 4.2f)
+    // A game's list is short, so its rows are taller and fill the glass (the browser's consoleRows, fill).
+    else if (m.fromGame) min(max(62 * density, height / 9f), height / max(5.4f, min(8.2f, m.rows.size + 3.15f)))
+    else min(50 * density, height / 7.6f) }
 
   private fun font(size: Float, bold: Boolean = true) {
     text.typeface = Fonts.pixel(bold)
@@ -629,11 +760,12 @@ class LCDScreen(context: Context) : View(context) {
   }
 
   /** One line of a menu, whole: a long value shrinks (down to 60 %) and then narrows to fit its
-   *  slot, as on iPhone; it is never cut short or run past its slot. */
-  private fun drawFit(c: Canvas, value: String, r: RectF, size: Float, align: Paint.Align = Paint.Align.LEFT, color: Int? = null, bold: Boolean = true): WrappedText.Fit {
+   *  slot, as on iPhone; it is never cut short or run past its slot. [english]: a game's words. */
+  private fun drawFit(c: Canvas, value: String, r: RectF, size: Float, align: Paint.Align = Paint.Align.LEFT, color: Int? = null, bold: Boolean = true, english: Boolean = false): WrappedText.Fit {
+    if (english) L10n.letterForms(text, true)
     font(size, bold); val metric = max(1.2f, text.fontSpacing / max(.001f, size))
     val fit = WrappedText.fit(value, r.width(), r.height() * 1.2f / metric, size, maxLines = 1) { line, at -> font(at, bold); text.measureText(line) }
-    drawLine(c, fit.lines.joinToString(" "), r, fit.size, align, color, bold, squeeze = true)
+    drawLine(c, fit.lines.joinToString(" "), r, fit.size, align, color, bold, squeeze = true, english = english)
     return fit
   }
 
@@ -787,7 +919,7 @@ class LCDScreen(context: Context) : View(context) {
     rowRects.clear()
     drawnInk.clear()
     drawnKeys.clear()
-    val m = menu
+    val m = shownMenu
     val msg = message
     val game = practice
     when {
@@ -801,7 +933,7 @@ class LCDScreen(context: Context) : View(context) {
         drawMessage(c, L10n.upper(StatusCatalog.lcdParts(s, remote = keepsConnectionHeader)), s.code)
       }
       msg != null && messageOverMenu -> drawMessage(c, msg)
-      m != null && m.key == "Menu" -> drawMenu(c, m)
+      m != null && (m.key == "Menu" || m.fromGame) -> drawMenu(c, m)
       msg != null -> drawMessage(c, msg)
       m != null -> drawMenu(c, m)
       game == null && prompt != null -> drawPrompt(c, prompt!!)
@@ -927,8 +1059,25 @@ class LCDScreen(context: Context) : View(context) {
       10*density,Paint.Align.LEFT,bold=false,squeeze=true,ellipsis=false)}
   }
 
+  /** A game's lines on its wide display, each as large as its share of the glass and the width allow
+   *  (the browser's paintDashReadout). */
+  private fun drawDash(c: Canvas, lines: List<String>) {
+    val rows = DashReadout.rows(lines)
+    val w = width.toFloat(); val h = height.toFloat(); val pad = w * DashReadout.PAD; val room = w - 2 * pad
+    L10n.letterForms(text, true)
+    var top = 0f
+    rows.forEachIndexed { i, line ->
+      val row = h * DashReadout.share(rows.size, i)
+      val size = DashReadout.size(row * DashReadout.most(rows.size, i), room) { at -> font(at); text.measureText(line) }
+      // The pixel letters sit a hair under the middle, as in the browser.
+      drawLine(c, line, RectF(pad, top + size * .04f, w - pad, top + row + size * .04f), size, Paint.Align.CENTER, squeeze = true, english = true)
+      top += row
+    }
+  }
+
   private fun drawStatus(c: Canvas) {
     gameLines?.let { lines ->
+      if (dash) return drawDash(c, lines)
       val w = width.toFloat(); val row = height / 3f; val pad = w * 0.05f
       // The game's own lines, as it wrote them (no Turkish İ in them).
       lines.take(3).forEachIndexed { i, line ->
@@ -1076,14 +1225,6 @@ class LCDScreen(context: Context) : View(context) {
     // Seventeen characters across the glass: longer titles shrink or wrap rather than all rows
     // being small.
     val size=min(l*.52f,(w-pad*2)/17);val footer=h-l*2.1f
-    fill.color=style.ink;c.drawRect(0f,0f,w,l,fill)
-    val heading=if(m.asks)m.shownTitle else "${m.shownTitle} ${m.cursor+1}/${m.rows.size}"
-    if(MenuBar.showsVersion(m)) {
-      val small=size*.82f;val rtl=L10n.rtl;font(small,false)
-      val (head,tag)=MenuBar.slots(pad,w-pad,text.measureText(MenuBar.versionTag)+2,8*density,rtl)
-      drawFit(c,heading,RectF(head.first,0f,head.second,l),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,style.back)
-      drawFit(c,MenuBar.versionTag,RectF(tag.first,0f,tag.second,l),small,if(rtl)Paint.Align.LEFT else Paint.Align.RIGHT,style.back,bold=false)
-    } else drawFit(c,heading,RectF(pad,0f,w-pad,l),size,Paint.Align.CENTER,style.back)
     data class Item(val index:Int,val y:Float,val heading:String?)
     fun place(start:Int):List<Item> {
       var y=l;var section="";val items=mutableListOf<Item>()
@@ -1097,6 +1238,17 @@ class LCDScreen(context: Context) : View(context) {
     }
     scroll=max(0,m.cursor-3);var items=place(scroll)
     while(scroll<m.cursor && items.none{it.index==m.cursor})items=place(++scroll)
+    // A game's list is in the game's words, read from the left as on its own screen. While all of it
+    // is on the glass it has no count and no scroll bar.
+    val game=m.fromGame;val whole=game&&items.size==m.rows.size
+    fill.color=style.ink;c.drawRect(0f,0f,w,l,fill)
+    val heading=if(m.asks||whole)m.shownTitle else "${m.shownTitle} ${m.cursor+1}/${m.rows.size}"
+    if(MenuBar.showsVersion(m)) {
+      val small=size*.82f;val rtl=L10n.rtl;font(small,false)
+      val (head,tag)=MenuBar.slots(pad,w-pad,text.measureText(MenuBar.versionTag)+2,8*density,rtl)
+      drawFit(c,heading,RectF(head.first,0f,head.second,l),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,style.back)
+      drawFit(c,MenuBar.versionTag,RectF(tag.first,0f,tag.second,l),small,if(rtl)Paint.Align.LEFT else Paint.Align.RIGHT,style.back,bold=false)
+    } else drawFit(c,heading,RectF(pad,0f,w-pad,l),size,Paint.Align.CENTER,style.back,english=m.titleFromGame)
     for(item in items) {
       val index=item.index;val row=m.rows[index];var y=item.y
       item.heading?.let { key ->
@@ -1113,14 +1265,14 @@ class LCDScreen(context: Context) : View(context) {
       val r=RectF(0f,y,w,y+l);rowRects[index]=r
       val selected=index==m.cursor;val ink=if(selected)style.back else style.ink
       if(selected){fill.color=style.ink;c.drawRect(2*density,y+density,w-10*density,y+l-density,fill)}
-      val value=row.shownValue()?:if(m.asks)"" else tr("OPEN")
+      val value=row.shownValue()?:if(m.asks||game)"" else tr("OPEN")
       val shown=if(selected&&row.adjustable)"‹ $value ›" else value
       val right=w-pad-10*density;val room=right-pad;val gap=8*density
       font(size*.92f,false);val vw=min(text.measureText(shown)+2,(room-gap)*.44f)
       val swatches=row.swatches?.invoke().orEmpty();val title="${index+1} ${row.shownTitle}"
       // Right to left, the row reads from the right: its name there, its value at the left. The
       // glass itself (scroll bar, swatch order, a colour bar) keeps its place.
-      val rtl=L10n.rtl
+      val rtl=L10n.rtl&&!game
       fun across(a:Float,b:Float)=if(rtl)RectF(pad+right-b,y,pad+right-a,y+l) else RectF(a,y,b,y+l)
       val bar=row.bar?.invoke()
       if(bar!=null) {
@@ -1138,7 +1290,7 @@ class LCDScreen(context: Context) : View(context) {
       val swatch=row.swatch?.invoke()
       // A row with one swatch (a look's colour slot) keeps the swatch's room beside its value.
       font(size,true);val titleWidth=if(swatches.isEmpty())room-vw-gap-(if(swatch==null)0f else l*.5f+gap) else min(room*.28f,text.measureText(title)+2)
-      drawFit(c,title,across(pad,pad+titleWidth),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,color=ink)
+      drawFit(c,title,across(pad,pad+titleWidth),size,if(rtl)Paint.Align.RIGHT else Paint.Align.LEFT,color=ink,english=game)
       if(swatch!=null) {
         // The slot's colour, just before its value.
         val side=l*.5f;val shownWidth=if(value.isEmpty())0f else vw
@@ -1154,21 +1306,24 @@ class LCDScreen(context: Context) : View(context) {
         swatches.forEachIndexed {i,colour->val box=RectF(start+i*step,y+(l-side)/2,start+i*step+side,y+(l+side)/2)
           fill.color=colour;c.drawRect(box,fill);fill.color=ink;fill.style=Paint.Style.STROKE;fill.strokeWidth=if(row.selectedSwatch?.invoke()==i)2*density else .5f*density;c.drawRect(box,fill);fill.style=Paint.Style.FILL}
       }
-      drawFit(c,shown,across(right-vw,right),size*.92f,if(rtl)Paint.Align.LEFT else Paint.Align.RIGHT,ink,bold=false)
+      drawFit(c,shown,across(right-vw,right),size*.92f,if(rtl)Paint.Align.LEFT else Paint.Align.RIGHT,ink,bold=false,english=game)
     }
-    val track=h-l*3.1f
-    fill.color=Colors.alpha(style.ink,.2f);c.drawRect(w-5*density,l,w-2*density,l+track,fill)
-    fill.color=style.ink;val thumb=l+track*scroll/max(1,m.rows.size)
-    c.drawRect(w-5*density,thumb,w-2*density,thumb+max(4*density,track*items.size/max(1,m.rows.size)),fill)
+    if(!whole) {
+      val track=h-l*3.1f
+      fill.color=Colors.alpha(style.ink,.2f);c.drawRect(w-5*density,l,w-2*density,l+track,fill)
+      fill.color=style.ink;val thumb=l+track*scroll/max(1,m.rows.size)
+      c.drawRect(w-5*density,thumb,w-2*density,thumb+max(4*density,track*items.size/max(1,m.rows.size)),fill)
+    }
     fill.color=Colors.alpha(style.ink,.35f);c.drawRect(pad,footer,w-pad,footer+density,fill)
-    val help=L10n.upper(menuHelp(m))
+    val help=if(game)L10n.englishCapitals(m.help) else L10n.upper(menuHelp(m))
     val area=RectF(pad,footer+l*.15f,w-pad,footer+l*1.27f)
     // A long help text gets smaller letters until all of it fits above the key hints; it is never cut off.
-    fun helpBlock(s:Float):StaticLayout{font(s,false);L10n.letterForms(text,false);text.color=style.ink;text.textAlign=Paint.Align.LEFT;text.clearShadowLayer()
+    fun helpBlock(s:Float):StaticLayout{font(s,false);L10n.letterForms(text,game);text.color=style.ink;text.textAlign=Paint.Align.LEFT;text.clearShadowLayer()
       return StaticLayout.Builder.obtain(help,0,help.length,text,max(1,area.width().toInt())).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(L10n.lineDirection).build()}
-    var helpSize=size*.78f;var block=helpBlock(helpSize)
-    while(block.height>area.height()+.5f&&helpSize>size*.45f){helpSize-=.5f*density;block=helpBlock(helpSize)}
-    c.save();c.clipRect(area);c.translate(area.left,area.top);block.draw(c);c.restore()
+    val block=helpBlock(HelpSize.fit(size*if(game).85f else .78f,.5f*density,area.height()+.5f){helpBlock(it).height.toFloat()})
+    // A game's help stands in the middle of its room, between the rule and the key hints.
+    val drop=if(game)max(0f,(area.height()-block.height)/2) else 0f
+    c.save();c.clipRect(area);c.translate(area.left,area.top+drop);block.draw(c);c.restore()
     // The foot draws the two keys it names, the green check key and the red back key; a narrow
     // glass closes the gaps, then shrinks and narrows the line, so it never loses a word.
     val foot=RectF(pad,h-l*.82f,w-pad,h-l*.06f)

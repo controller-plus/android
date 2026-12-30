@@ -32,6 +32,28 @@ class MixMatchTest {
   @Test fun allNewScreensHaveSevenToOneContrast() {
     for(s in ControllerLook.screens)assertTrue(s.id,LookContrast.ratio(hex(s.glass),hex(s.ink))>=7)
   }
+  /** BRAKE, GAS and THROTTLE: light print stays as it is, only print darker than its shell is darkened. */
+  @Test fun aPrintedNameNeverComesCloserToItsShell() {
+    fun darker(c: Int) = (0xff shl 24) or listOf(16, 8, 0).sumOf { (((c ushr it) and 255) * 7 / 10) shl it }
+    for ((shell, print, light) in listOf(Triple("#b9b6ae", "#625e76", false), Triple("#4b5638", "#e6dcc0", true), Triple("#202226", "#c9ccd2", true),
+      Triple("#d87ea3", "#5a1f3a", false), Triple("#d8d3c9", "#22202a", false), Triple("#4a5536", "#e3c470", true), Triple("#e2574b", "#fff3ea", true))) {
+      assertEquals("$print on $shell", light, LookContrast.printsLight(hex(print), hex(shell)))
+      val shown = if (light) hex(print) else darker(hex(print))
+      assertTrue("$print on $shell", LookContrast.ratio(shown, hex(shell)) >= LookContrast.ratio(hex(print), hex(shell)))
+    }
+  }
+  /** L, R and SELECT as a game's big keys have the shell's colour and no letter colour of their own. */
+  @Test fun aWordOnAShellColouredKeyCanAlwaysBeRead() {
+    val dark = hex("#26222e"); val white = hex("#ffffff")
+    for ((cap, ink) in listOf("#ffffff" to dark, "#e4e1da" to dark, "#ffd23f" to dark, "#33333b" to white, "#000000" to white, "#8a1f24" to white)) assertEquals(cap, ink, LookContrast.capInk(hex(cap), hex("#808080")))
+    // A see-through cap has the colour of the well that shows through it.
+    val glass = hex("#ffffff") and 0x00ffffff or (0x20 shl 24)
+    assertEquals(white, LookContrast.capInk(glass, hex("#101014"))); assertEquals(dark, LookContrast.capInk(glass, hex("#f2f0ea")))
+    for (r in 0..255 step 15) for (g in 0..255 step 15) for (b in 0..255 step 15) {
+      val cap = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+      assertTrue(LookContrast.hex(cap), LookContrast.ratio(LookContrast.capInk(cap, 0), cap) >= 3)
+    }
+  }
   @Test fun surpriseAlwaysBuildsAValidMixAndSavedValuesValidate() {
     repeat(300) {val l=ControllerLook.surprise();assertTrue(l.valid);assertEquals("mix",l.finish);assertEquals(l,ControllerLook.from(l.json()))}
     assertNull(ControllerLook.from(JSONObject().put("body","classic")))

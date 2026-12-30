@@ -61,6 +61,7 @@ class BoundedShellTest {
         "full inner" to PadLayout.make(true, false, false, PadLayout.Triggers.INNER, fit),
         "full top" to PadLayout.make(true, false, false, PadLayout.Triggers.STACKED, fit),
         "console" to PadLayout.console(fit),
+        "game list" to PadLayout.console(fit, game = true),
       )
       for ((name, l) in layouts) check("$screen $name", l)
     }

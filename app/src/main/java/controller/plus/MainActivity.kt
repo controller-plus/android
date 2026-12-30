@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private var motionOn = false
   private var fakeTiltBegan = 0L
   /** The LCD of the controller on screen: the pad's, or the wheel's or flight's. */
-  private val lcd: LCDScreen get() = if (pad.console) pad.screen else (if(::root.isInitialized)(root.getChildAt(0) as? ControllerLegacyPage)?.screen else null) ?: surface?.screen ?: pad.screen
+  private val lcd: LCDScreen get() = if (pad.console || pad.gameMenu != null) pad.screen else (if(::root.isInitialized)(root.getChildAt(0) as? ControllerLegacyPage)?.screen else null) ?: surface?.screen ?: pad.screen
   private var status = "Not connected"
 
   private val cream = Color.rgb(240, 231, 214)
@@ -282,6 +282,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     bay.onScan = { scan() }
     bay.onLeave = { leave(byPlayer = true) }
     pad.onMenu = { menuKey() }
+    pad.onDisconnect = { leave(byPlayer = true) }
+    pad.onGameRow = { row -> if (!inputPaused) { VisitLog.shared.pressed(); session.event("menu", JSONObject().put("row", row)) } }
     pad.onPro = { showPro() }
     pad.onWebsite = { showComputer() }
     pad.onLanguage = { showLanguage() }
@@ -294,8 +296,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     pad.onInput = { c ->
       val outbound = linkPresses.route(c, padLinkPaused())
-      if (disconnectInput(c)) {
-        // SELECT is a local leave key while the relay waits for the game.
+      if (scanInput(c)) {
+        // SELECT is the phone's own key before a game.
       } else if (inputPaused) {
         // Out of focus nothing is sent; the release went out when focus left.
       } else if (settingsMenu != null) {
@@ -310,15 +312,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       } else if (outbound != null) {
         menuPrevious = c
         played(outbound)
-        val next = outbound.copy()
-        if (tilt && tiltReady) next.axes[0] = tiltValue
+        val next = if (pad.gameMenu != null) GameMenu.keys(outbound, FaceButtonLabels.acceptIndex(pad.labelSet)) else outbound.copy()
+        if (tilt && tiltReady && pad.gameMenu == null) next.axes[0] = tiltValue
         session.controls = next
         session.sendInput()
       }
     }
     // Part buttons with no gamepad button of their own travel as one list (part-keys).
     pad.onParts = { held -> sendParts(held) }
-    session.onDiagnostic = { VisitLog.shared.status(it?.code); refreshStatus() }
+    session.onDiagnostic = { VisitLog.shared.status(it?.code); refreshStatus(); closeLostGameMenu() }
     session.onIndicator = { if (!bluetoothMode && practice == null) pad.showConnection(it) }
     session.onConnection = { text -> if (!bluetoothMode) { pad.connectionText = text; status = text } }
     session.onStatus = { text ->
@@ -344,6 +346,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (ready) reportMotion()
         feedbackPlayer.setActive(ready)
         if (!ready) { modeReporter.joined();pendingViewResult = null; pauseInputDelivery(); pad.instruments = GamepadInstruments.NONE }
+        closeLostGameMenu()
       }
     }
     session.onPlayer = { id -> if (!bluetoothMode) { showPlayer(GamepadInstruments.playerLabel(privateView)) { playerName(id) }; refreshRemoteLayout() } }
@@ -500,12 +503,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     when (i.getStringExtra("screen")) {
       "surface" -> {
         val name = i.getStringExtra("demo") ?: "guess"
-        val demo = JSONObject(assets.open("surfaces/demos.json").bufferedReader().use { it.readText() }).optJSONObject(name)
-        demo?.let {
+        captureDemo("surfaces", name)?.let {
           latest = it.optJSONObject("state") ?: JSONObject()
           render(it.getJSONObject("view"))
           gameSurface?.apply {
-            captureInsets = true
+            captureInsets = !name.startsWith("{")
             language = "en"
             if (i.hasExtra("surface-time")) captureElapsed = i.getLongExtra("surface-time", 1100)
             requestApplyInsets()
@@ -521,13 +523,36 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       "options" -> root.post { options(); i.getStringExtra("menu-group")?.let { id -> MenuGroup.entries.firstOrNull { it.name == id }?.let(::openGroup) } }
       "pro" -> root.post { showPro() }
       "waiting" -> { kind = "waiting"; pad.attract = true; showController(PairingBay.Mode.Waiting("Bumper Circuit", isName = true)) }
-      "gamepad" -> { showPlayer(null) { "PLAYER 1" }; pad.connectionText = "SAME WI-FI · 3 MS"; showPad() }
+      "gamepad" -> { showPad(); captureSeat(i.getIntExtra("ping", 3)) }
       "computers" -> root.post { showComputers() }
       "scanner" -> root.post { openScanner() }
       "code" -> root.post { enterCode() }
       "guide" -> root.post { showGuide(); appGuide?.open(i.getIntExtra("guide-page",0)) }
     }
+    if (i.getStringExtra("screen") != "surface") i.getStringExtra("demo")?.let { showDemo(it, i.getIntExtra("ping", 3)) }
     i.getStringExtra("join")?.let { join(it) }
+  }
+
+  /** Captures only: a game's view stands on the screen without a game. */
+  private var captureGame = false
+  /** Captures only: a view by its name in the debug assets, or as JSON of the same shape. */
+  private fun captureDemo(folder: String, demo: String): JSONObject? =
+    if (demo.startsWith("{")) JSONObject(demo) else JSONObject(assets.open("$folder/demos.json").bufferedReader().use { it.readText() }).optJSONObject(demo)
+  /** Captures only: the controller of a player who is in a game, with this ping in milliseconds. */
+  private fun captureSeat(ping: Int) {
+    showPlayer(null) { "PLAYER 1" }
+    pad.connectionText = "SAME WI-FI · $ping MS"
+    pad.showConnection(ConnectionIndicator.of(ConnectionIndicator.State.CONNECTED, ping.toDouble()))
+  }
+  /** The Wheel and the Flight stick with a game's own buttons, and a game's open list, for pictures. */
+  private fun showDemo(name: String, ping: Int) {
+    val demo = captureDemo("cockpit", name) ?: return
+    captureGame = true
+    render(demo.getJSONObject("view"))
+    captureSeat(ping)
+    val held = demo.optJSONArray("held")?.let { list -> (0 until list.length()).map(list::getInt) } ?: return
+    // After the window has its focus, which lets go of everything.
+    root.postDelayed({ (surface as? WheelSurface)?.pose(0.0, 0.0, 0.0, held) }, 1200)
   }
 
   // Layout helpers for the screens that are not the controller (private game views, Bluetooth).
@@ -627,6 +652,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     gameMode = null
     kind = "entry"
     pad.instruments = GamepadInstruments.NONE
+    pad.cockpit = null
     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     showPlayer(null) { "CONTROLLER+" }
     pad.connectionText = tr("READY TO PAIR")
@@ -644,6 +670,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun showController(mode: PairingBay.Mode?) {
     applyOrientation()
     immersive(true)
+    closeLostGameMenu()
     // An open menu keeps the console; the chosen controller comes back when it closes.
     val want = if(pad.console && settingsMenu!=null)ControllerMode.GAMEPAD else currentMode
     if (want == ControllerMode.GAMEPAD) {
@@ -657,7 +684,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       installSurface(want)
     } else if (surface?.parent !== root || root.childCount != 1) {
       root.removeAllViews()
-      surface?.let { (it.parent as? ViewGroup)?.removeView(it); root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+      surface?.let { (it.parent as? ViewGroup)?.removeView(it); it.visibility = View.VISIBLE; root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
     }
     bay.attach(lcd)
     if (mode != null) {
@@ -667,6 +694,66 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       bay.hide()
     }
     refreshStatus()
+    refreshGameMenu()
+  }
+
+  // A game's own open list on the menu pad (GameMenu).
+
+  /** The list the game has open. None on the Remote, which has no menu pad, nor for a game that cannot be
+   *  reached: then the controller comes back and says what happened. */
+  private fun gameList(): GameMenu? {
+    if (kind != "gamepad" || bluetoothMode || practice != null || currentMode == ControllerMode.REMOTE) return null
+    val reached = playing && session.hostAvailable != false && !session.surfaceSuspended
+    return if (reached || BuildConfig.DEBUG && captureGame) GameMenu.from(privateView) else null
+  }
+
+  /**
+   * While a game has a list open the menu pad stands in for the controller, and the controller comes back
+   * when the list closes. No key is held from one to the other and no gas comes back on by itself; the
+   * flight stick's lever stays where it was left.
+   */
+  private fun refreshGameMenu() {
+    val list = gameList()
+    // The app's own menu lies over both until it closes ([closeSettings]).
+    if (pad.console) return showGameList(list)
+    val turns = (list == null) != (pad.gameMenu == null)
+    if (turns) {
+      session.neutral(); pad.reset()
+      physicalPads.values.forEach { it.turn() }
+      root.crossFade { showGameList(list) }
+    } else showGameList(list)
+    // Also without a turn: a view can bring another controller under a list that stays open.
+    coverSurface(list != null)
+    if (!turns) return
+    if (list == null) resendThrottle()
+    refreshVolumeKeys()
+  }
+
+  /** Puts the game's list on the menu pad, or takes it away. Android's Back is the list's while it is there. */
+  private fun showGameList(list: GameMenu?) { pad.gameMenu = list; updateBack() }
+
+  /** A view opens a list; it closes with the game or the connection too. */
+  private fun closeLostGameMenu() { if (gameList() == null) refreshGameMenu() }
+
+  /** The pad stands over the wheel or the flight stick while a menu is open on it. The surface waits under it. */
+  private fun coverSurface(covered: Boolean) {
+    val under = surface ?: return
+    if (covered == (under.visibility != View.VISIBLE)) return
+    if (covered) {
+      under.reset()
+      // After the reset: a key that held the lever has given the player's own level back.
+      savedThrottle = (under as? FlightSurface)?.throttle ?: 0.0
+      under.visibility = View.INVISIBLE
+      (pad.parent as? ViewGroup)?.removeView(pad)
+      root.addView(pad, FrameLayout.LayoutParams(-1, -1))
+      bay.attach(pad.screen)
+    } else {
+      under.visibility = View.VISIBLE
+      root.removeView(pad)
+      // The pad took the vibration with it: the keys that are back on the screen give it again.
+      haptics.view = under
+      bay.attach(under.screen)
+    }
   }
 
   /** Wheel and flight take the pad's place; the pad keeps the state and mirrors it to them. */
@@ -685,7 +772,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
           session.event("remote-center",JSONObject(remoteSensors.center().payload))
           remoteSensors.fresh()
         }
-        onDisconnect = { leave(byPlayer = true) }
         disconnects = session.canDisconnect
       }
       ControllerMode.WHEEL -> WheelSurface(this)
@@ -693,6 +779,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     next.screen.onStatusTap = { showConnectionDetails() }
     next.onMenu = { menuKey() }
+    next.onDisconnect = { leave(byPlayer = true) }
     (next as? RemoteSurface)?.onScan = { scan() }
     // Input first: restoring the throttle sends it, so after the settings close the game has the
     // lever's position again instead of the neutral input the open settings sent.
@@ -711,6 +798,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     stopSurfaceMotion()
     current.reset()
     current.onInput = {}
+    // The lever keeps its level, and no other controller goes on sending it.
+    session.neutral()
     (current.parent as? ViewGroup)?.removeView(current)
     surface = null
     pad.mirror = null
@@ -723,8 +812,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
    * other row), B goes back; tilt, pedals and throttle never change a value. Otherwise input goes to the game.
    */
   private fun surfaceInput(c: Controls) {
+    // Under a game's open list it only waits: the keys are the pad's.
+    if (pad.gameMenu != null) return
     val outbound = linkPresses.route(c, padLinkPaused(), if (surface is FlightSurface) 7 else -1)
-    if (disconnectInput(c)) return
+    if (scanInput(c)) return
     if (inputPaused) return
     if (settingsMenu == null && practice != null) return practiceInput(c)
     if (settingsMenu == null && bay.active && bay.mode == PairingBay.Mode.Pair) return homeInput(c)
@@ -988,14 +1079,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun enterConsole() {
     if (!padScreen || pad.console) return
     root.crossFade {
-      if (surface != null) {
-        savedThrottle = (surface as? FlightSurface)?.throttle ?: 0.0
-        surface?.reset()
-        surface?.visibility = View.INVISIBLE
-        (pad.parent as? ViewGroup)?.removeView(pad)
-        root.addView(pad, FrameLayout.LayoutParams(-1, -1))
-        bay.attach(pad.screen)
-      }
+      coverSurface(true)
       pad.console = true
       applyOrientation()
     }
@@ -1014,16 +1098,18 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       refreshVolumeKeys()
       return
     }
+    physicalPads.values.forEach { it.turn() }
     // Back to the playing controller, in the Mode chosen while the menu was open.
     val modeChanged = padScreen && (surface?.mode ?: ControllerMode.GAMEPAD) != currentMode
     if (pad.console || modeChanged) root.crossFade {
+      // With the list the game has open now: a Mode that was tried in between may have put it away.
+      showGameList(gameList())
       pad.console = false
       if (modeChanged) showController(if (bay.active) bay.mode else null)
     }
-    surface?.takeIf { it.mode == currentMode }?.let {
-      it.visibility = View.VISIBLE
-      root.removeView(pad)
-      bay.attach(it.screen)
+    // Under a list the game has open the wheel or the flight stick stays covered.
+    if (surface?.mode == currentMode && pad.gameMenu == null) {
+      coverSurface(false)
       resendThrottle()
     }
     if (bay.active) bay.refresh()
@@ -1040,12 +1126,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun watchesDrawing() = legacyView?.let { it.optString("kind") == "drawing" && !it.optBoolean("artist") } == true
   private fun resendThrottle() {
     if (settingsMenu != null) return
-    (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
+    (surface as? FlightSurface)?.resend()
     (surface as? WheelSurface)?.resend()
   }
-  /** The wheel's gas goes to zero whenever a game or its connection comes or goes: what stands on
-   *  the screen is always what the game gets, and a car never drives off by itself. */
+  /** The wheel's gas goes to zero whenever a game, its connection or one of its rounds comes or goes: what
+   *  stands on the screen is always what the game gets, and a car never drives off by itself. */
   private fun dropGas() { (surface as? WheelSurface)?.dropGas() }
+
+  /** The menu pad is on the screen, with the app's own menu or with a game's open list. */
+  private val menuOpen get() = settingsMenu != null || pad.gameMenu != null
 
   /** Clears the open menu (and a Pro finish that was only being previewed) from whichever LCD shows it. */
   private fun endMenu() {
@@ -1065,6 +1154,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun dropMenu() {
     endMenu()
     pad.console = false
+    showGameList(null)
   }
 
   private val proAvailable get() = (BuildConfig.PRO_PREVIEW && !intent.getBooleanExtra("free-preview",false)) || purchases.entitled
@@ -1213,7 +1303,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** What [key] presses now. Null while it changes the volume: with a menu or a page open, before a
    *  game, while the game does not answer, and in the background. */
   private fun volumeJob(key: VolumeKeys.Key): String? {
-    if (inputPaused || settingsMenu != null) return null
+    if (inputPaused || menuOpen) return null
     val reachesAGame = if (bluetoothMode) kind == "bluetooth-pad" && bluetooth?.connected != null
       else practice != null || playing && session.hostAvailable != false && !session.surfaceSuspended && !bay.active && (kind == "gamepad" || kind == "surface")
     return if (reachesAGame) volumeButton(key) else null
@@ -1234,7 +1324,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private var volumeWords = ""
   private fun readVolumeWords() {
     // The menu stands on a controller of its own.
-    if (settingsMenu != null) return
+    if (menuOpen) return
     volumeWords = VolumeKeys.words(VolumeKeys.Key.entries.mapNotNull { key ->
       volumeButton(key, VolumeKeys.Choice.GAME)?.let { key to volumeName(it) }
     }.toMap())
@@ -1253,28 +1343,26 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun refreshVolumeKeys() {
     volumeKeys.follow(SystemClock.uptimeMillis(), ::volumeJob)
     val wish = volumeWish
-    if (wish.isEmpty() || settingsMenu != null || !hasVolumeKeys || motionSettings.volumeKeys != VolumeKeys.Choice.GAME || !volumeSaid.add(wish)) return
+    if (wish.isEmpty() || menuOpen || !hasVolumeKeys || motionSettings.volumeKeys != VolumeKeys.Choice.GAME || !volumeSaid.add(wish)) return
     // A screen with the game's words on its glass has no name before them ([announceMode]).
     val named = kind != "surface" || gameSurface?.hasWords != true
     root.postDelayed({
       readVolumeWords()
-      if (wish != volumeWish || volumeWords.isEmpty() || settingsMenu != null || inputPaused || bay.active) volumeSaid -= wish
+      if (wish != volumeWish || volumeWords.isEmpty() || menuOpen || inputPaused || bay.active) volumeSaid -= wish
       else if (kind == "surface") gameSurface?.say(volumeWords, 4.0, fromGame = true)
       else lcd.say(volumeWords, 4.0, fromGame = true)
     }, if (named) 2700 else 300)
   }
 
   private var selectWasDown = false
-  /** SELECT belongs to the phone while there is no game: SCAN QR on the home, DISCONNECT when the
-   *  game has gone. It is never sent to a game then. */
-  private fun disconnectInput(c: Controls): Boolean {
+  /** On the home, before a game, SELECT is the phone's own SCAN QR. (DISCONNECT, when a game has gone, is
+   *  a key of its own and never a button 8: [ControllerPad.onDisconnect] and [DrawnSurface.onDisconnect].) */
+  private fun scanInput(c: Controls): Boolean {
     val down = c.buttons[8] > .5
     val fresh = down && !selectWasDown
     selectWasDown = down
-    if (inputPaused || settingsMenu != null) return false
-    if (pad.scansOnSelect && fresh) { scan(); return true }
-    if (!session.canDisconnect || !down) return false
-    leave(byPlayer = true)
+    if (inputPaused || settingsMenu != null || !pad.scansOnSelect || !fresh) return false
+    scan()
     return true
   }
 
@@ -1400,6 +1488,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }.toTypedArray())
     controllerPanel=panel.show()
   }
+  /** The controller in sight: the pad while it stands over the wheel or the flight stick. */
+  private val shownController: View get() = surface?.takeIf { it.visibility == View.VISIBLE } ?: pad
   private fun reportProblem() {
     if(settingsMenu!=null) {
       closeSettings()
@@ -1407,7 +1497,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       // Wait for its layout before capturing it or the attachment would be unavailable.
       root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
         override fun onPreDraw(): Boolean {
-          val controller=surface ?: pad
+          val controller=shownController
           if(controller.width<=0 || controller.height<=0 || controller.isLayoutRequested)return true
           root.viewTreeObserver.removeOnPreDrawListener(this)
           root.post { if(!isFinishing && !isDestroyed) reportProblem() }
@@ -1422,7 +1512,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if(playing)connectedName else "Not connected",session.targetVersion,session.routeSummary,
       session.displayPlayerId.removePrefix("p"),currentMode.title)
     val issue=session.currentStatus ?: remoteProblem
-    val image=if(padScreen && kind!="surface" && settingsMenu==null)ProblemReporter.screenshot(surface ?: pad,lcd) else null
+    val image=if(padScreen && kind!="surface" && settingsMenu==null)ProblemReporter.screenshot(shownController,lcd) else null
     controllerPanel?.close()
     controllerPanel=ProblemReporter(this).show(ProblemReport.subject(issue?.code),ProblemReport.parts(c,issue,session.journal),image)
   }
@@ -1820,7 +1910,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       change(next)
       if(id=="wheel-turn" || id=="gas")surface?.refreshGeometry()
       if (id=="steering" || id=="flying") surface?.loseMotion()
-      if (id=="flight-trigger") (surface as? FlightSurface)?.let { it.restoreThrottle(it.throttle) }
+      if (id=="flight-trigger") (surface as? FlightSurface)?.resend()
       gameSurface?.theme = pad.theme
       settingsMenu?.takeIf { it.key == "Menu" }?.let { it.rows = menuRows() }
       lcd.invalidate()
@@ -2517,6 +2607,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       legacyView = JSONObject(selected.toString())
       refreshLegacySurface()
     } else { legacyView = null; renderContent(selected) }
+    refreshGameMenu()
     announceMode(selected)
     feedbackPlayer.view(v)
     refreshStatus()
@@ -2589,6 +2680,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     if (privateView.optString("kind") != v.optString("kind") || privateView.optString("phase") != v.optString("phase")) {
       session.neutral(); pad.reset()
+      // Another round never starts with the gas on.
+      dropGas()
       // The throttle has no spring: its lever still stands where it was, so the game gets it again.
       resendThrottle()
     }
@@ -2607,6 +2700,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       // The game's choice lasts for this game only: the player's own shape is never overwritten.
       if (chosen != currentMode) gameMode = chosen
       gameWantsComplete = v.optBoolean("completeControls")
+      pad.cockpit = Cockpit.from(v)
       applyPadStyle()
       applyLabels()
       val newPad = kind != "gamepad"
@@ -2840,25 +2934,31 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   }
 
   /**
-   * System Back (predictive back on Android 13 and later): closes an open LCD menu or settings,
-   * leaves practice or Bluetooth mode, and only then leaves the app as usual. It is enabled only
-   * while there is something to close, so otherwise the system's own Back runs (and animates).
+   * System Back (predictive back on Android 13 and later): closes an open LCD menu or settings, goes
+   * back in a game's open list, leaves practice or Bluetooth mode, and only then leaves the app as
+   * usual. It is enabled only while there is something to close, so otherwise the system's own Back
+   * runs (and animates).
    */
   private val back = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() {
-      when {
-        proView!=null -> proView?.onClose?.invoke()
-        appGuide!=null -> appGuide?.onClose?.invoke()
-        bluetoothMode -> backFromBluetooth()
-        settingsMenu != null -> if (lcd.menu?.back != null) lcd.goBack() else closeSettings()
-        practice != null -> stopPractice()
+      when (backKey) {
+        BackKey.PRO -> proView?.onClose?.invoke()
+        BackKey.GUIDE -> appGuide?.onClose?.invoke()
+        BackKey.BLUETOOTH -> backFromBluetooth()
+        BackKey.SETTINGS -> if (lcd.menu?.back != null) lcd.goBack() else closeSettings()
+        // The menu pad's red key goes down and up, so the game hears its button 1.
+        BackKey.GAME_LIST -> pad.tap(1 - FaceButtonLabels.acceptIndex(pad.labelSet))
+        BackKey.PRACTICE -> stopPractice()
+        null -> {}
       }
       updateBack()
     }
   }
+  private val backKey get() = BackKey.of(pro = proView != null, guide = appGuide != null, bluetooth = bluetoothMode, settings = settingsMenu != null,
+    gameList = ::pad.isInitialized && pad.gameMenu != null, practice = practice != null)
 
   private fun updateBack() {
-    back.isEnabled = proView!=null || appGuide!=null || bluetoothMode || settingsMenu != null || practice != null
+    back.isEnabled = backKey != null
     refreshScanKey()
   }
 
@@ -2903,7 +3003,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun releaseTilt() {
     if (!tiltReady) return
     tiltReady = false; tiltValue = 0.0
-    if (surface == null && !bluetoothMode && !inputPaused && settingsMenu == null && !bay.active && !session.surfaceSuspended) {
+    if (surface == null && !bluetoothMode && !inputPaused && !menuOpen && !bay.active && !session.surfaceSuspended) {
       val next = session.controls.copy(); next.axes[0] = 0.0; session.controls = next; session.sendInput()
     }
   }
@@ -2945,7 +3045,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val turn = Motion.wrapDegrees(angle - Motion.levelAngle(displayRotation()) - motionSettings.wheelCentre)
     tiltValue = Motion.deadzone((turn / (motionSettings.wheelRange/2)).coerceIn(-1.0,1.0),motionSettings.deadzone)
     tiltReady = true
-    if (settingsMenu == null && !bay.active) {
+    if (!menuOpen && !bay.active) {
       val c = session.controls.copy()
       c.axes[0] = tiltValue
       if (touchingController) played(c)
@@ -2961,12 +3061,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (bluetoothMode || inputPaused) return super.onGenericMotionEvent(e)
     if (e.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK && e.action == MotionEvent.ACTION_MOVE) {
       return physicalInput(e.deviceId, e.eventTime) { c ->
-        physicalPads.getValue(e.deviceId).read(c, e::getAxisValue)
+        physicalPads.getValue(e.deviceId).let { if (listOpen) it.readList(c, e::getAxisValue) else it.read(c, e::getAxisValue) }
         if (kind == "entry" && c.axes.any { kotlin.math.abs(it) > .25 }) playReview.cancel()
       }
     }
     return super.onGenericMotionEvent(e)
   }
+
+  /** A game's list is what the controls work now, not the app's own menu over it. */
+  private val listOpen get() = settingsMenu == null && pad.gameMenu != null
 
   /** A gamepad connected to the phone does what the drawn controls do: it drives the open menu, the home, practice or the game. */
   private fun physicalInput(device: Int, at: Long, change: (Controls) -> Unit): Boolean {
@@ -2991,13 +3094,24 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     KeyEvent.KEYCODE_DPAD_UP to 12, KeyEvent.KEYCODE_DPAD_DOWN to 13, KeyEvent.KEYCODE_DPAD_LEFT to 14, KeyEvent.KEYCODE_DPAD_RIGHT to 15,
   )
 
+  /** Its SELECT went down while the one on the screen said DISCONNECT. */
+  private var selectLeaves = false
+  /** SELECT on the screen says DISCONNECT. On a game's own wheel or flight stick START says it. */
+  private val selectSaysLeave get() = session.canDisconnect && settingsMenu == null && pad.gameMenu == null && surface?.cockpit == null
+
   private fun physicalKey(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {
     val i = gameKeys[keyCode] ?: return false
     if(inputPaused)return true
     if (i in 6..7 && PhysicalAxes.hasTriggers(event.device)) return true
-    if (down && event.repeatCount == 0) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
-    if (i == 8 && down && event.repeatCount == 0 && settingsMenu == null && pad.scansOnSelect) { scan(); return true }
-    if (i == 8 && down && settingsMenu == null && session.canDisconnect) { leave(byPlayer = true); return true }
+    if (!PhysicalAxes.counts(i, down, event.repeatCount, listOpen)) return true
+    if (down) PressFeedback.press(this, if (i >= 12) Haptics.Kind.DPAD else if (i in 4..7) Haptics.Kind.SHOULDER else Haptics.Kind.BUTTON)
+    if (i == 8 && down && settingsMenu == null && pad.scansOnSelect) { scan(); return true }
+    if (i == 8) {
+      val began = selectLeaves
+      selectLeaves = down && selectSaysLeave
+      if (selectLeaves) return true
+      if (began) { if (selectSaysLeave) leave(byPlayer = true); return true }
+    }
     return physicalInput(event.deviceId, event.eventTime) { it.buttons[i] = if (down) 1.0 else 0.0 }
   }
 
@@ -3347,6 +3461,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     gameSurface?.cancelTouches()
     (root.getChildAt(0) as? ControllerLegacyPage)?.cancelTouches()
     menuPrevious = Controls()
+    selectLeaves = false
     // Practice never keeps a stick or button held across the pause (the release above is not delivered).
     practiceControls = Controls()
     practicePrevious = Controls()
@@ -3450,7 +3565,24 @@ class Stage(context: Context) : FrameLayout(context) {
       }
     }
   }
+  private val fingers = LeftFingers()
+  override fun onViewRemoved(child: View) {
+    super.onViewRemoved(child)
+    if (controller(child)) fingers.leave()
+  }
+  override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+    if (e.actionMasked == MotionEvent.ACTION_MOVE && fingers.none) return super.dispatchTouchEvent(e)
+    val (action, rest) = fingers.heard(e.actionMasked, e.actionIndex, List(e.pointerCount, e::getPointerId)) ?: return true
+    if (rest.size == e.pointerCount) return super.dispatchTouchEvent(e)
+    val who = Array(rest.size) { i -> MotionEvent.PointerProperties().also { e.getPointerProperties(rest[i], it) } }
+    val at = Array(rest.size) { i -> MotionEvent.PointerCoords().also { e.getPointerCoords(rest[i], it) } }
+    val own = MotionEvent.obtain(e.downTime, e.eventTime, action, rest.size, who, at, e.metaState, e.buttonState, e.xPrecision, e.yPrecision, e.deviceId, e.edgeFlags, e.source, e.flags)
+    super.dispatchTouchEvent(own); own.recycle()
+    return true
+  }
   private var snapshot: Bitmap? = null
+  /** What was on the screen is being kept for a fade: nobody sees this draw. */
+  private var capturing = false
   private var began = 0L
   private val blit = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -3465,7 +3597,8 @@ class Stage(context: Context) : FrameLayout(context) {
         val canvas = Canvas(b)
         // The stage's size, not the canvas's: the snapshot is the whole screen, scaled down.
         canvas.scale(b.width / width.toFloat(), b.height / height.toFloat())
-        draw(canvas)
+        capturing = true
+        try { draw(canvas) } finally { capturing = false }
         snapshot = b
         began = android.os.SystemClock.uptimeMillis()
       } catch (_: OutOfMemoryError) {}
@@ -3476,6 +3609,7 @@ class Stage(context: Context) : FrameLayout(context) {
 
   override fun dispatchDraw(c: Canvas) {
     super.dispatchDraw(c)
+    if (capturing) return
     // Observe this paint synchronously. A queued callback could otherwise acknowledge a newer
     // view that arrived before the callback, but has not been drawn yet.
     val s = snapshot ?: run { onContentDrawn(); return }

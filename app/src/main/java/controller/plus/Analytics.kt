@@ -126,7 +126,7 @@ object UpdatePrompt {
  */
 object CaptureRun {
   val debugKeys = setOf(
-    "join", "mode", "pose", "skin", "triggers", "complete", "two-buttons", "analog", "effects", "show-controller",
+    "join", "mode", "demo", "pose", "skin", "triggers", "complete", "two-buttons", "analog", "effects", "show-controller",
     "preview", "press", "cursor", "screen", "fake-tilt", "fake-cellular", "fake-price", "practice", "join-code-origin",
   )
 

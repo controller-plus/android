@@ -70,7 +70,6 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
    *  with: one that began as VIEW never leaves the room, and one that began as DISCONNECT does
    *  nothing if the game came back before the finger lifted. */
   private var pageBegan=false
-  var onDisconnect: () -> Unit = {}
   // A real child target lets Android split held controls between fingers.
   private val controlsTouch=object:View(context) {
     override fun onTouchEvent(event:MotionEvent)=this@RemoteSurface.onTouchEvent(event)
@@ -359,7 +358,8 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   override fun touchCancelAll()=reset()
   override fun accessItems(): List<AccessItem> {
     fun box(at:P,r:Float)=max(22f,r).let {RectF(at.x-it,at.y-it,at.x+it,at.y+it)}
-    fun tap(index:Int){controls.buttons[index]=1.0;emit();postDelayed({controls.buttons[index]=0.0;emit()},120)}
+    // A finger of its own (-1), so a thumb that holds the key keeps it.
+    fun tap(index:Int){held[-1]=if(index==0)"a" else "b";updateButtons();emit();postDelayed({held.remove(-1);updateButtons();emit()},120)}
     return buildList {
       add(AccessItem(keyLegend(0).shownName,"face.south",box(layout.a,layout.aRadius)){tap(0)})
       if(config.buttons==2)add(AccessItem(keyLegend(1).shownName,"face.east",box(layout.b,layout.bRadius)){tap(1)})

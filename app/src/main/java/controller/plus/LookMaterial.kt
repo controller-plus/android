@@ -5,7 +5,10 @@ import kotlin.math.*
 
 /** A static shell material, kept separate from the animated effect pass. */
 internal object LookMaterial {
-  fun paint(c:Canvas,p:Pen,path:Path,t:PadTheme) {
+  /** Patterns a printed name is hard to read on. */
+  val BUSY=setOf(PadTheme.Texture.CAMO,PadTheme.Texture.DIGITAL,PadTheme.Texture.CARBON)
+  /** The pattern leaves out the places in [plain]: the shell's own colour shows there. */
+  fun paint(c:Canvas,p:Pen,path:Path,t:PadTheme,plain:List<Path> =emptyList()) {
     if(t.texture==PadTheme.Texture.NONE && t.split==null && Color.alpha(t.bodyTop)==255 && !t.matte)return
     val box=RectF();path.computeBounds(box,true)
     c.save();c.clipPath(p.dev(path))
@@ -15,6 +18,7 @@ internal object LookMaterial {
     }
     var seed=0x9e3779b97f4a7c15UL.toLong()
     fun random():Float {seed=seed*6364136223846793005L+1442695040888963407L;return (seed ushr 33).toFloat()/2147483648f}
+    c.save();for(place in plain)c.clipOutPath(p.dev(place))
     when(t.texture) {
       PadTheme.Texture.WOOD->{
         val band=RectF(box.left,box.top+box.height()*.14f,box.right,box.top+box.height()*.40f)
@@ -29,6 +33,7 @@ internal object LookMaterial {
       PadTheme.Texture.METAL->{c.save();c.concat(p.m);LookPattern.metal(c,box,path,t,LookLight.REST);c.restore()}
       else->{}
     }
+    c.restore()
     if(Color.alpha(t.bodyTop)<255)Kit.circuit(c,p,path)
     // A matte shell's fine grain lies over its pattern (LookColour).
     if(t.matte)LookColour.paintGrain(c,p,path)

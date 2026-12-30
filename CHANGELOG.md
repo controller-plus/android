@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.1 (2026-12-30)
+
+- **Big buttons for racing and flying.** A game can now put one or two large buttons beside the pedals. The arrows and the small buttons make room for them. In [Car Demo](https://controller.plus/play#game=car-demo), **DRIFT** is next to the brake and **BOOST** is next to the gas. The lights around BOOST show how much you have left, and they turn blue once there is enough.
+- **Game menus on your phone.** Press **START** in a game that has a menu, and your phone shows the same list with arrows, a green check and a red back key. You can also tap a row, use Android's Back, or work the list with a gamepad that is connected to your phone.
+- **Larger buttons.** The four buttons on the wheel and the three on the flight stick are a third larger.
+- Scanning a game again after a longer break works on the first try.
+- The gas starts at zero in every new round.
+
 ## 1.32.0 (2026-12-30)
 
 - **Racing wheel.** The gas stays where you leave it, so your right thumb is free for the four buttons. Slide it down to slow, or hold the brake. Your left thumb has a D-pad, and L and R are in the corners. Prefer a pedal that comes back up? Open **Menu**, then **Controls**, and set **Gas pedal** to **Returns**.

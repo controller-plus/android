@@ -59,6 +59,13 @@ class FaceButtonLabelsTest {
     assertEquals(listOf(true, true, false, true), (0..3).map { FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, words).isWord })
     assertEquals("Button PRIZE", FaceLegend.text("PRIZE").spokenName)
   }
+  /** An emoji is stored as two characters, and is as large on its key as one letter all the same. */
+  @Test fun aPictureCountsAsOneLetter() {
+    val fire = String(Character.toChars(0x1F525))
+    assertEquals(1, FaceLegend.text(fire).letters); assertFalse(FaceLegend.text(fire + fire).isWord)
+    assertTrue(FaceLegend.text("$fire GO").isWord); assertEquals(listOf("G", "O", fire), Graphemes.of("GO$fire"))
+  }
+
   @Test fun rejectsPartialOrHostileLabelsAsAWhole() {
     fun cp(vararg points: Int) = StringBuilder().apply { points.forEach { appendCodePoint(it) } }.toString()
     for (bad in listOf<Any>("a", "Prize", "NINE LONG", " GO", "-GO", "GO!", "", 1, true, "A" + cp(0x202e), cp(0x1f600), cp(0xd800), cp(0x41,0x0a))) {

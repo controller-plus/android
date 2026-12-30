@@ -114,6 +114,9 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     }
   var instruments = GamepadInstruments.NONE
     set(value) { field = value; screen.gameLines = value.lcd; mirror?.instruments = value }
+  /** The big buttons a game has on the Wheel and the Flight stick. The gamepad itself has none. */
+  var cockpit: Cockpit? = null
+    set(value) { field = value; mirror?.cockpit = value }
   /** The game's colour for this phone's player ([BodyGlow.player]): the edge around the controller glows in it. Null leaves the finish's own grey. */
   var playerColor: Int? = null
     set(value) { if (field != value) { field = value; glow.player = value; invalidate() }; mirror?.playerColor = value }
@@ -124,6 +127,30 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   /** While a menu is open the controller becomes a wide handheld with a big screen. */
   var console = false
     set(value) { if (field != value) { field = value; reset(); rebuild() } }
+  private var shownGameMenu: GameMenu? = null
+  /**
+   * The list a game has open ([GameMenu]). While there is one the pad is the menu's hardware with that
+   * list on its glass; MENU stays the phone's own, and the app's menu covers the list and gives it
+   * back. The game moves its own cursor, so the keys only say what is held.
+   */
+  var gameMenu: GameMenu?
+    get() = shownGameMenu
+    set(value) {
+      if (shownGameMenu == value) return
+      val turns = (shownGameMenu == null) != (value == null)
+      shownGameMenu = value
+      screen.gameMenu = value?.let { LCDMenu.of(it, ::rowPicked) }
+      if (turns && !console) { reset(); rebuild() }
+    }
+  /** A finger picked this row of the game's list. */
+  var onGameRow: (Int) -> Unit = {}
+  private fun rowPicked(row: Int) {
+    // The list as it stands on the glass, so a view that puts the cursor back counts as a change.
+    shownGameMenu = shownGameMenu?.copy(at = row)
+    onGameRow(row)
+  }
+  /** The menu's hardware is on the screen, for the app's menu or for a game's list. */
+  private val menuPad get() = layout.kind == PadLayout.Kind.CONSOLE
   /** Re-reads the trigger placement setting. */
   fun refreshLayout() { reset(); rebuild() }
   var look = ControllerLook.matched("classic")
@@ -168,6 +195,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   var onInput: (Controls) -> Unit = {}
   /** The MENU key on the body. */
   var onMenu: () -> Unit = {}
+  /** SELECT while it says DISCONNECT ([selectDisconnects]): a key of the phone's own, which no game's button is. */
+  var onDisconnect: () -> Unit = {}
   var onPro: () -> Unit = {}
   /** The settings' WEBSITE / APP and SHARE keys: where to get the desktop app. */
   var onLanguage: () -> Unit = {}
@@ -225,6 +254,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         m.pixelFX = pixelFX
         m.labelSet = labelSet
         m.faceLabels = faceLabels
+        m.cockpit = cockpit
         m.instruments = instruments
         m.playerColor = playerColor
         m.selectCloses = selectCloses
@@ -248,7 +278,6 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   /** Compact gamepads have no SELECT. Their centre gap holds a leave key when needed. */
   private val compactLeave=ControllerKey(context,tr("DISCONNECT")).apply {
     visibility=INVISIBLE;textSize=8f;importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
-    setOnClickListener {val c=Controls();c.buttons[8]=1.0;onInput(c)}
   }
   var theme = PadTheme.classic; private set
   /** The phone's tilt for a shiny look (LookTilt.kt): the metal's light, the sheen and gold keys follow it. */
@@ -290,6 +319,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     data class Stick(val index: Int) : Target()
     object Language : Target()
     object Menu : Target()
+    /** SELECT, or the key in a compact gamepad's gap, while it says DISCONNECT. */
+    object Leave : Target()
     object Pro : Target()
     object Website : Target()
     object Share : Target()
@@ -351,7 +382,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     invalidate()
   }
 
-  private fun makeLayout() = if (console) PadLayout.console(fit) else ownLayout()
+  private fun makeLayout() = if (console) PadLayout.console(fit) else if (gameMenu != null) PadLayout.console(fit, game = true) else ownLayout()
   /** The gamepad's own layout, also while the menu's hardware is on the screen. */
   private fun ownLayout() = parts?.let { partsLayout(it) }
       ?: if (compact != null) PadLayout.compact(compact!!, fit)
@@ -382,6 +413,8 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   override fun onDetachedFromWindow() {
     if (haptics.view === this) haptics.view = null
+    later.cancel()
+    touches.clear(); pulses.clear(); partPulses.clear()
     clearSprites()
     glow.clear()
     pixelBursts.clear()
@@ -390,7 +423,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
     // A gamepad keeps a real pad's proportions on a tablet; the menu's handheld fills the screen.
-    val minAspect = if (console) 0f else ScreenFit.PAD_MIN_ASPECT
+    val minAspect = if (console || gameMenu != null) 0f else ScreenFit.PAD_MIN_ASPECT
     val next = if(ignoreSafeInsets)ScreenFit.fitting(width.toFloat(),height.toFloat(),450f,minAspect=minAspect) else ScreenFit.fitting(this, 450f, minAspect = minAspect)
     if (next != mappedFor) {
       mappedFor = next
@@ -559,7 +592,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       part(c, direct, "face:$position:$down", RectF(p.x - r, p.y - r, p.x + r, p.y + r), 18f) { cv, pen -> paintFace(cv, pen, position, down) }
     }
     l.parts?.let { drawParts(c, direct, it) }
-    val selectDown = pressed.buttons[8] > 0.5
+    val selectDown = pressed.buttons[8] > 0.5 || leaveDown
     val startDown = pressed.buttons[9] > 0.5
     if (l.hasSelect) part(c, direct, "select:$selectDown:$selectCloses:$selectDisconnects:$scansOnSelect", keyBox(true), 8f) { cv, pen -> paintKey(cv, pen, true, selectDown) }
     if (l.hasStart) part(c, direct, "start:$startDown:$scansOnSelect", keyBox(false), 8f) { cv, pen -> paintKey(cv, pen, false, startDown) }
@@ -848,7 +881,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   }
 
   /** In the menu the buttons work the menu, so the game's names for them are not printed. */
-  internal fun captionBoxes(): Map<String, DesignRect> = if (console) emptyMap() else layout.captionBoxes()
+  internal fun captionBoxes(): Map<String, DesignRect> = if (menuPad) emptyMap() else layout.captionBoxes()
   // Where each caption goes is worked out once per layout, language and word, not on every frame.
   private var captionFor: Pair<PadLayout, Int>? = null
   private val captionPlaced = HashMap<String, Any>()
@@ -1084,7 +1117,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
    *  carries its letter or shape. */
   private fun faceLegend(position: Int) = ownName(position)?.let { FaceLegend.text(it) } ?: legend(faceIndex(position))
   /** What the button at a standard index (0 bottom, 1 right, 2 left, 3 top) shows. */
-  fun legend(index: Int) = FaceButtonLabels.legend(index, labelSet, faceLabels, menu = console)
+  fun legend(index: Int) = FaceButtonLabels.legend(index, labelSet, faceLabels, menu = menuPad)
   /** In the menu the console's two keys are a green accept key with a check mark and a red back key
    *  with a back arrow, whatever the buttons show in a game (Kaan, 18 Dec 2026: "don't have X O -
    *  have YES / BACK etc. - or maybe icons"). Positions: north 0, east 1, south 2, west 3. */
@@ -1489,7 +1522,11 @@ class ControllerPad(context: Context) : FrameLayout(context) {
 
   private fun onScreen(x: Float, y: Float) = x >= screen.left && x <= screen.right && y >= screen.top && y <= screen.bottom
 
-  private fun target(x: Float, y: Float): Target? {
+  private val saysDisconnect get() = selectDisconnects && !menuPad
+  private val leaveDown get() = touches.values.any { it.target == Target.Leave }
+
+  private fun target(x: Float, y: Float) = keyAt(x, y).let { if (it == Target.Button(8) && saysDisconnect) Target.Leave else it }
+  private fun keyAt(x: Float, y: Float): Target? {
     if(compactLeave.visibility==VISIBLE && x>=compactLeave.left && x<compactLeave.right && y>=compactLeave.top && y<compactLeave.bottom)return Target.Button(8)
     if (onScreen(x, y)) return Target.Screen
     val p = design(x, y)
@@ -1522,7 +1559,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (l.contactBox?.contains(p) == true) return Target.Contact
     listOf(l.leftStick, l.rightStick).forEachIndexed { i, c -> if (within(c, l.stickWell * if(l.compact != null) 1f else 1.15f)) return Target.Stick(i) }
     for (position in 0 until 4) if (within(l.facePositions[position], l.faceButtonRadius * if(l.compact != null) 1.12f else 1.22f)) return Target.Button(faceIndex(position))
-    if (l.hasDpad && within(l.dpad, l.dpadHitRadius(44*resources.displayMetrics.density))) return Target.Dpad
+    if (l.dpadTakes(p, 44*resources.displayMetrics.density)) return Target.Dpad
     if (l.hasSelect && l.menuHit(8,44 * resources.displayMetrics.density).contains(p)) return Target.Button(8)
     if (l.hasStart && l.menuHit(9,44 * resources.displayMetrics.density).contains(p)) return Target.Button(9)
     if (l.innerTriggers) for (left in listOf(true, false)) {
@@ -1549,7 +1586,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val threshold = if (previous != null) .14f else if (layout.compact != null) .2f else .16f
     if (hypot(dx,dy) <= arm * threshold) { touch.sector = null; return emptySet() }
     val angle = Pen.angleDeg(dx,dy)
-    if (console) return dpadDirections(angle,true)
+    if (menuPad) return dpadDirections(angle,true)
     if (previous != null && abs(Motion.wrapDegrees(angle.toDouble() - previous*45)) <= 26) return dpadDirections(previous*45f,false)
     touch.sector = (angle/45f).roundToInt()
     return dpadDirections(angle,false)
@@ -1577,6 +1614,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private fun screenTouch(action: Int, x: Float, y: Float) = screen.touch(action, x - screen.left, y - screen.top)
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    // The key that closes the settings takes this pad off the screen while it is still going down, and Android tells
+    // the pad when it lifts, too. By then the wheel or the flight stick speaks to the game: a lift that said "nothing
+    // is held" would put its throttle to zero.
+    if (!isAttachedToWindow) return false
     when (e.actionMasked) {
       MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
         val i = e.actionIndex
@@ -1588,6 +1629,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
             menuDown = true
             PressFeedback.press(context, Haptics.Kind.SMALL)
           }
+          if (t == Target.Leave) PressFeedback.press(context, Haptics.Kind.SMALL)
           if (t == Target.Language) { languageDown = true; PressFeedback.press(context,Haptics.Kind.SMALL) }
           if (t == Target.Pro) { proDown = true; PressFeedback.press(context,Haptics.Kind.BUTTON) }
           if (t == Target.Website || t == Target.Share) { if (t == Target.Website) websiteDown = true else shareDown = true; PressFeedback.press(context,Haptics.Kind.BUTTON) }
@@ -1689,6 +1731,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       menuDown = false
       if (target(x, y) == Target.Menu) post { onMenu() }
     }
+    if (tg == Target.Leave && target(x, y) == Target.Leave) post { onDisconnect() }
     if (tg == Target.Language) { languageDown = false; if (target(x,y) == Target.Language) post { onLanguage() } }
     if (tg == Target.Pro) { proDown = false; if(target(x,y)==Target.Pro)post { onPro() } }
     if (tg == Target.Website) { websiteDown = false; if(target(x,y)==Target.Website)post { onWebsite() } }
@@ -1699,7 +1742,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (tg is Target.Stick && !touch.held && end - touch.began < 220 && touch.quiet(x,y)) {
       lastTap[tg.index] = end
       pulses[10 + tg.index] = now() + 90
-      postDelayed({ update() }, 100)
+      later.after(100) { update() }
     }
   }
 
@@ -1730,7 +1773,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
         }
         Target.Dpad -> {
           val set = directions(touch, layout.dpad, layout.dpadArm)
-          dirs.addAll(if (console) menuDirections(set, touch) else set)
+          dirs.addAll(if (menuPad) menuDirections(set, touch) else set)
         }
         is Target.Stick -> {
           if (touch.held) c.buttons[10+tg.index] = 1.0
@@ -1810,7 +1853,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       stickValues[i] = now
     }
     pressed = c
-    compactLeave.isPressed=c.buttons[8]>.5
+    compactLeave.isPressed=leaveDown
     invalidate()
     onInput(c.copy())
     if (extrasChanged) onParts(extras)
@@ -1878,14 +1921,14 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     if (i >= 0) return tap(i)
     partPulses[p.id] = now() + 120
     update()
-    postDelayed({ update() }, 140)
+    later.after(140) { update() }
   }
   /** Holds one direction of a part's D-pad for a moment, as a thumb on that arrow would. */
   private fun pressPartDirection(pad: GamepadParts.Placed, d: GamepadParts.Direction, slot: Int) {
     val point = floatArrayOf(d.center.x.toFloat(), d.center.y.toFloat()).also { mapping.mapPoints(it) }
     val key = -(70 + slot)
     touches[key] = Touch(Target.PartDpad(pad.id), point[0], point[1], now()); update()
-    postDelayed({ touches.remove(key); update() }, 160)
+    later.after(160) { touches.remove(key); update() }
   }
   /** Buttons a phone's volume keys hold down, by the key's own number. */
   private val keyHolds = HashMap<Int, Int>()
@@ -1911,14 +1954,17 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   /** What is printed on that button, in the player's language. */
   fun printedName(button: Int) = partSending(GamepadParts.BUTTONS.getOrNull(button))?.let { partLegend(it)?.shownName }
     ?: if (button < 4) legend(button).shownName else FaceButtonLabels.printed(button)
-  /** Presses and releases a button (accessibility and tests). */
+  /** Presses and releases a button (Android's Back, accessibility and tests). */
   fun tap(button: Int) {
     pulses[button] = now() + 120
     update()
-    postDelayed({ update() }, 140)
+    later.after(140) { update() }
   }
+  /** The keys pressed for a moment come up by themselves, but never after [reset] or once this pad is gone. */
+  private val later = LateReleases()
 
   fun reset() {
+    later.cancel()
     touches.clear(); keyHolds.clear()
     pulses.clear(); lastTap.clear()
     partPulses.clear()
@@ -1958,9 +2004,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
   private inner class Nodes : AccessibilityNodeProvider() {
     private inner class Item(val id: Int, val label: String, val name: String, val rect: RectF,
       val adjustable: Boolean = false, val selected: Boolean = false, val action: () -> Unit)
+    private fun disconnect() { PressFeedback.press(context, Haptics.Kind.SMALL); onDisconnect() }
     private fun items(): List<Item> {
       val out = mutableListOf<Item>()
-      val captions = if (console) emptyMap() else this@ControllerPad.captions
+      val captions = if (menuPad) emptyMap() else this@ControllerPad.captions
       for (position in 0 until 4) {
         val c = layout.facePositions[position] ?: continue
         val r = layout.faceButtonRadius
@@ -1977,12 +2024,12 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       }
       for ((button, at) in listOf(8 to layout.selectPath, 9 to layout.startPath)) {
         if (button == 8 && !layout.hasSelect || button == 9 && !layout.hasStart) continue
-        val label = if (button == 8) (if (selectDisconnects && !console) tr("Disconnect") else if (selectCloses && !console) tr("Close practice") else if (scansOnSelect && !console) tr("Scan QR code") else tr("Select"))
-          else if (scansOnSelect && !console) tr("Enter code") else tr("Start")
+        val label = if (button == 8) (if (selectDisconnects && !menuPad) tr("Disconnect") else if (selectCloses && !menuPad) tr("Close practice") else if (scansOnSelect && !menuPad) tr("Scan QR code") else tr("Select"))
+          else if (scansOnSelect && !menuPad) tr("Enter code") else tr("Start")
         val caption = captions[if (button == 8) "menu.select" else "menu.start"]?.takeUnless { scansOnSelect || button == 8 && (selectDisconnects || selectCloses) }
-        out.add(Item(30 + button, label + (caption?.let { ", $it" } ?: ""), if (button == 8) "controller.select" else "controller.start", layout.menuHit(button,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { tap(button) })
+        out.add(Item(30 + button, label + (caption?.let { ", $it" } ?: ""), if (button == 8) "controller.select" else "controller.start", layout.menuHit(button,44 * resources.displayMetrics.density).rect().also { mapping.mapRect(it) }) { if (button == 8 && saysDisconnect) disconnect() else tap(button) })
       }
-      if(compactLeave.visibility==VISIBLE)out.add(Item(38,tr("Disconnect"),"controller.select",RectF(compactLeave.left.toFloat(),compactLeave.top.toFloat(),compactLeave.right.toFloat(),compactLeave.bottom.toFloat())) {compactLeave.performClick()})
+      if(compactLeave.visibility==VISIBLE)out.add(Item(38,tr("Disconnect"),"controller.select",RectF(compactLeave.left.toFloat(),compactLeave.top.toFloat(),compactLeave.right.toFloat(),compactLeave.bottom.toFloat())) { disconnect() })
       if (!console && layout.hasShoulders) for (button in 4..7) {
         if (button >= 6 && !layout.triggers) continue
         val left = button % 2 == 0
@@ -2044,10 +2091,10 @@ class ControllerPad(context: Context) : FrameLayout(context) {
       layout.contactBox?.let { box ->
         out.add(Item(24, tr("Email {0}.", ProblemReport.EMAIL), "console-contact", box.rect().also { mapping.mapRect(it) }) { PressFeedback.press(context, Haptics.Kind.SMALL); onContact() })
       }
-      val m = screen.menu
+      val m = screen.shownMenu
       if (m != null) for ((index, r) in screen.rowRects) {
         val row = m.rows.getOrNull(index) ?: continue
-        out.add(Item(100 + index, "${index+1}. " + row.title + (row.value?.let { ", " + it() } ?: ""), "lcd-row",
+        out.add(Item(100 + index, m.spokenRow(index), "lcd-row",
           RectF(r).apply { offset(screen.left.toFloat(), screen.top.toFloat()) }, row.adjustable, index == m.cursor) { screen.choose(index) })
       } else out.add(Item(99, screen.readoutActionLabel + ". " + (screen.contentDescription?.toString() ?: tr("Screen")), "lcd", RectF(screen.left.toFloat(), screen.top.toFloat(), screen.right.toFloat(), screen.bottom.toFloat())) { screen.activateReadout() })
       val safe = layout.screen.controls.rect().also { mapping.mapRect(it) }
@@ -2107,7 +2154,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
           val p=center.at(listOf(-90f,90f,180f,0f)[action-0x01030000],stickWell(i))
           val point=floatArrayOf(p.x,p.y);mapping.mapPoints(point)
           touches[-50-i]=Touch(Target.Stick(i),point[0],point[1],now());update()
-          postDelayed({touches.remove(-50-i);update()},160)
+          later.after(160) {touches.remove(-50-i);update()}
         }
         AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {
           if (!item.adjustable) return false

@@ -11,12 +11,19 @@ class BoundedSurfaceTest {
     GeometryChecks.Screen(800f, 360f), GeometryChecks.Screen(720f, 720f),
     GeometryChecks.Screen(568f, 320f, 24f), GeometryChecks.Screen(640f, 360f, 36f), GeometryChecks.Screen(640f, 360f, 48f, 24f),
     GeometryChecks.Screen(626f, 440f, 62f, 21f), GeometryChecks.Screen(720f, 720f, 48f))
+  private val screens = GeometryChecks.screens + GeometryChecks.gestureScreens + GeometryChecks.emulatorScreen + small
   /** Every screen with the wheel in both its layouts and with the flight stick. */
-  private fun layouts(screens: List<GeometryChecks.Screen> = GeometryChecks.screens + GeometryChecks.gestureScreens + GeometryChecks.emulatorScreen + small,
-                      check: (String, SurfaceLayout) -> Unit) {
+  private fun layouts(check: (String, SurfaceLayout) -> Unit) {
     for (screen in screens) for ((mode, stays) in listOf(ControllerMode.WHEEL to true, ControllerMode.WHEEL to false, ControllerMode.FLIGHT to true))
       check("$screen $mode${if (stays) "" else " returning"}", SurfaceLayout(screen.fit(460f), mode, gasStays = stays))
   }
+  /** Every screen with a game's own big keys: none, one or two on each side. */
+  private fun cockpits(check: (String, SurfaceLayout) -> Unit) {
+    fun keys(count: Int, from: Int) = List(count) { CockpitButton(from + it, "BIG ${from + it}") }
+    for (screen in screens) for (mode in listOf(ControllerMode.WHEEL, ControllerMode.FLIGHT)) for (left in 0..2) for (right in 0..2)
+      if (left + right > 0) check("$screen $mode with $left and $right", SurfaceLayout(screen.fit(460f), mode, cockpit = Cockpit(keys(left, 0), keys(right, 2))))
+  }
+  private fun all(check: (String, SurfaceLayout) -> Unit) { layouts(check); cockpits(check) }
   private fun outline(vararg points: P) = points.toList()
   /** The D-pad's plus, a third of its arms wide on each side (Kit.crossPath). */
   private fun plus(c: P, a: Float) = (a * .36f).let { t -> outline(P(c.x - t, c.y - a), P(c.x + t, c.y - a), P(c.x + t, c.y - t), P(c.x + a, c.y - t),
@@ -31,21 +38,26 @@ class BoundedSurfaceTest {
   private fun controls(l: SurfaceLayout): List<Triple<String, List<P>, SurfaceTarget>> {
     fun key(at: P, w: Float, h: Float) = GeometryChecks.rect(DesignRect(at.x - w / 2, at.y - h / 2, at.x + w / 2, at.y + h / 2), h / 2)
     val out = mutableListOf<Triple<String, List<P>, SurfaceTarget>>(
-      Triple("MENU", key(l.menu, 40f, 40f), SurfaceTarget.Menu), Triple("SELECT", key(l.select, 60f, 24f), SurfaceTarget.Select),
-      Triple("START", key(l.start, 60f, 24f), SurfaceTarget.Start), Triple("CENTER", key(l.center, 40f, 40f), SurfaceTarget.Center),
-      Triple("L", GeometryChecks.rect(l.ends[0], 15f), SurfaceTarget.End(0)), Triple("R", GeometryChecks.rect(l.ends[1], 15f), SurfaceTarget.End(1)),
-      Triple("D-pad", plus(l.cross, l.arm), SurfaceTarget.Cross))
+      Triple("MENU", key(l.menu, 40f, 40f), SurfaceTarget.Menu), Triple("CENTER", key(l.center, 40f, 40f), SurfaceTarget.Center))
+    if (l.cockpit != null) {
+      out.add(Triple("START", GeometryChecks.circle(l.start, SurfaceLayout.ENGINE_RADIUS), SurfaceTarget.Start))
+      l.big.forEachIndexed { i, big -> out.add(Triple(big.button.label, GeometryChecks.circle(big.center, big.r), SurfaceTarget.Big(i))) }
+    } else {
+      out.add(Triple("SELECT", key(l.select, 60f, 24f), SurfaceTarget.Select)); out.add(Triple("START", key(l.start, 60f, 24f), SurfaceTarget.Start))
+      for (i in 0..1) out.add(Triple(if (i == 0) "L" else "R", GeometryChecks.rect(l.ends[i], 15f), SurfaceTarget.End(i)))
+      out.add(Triple("D-pad", plus(l.cross, l.arm), SurfaceTarget.Cross))
+    }
     l.keys.forEachIndexed { i, (at, index) -> out.add(Triple("key $index", GeometryChecks.circle(at, l.keyR), SurfaceTarget.Key(i))) }
     if (l.mode == ControllerMode.WHEEL) {
       out.add(Triple("BRAKE", GeometryChecks.rect(l.brake, 20f), SurfaceTarget.Brake)); out.add(Triple("GAS", GeometryChecks.rect(l.gas, 20f), SurfaceTarget.Gas))
     } else {
-      out.add(Triple("FIRE", GeometryChecks.circle(l.fire, SurfaceLayout.FIRE_RADIUS), SurfaceTarget.Fire))
+      if (l.cockpit == null) out.add(Triple("FIRE", GeometryChecks.circle(l.fire, SurfaceLayout.FIRE_RADIUS), SurfaceTarget.Fire))
       out.add(Triple("THROTTLE", GeometryChecks.rect(grip(l), 20f), SurfaceTarget.Throttle))
     }
     return out
   }
 
-  @Test fun modulesStayInsideTheScreenAndApart() = layouts { name, l ->
+  @Test fun modulesStayInsideTheScreenAndApart() = all { name, l ->
     val modules = listOf(contourPoints(l::traceDash)) + l.pods.indices.map { i -> contourPoints { l.tracePod(i, it) } } +
       if (l.mode == ControllerMode.FLIGHT) listOf(GeometryChecks.rect(l.plate, 34f)) else emptyList()
     for (module in modules) GeometryChecks.bounded(name, l.bounds, module)
@@ -62,27 +74,28 @@ class BoundedSurfaceTest {
     }
   }
 
-  @Test fun everyButtonPedalAndThrottleGripStaysInTheInputSafeArea() = layouts { name, l ->
+  @Test fun everyButtonPedalAndThrottleGripStaysInTheInputSafeArea() = all { name, l ->
     for ((what, shape, _) in controls(l)) GeometryChecks.bounded("$name $what", l.controls, shape)
     if (l.mode == ControllerMode.FLIGHT) assertTrue("$name display floor", l.plate.bottom <= l.bounds.bottom - 6 + .001f)
   }
 
   /** Nothing drawn touches anything else that is drawn: the controls, the display and the steering wheel. */
-  @Test fun noControlLiesOnAnother() = layouts { name, l ->
+  @Test fun noControlLiesOnAnother() = all { name, l ->
     val shapes = controls(l).map { it.first to it.second } + ("display" to GeometryChecks.rect(l.bezel, 16f)) +
       if (l.mode == ControllerMode.WHEEL) "rim" to GeometryChecks.circle(l.hub, l.outer) else "instrument" to GeometryChecks.rect(l.plate, 34f)
-    for (i in shapes.indices) for (j in shapes.indices) if (i != j) for (p in dense(shapes[i].second))
-      assertFalse("$name: ${shapes[i].first} on ${shapes[j].first} at $p", shapes[j].second.encloses(p))
+    val insides = shapes.map { OutlineIndex(it.second) }
+    for (i in shapes.indices) for (p in dense(shapes[i].second)) for (j in shapes.indices) if (i != j && insides[j].encloses(p))
+      fail("$name: ${shapes[i].first} on ${shapes[j].first} at $p")
   }
 
   /** A touch on what is drawn always reaches it, whatever lies beside it. */
-  @Test fun everyDrawnControlAnswersItself() = layouts { name, l ->
+  @Test fun everyDrawnControlAnswersItself() = all { name, l ->
     val dash = l.dashHits(44 / l.fit.scale)
     for ((what, shape, expected) in controls(l)) {
       val cx = shape.map { it.x }.average().toFloat(); val cy = shape.map { it.y }.average().toFloat()
       for (p in shape) for (k in listOf(.98f, .6f, 0f)) {
-        val at = P(cx + (p.x - cx) * k, cy + (p.y - cy) * k)
-        assertEquals("$name $what at $at", expected, l.target(at, dash))
+        val at = P(cx + (p.x - cx) * k, cy + (p.y - cy) * k); val reached = l.target(at, dash)
+        if (reached != expected) fail("$name $what at $at reaches $reached")
       }
     }
   }
@@ -123,21 +136,44 @@ class BoundedSurfaceTest {
     }
   }
 
-  @Test fun wheelPedalsKeysAndNamesHaveRoom() = layouts { name, l ->
+  /** Also with a game's own keys, when a console may be no wider than its pedal needs. */
+  @Test fun everyPedalStandsInItsConsoleWithItsNameBelow() = all { name, l ->
+    if (l.mode == ControllerMode.WHEEL) for ((i, pedal) in listOf(l.brake, l.gas).withIndex()) {
+      assertEquals(76f, pedal.width(), .001f); assertEquals(243f, pedal.height(), .001f)
+      val pod = contourPoints { l.tracePod(i, it) }
+      GeometryChecks.onBody("$name well", pod, GeometryChecks.rect(GeometryChecks.inset(pedal, -8f), 26f), 5f)
+      GeometryChecks.onBody("$name pedal label", pod, GeometryChecks.rect(DesignRect(pedal.centerX()-32, pedal.bottom+15, pedal.centerX()+32, pedal.bottom+29)))
+    }
+  }
+
+  /** Where the shell has a pattern, each name stands on a plain plate: below its well, on the console and
+   *  clear of every control. */
+  @Test fun aPedalsNameHasAPlateOfItsOwn() = all { name, l ->
+    val wells = if (l.mode == ControllerMode.WHEEL) listOf(l.brake, l.gas) else listOf(l.well)
+    assertEquals(name, wells.size, l.namePlates.size)
+    for ((i, plate) in l.namePlates.withIndex()) {
+      assertEquals("$name under its well", wells[i].centerX(), plate.centerX(), .01f); assertEquals(name, wells[i].bottom + 22, plate.centerY(), .01f)
+      assertTrue("$name plate in the console", plate.left >= l.pods[i].left + 4 && plate.right <= l.pods[i].right - 4 && plate.bottom <= l.pods[i].bottom - 5.9f)
+      val shape = GeometryChecks.rect(plate, 10f)
+      for ((what, control, _) in controls(l)) { val inside = OutlineIndex(control); for (p in dense(shape)) assertFalse("$name plate on $what at $p", inside.encloses(p)) }
+      if (l.cockpit == null) for (p in dense(shape)) assertFalse("$name plate in the D-pad's recess", hypot(p.x - l.cross.x, p.y - l.cross.y) < l.dishR)
+    }
+  }
+
+  @Test fun wheelKeysAndTheirDishesHaveRoom() = layouts { name, l ->
     if (l.mode == ControllerMode.WHEEL) {
+      // The four buttons lie in a tall capsule, the D-pad in a circle.
+      val capsule = GeometryChecks.rect(l.dish, l.dishRadius)
       for ((i, pedal) in listOf(l.brake, l.gas).withIndex()) {
-        assertEquals(76f, pedal.width(), .001f); assertEquals(243f, pedal.height(), .001f)
         val pod = contourPoints { l.tracePod(i, it) }
-        GeometryChecks.onBody("$name well", pod, GeometryChecks.rect(GeometryChecks.inset(pedal, -8f), 26f), 5f)
-        GeometryChecks.onBody("$name pedal label", pod, GeometryChecks.rect(DesignRect(pedal.centerX()-32, pedal.bottom+15, pedal.centerX()+32, pedal.bottom+29)))
-        val dish = GeometryChecks.circle(if ((l.cross.x < l.width / 2) == (i == 0)) l.cross else l.buttons, l.dishR)
+        val dish = if ((l.cross.x < l.width / 2) == (i == 0)) GeometryChecks.circle(l.cross, l.dishR) else capsule
         GeometryChecks.onBody("$name recess", pod, dish)
         for (p in dish) {
           assertTrue("$name recess in the pedal's well", !GeometryChecks.rect(GeometryChecks.inset(pedal, -8f), 26f).encloses(p))
           assertTrue("$name cockpit clearance", hypot(p.x - l.hub.x, p.y - l.hub.y) >= l.outer + 10)
         }
       }
-      for ((at, _) in l.keys) for (p in GeometryChecks.circle(at, l.keyR * 1.25f)) assertTrue("$name key in its recess", hypot(p.x - l.buttons.x, p.y - l.buttons.y) <= l.dishR)
+      for ((at, _) in l.keys) GeometryChecks.onBody("$name key in its dish", capsule, GeometryChecks.circle(at, l.keyR))
       assertTrue(l.outer > 0 && l.outer <= 182f)
       if (l.bounds.bottom-l.outer-l.sweptTop >= l.bezel.bottom+6) {
         assertTrue(l.hub.y+l.outer <= l.bounds.bottom+.001f)
@@ -159,8 +195,8 @@ class BoundedSurfaceTest {
       val recess = GeometryChecks.circle(l.cross, l.dishR)
       GeometryChecks.onBody("$name D-pad recess", pods[0], recess)
       for (p in recess) assertFalse("$name D-pad recess in the throttle's well", well.encloses(p))
-      val keyDish = DesignRect(l.keys[1].first.x-48, l.keys[0].first.y-44, l.keys[1].first.x+74, l.keys[2].first.y+44)
-      GeometryChecks.onBody("$name key recess", pods[1], GeometryChecks.rect(keyDish, 46f))
+      val keyDish = DesignRect(l.keys[1].first.x-48, l.keys[0].first.y-48, l.keys[1].first.x+74, l.keys[2].first.y+48)
+      GeometryChecks.onBody("$name key recess", pods[1], GeometryChecks.rect(keyDish, l.dishRadius))
       GeometryChecks.onBody("$name FIRE collar", pods[1], GeometryChecks.circle(l.fire, 74f))
       // The collar stands clear of the dish under B X Y, centred in the console's room beside it
       // (Kaan, 19 Dec 2026: "it's inside the darker section - looks badly placed").
@@ -168,7 +204,8 @@ class BoundedSurfaceTest {
       val toDish = l.fire.x - 74 - l.dish.right; val toEdge = l.bounds.right - (l.fire.x + 74)
       assertTrue("$name FIRE collar clear of the dish: $toDish", toDish >= 12f)
       assertEquals("$name FIRE centred beside the dish", toDish, toEdge, .01f)
-      for ((at, _) in l.keys) GeometryChecks.onBody("$name key", pods[1], GeometryChecks.circle(at, 36f), 0f)
+      // The dish is a little closer to a key in its round corners.
+      for ((at, _) in l.keys) GeometryChecks.onBody("$name key in its dish", GeometryChecks.rect(l.dish, l.dishRadius), GeometryChecks.circle(at, l.keyR), 5f)
       val plate = GeometryChecks.rect(l.plate, 34f * l.plateScale)
       for (x in listOf(-1, 1)) for (y in listOf(-1, 1)) GeometryChecks.onBody("$name screw", plate,
         GeometryChecks.circle(P(l.instrument.x+x*l.screwOffset, l.instrument.y+y*l.screwOffset), 8f * l.plateScale), 0f)

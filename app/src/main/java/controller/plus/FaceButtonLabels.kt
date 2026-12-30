@@ -34,7 +34,9 @@ enum class FaceShape(val title: String) {
 /** What one face button shows: a letter or word, or one of the four shapes. */
 data class FaceLegend(val text: String?, val shape: FaceShape?) {
   /** A game's word such as PRIZE, printed smaller than a letter or a short name such as L2. */
-  val isWord get() = shape == null && text.orEmpty().length > 2
+  val isWord get() = shape == null && letters > 2
+  /** How many letters it has. An emoji is one. */
+  val letters get() = text.orEmpty().let { it.codePointCount(0, it.length) }
   /** The button's name in words. A shape is never spelled with a typed symbol. */
   val name get() = shape?.title ?: text.orEmpty()
   /** Spoken by TalkBack: "Button A", or the shape's own name. */

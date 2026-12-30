@@ -132,6 +132,15 @@ object LookContrast {
   }
   fun ratio(a:Int,b:Int):Double {val x=luminance(a);val y=luminance(b);return (maxOf(x,y)+.05)/(minOf(x,y)+.05)}
   fun ink(c:Int)=if(ratio(Color.BLACK,c)>=ratio(Color.WHITE,c))Color.BLACK else Color.WHITE
+  /** The ink of a word on a cap that has no letter colour of its own (L, R and SELECT as a game's big keys). A
+   *  see-through [cap] shows the [well] it lies in. */
+  fun capInk(cap:Int,well:Int):Int {
+    val a=(cap ushr 24)/255.0
+    fun seen(shift:Int)=(((cap shr shift)and 255)*a+((well shr shift)and 255)*(1-a)).toInt() shl shift
+    return if(ink((0xff shl 24)or seen(16)or seen(8)or seen(0))==Color.WHITE)Color.WHITE else 0xff26222e.toInt()
+  }
+  /** Whether [print] is lighter than the [shell] it stands on. Darkening it would make it harder to read. */
+  fun printsLight(print:Int,shell:Int)=luminance(print)>luminance(shell)
   /** A picture's colour on a key of [ground]: its own, made lighter on a dark key and darker on a light
    *  one until it can be seen. A colour that cannot, such as white on a white key, is the [ink]. */
   fun legible(c:Int,ground:Int,ink:Int):Int {

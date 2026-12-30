@@ -1,0 +1,170 @@
+{
+ "car": {
+  "view": {
+   "kind": "gamepad",
+   "title": "Car Demo",
+   "motion": "steering",
+   "modes": [
+    "wheel",
+    "gamepad"
+   ],
+   "completeControls": true,
+   "cockpit": {
+    "left": {
+     "button": "face.west",
+     "label": "DRIFT",
+     "look": "tire"
+    },
+    "right": {
+     "button": "face.south",
+     "label": "BOOST",
+     "look": "boost",
+     "needs": 0.3
+    }
+   },
+   "instruments": {
+    "lcd": [
+     "128 KM/H",
+     "BOOST READY"
+    ],
+    "rpm": 0.55,
+    "charge": {
+     "face.south": 0.74
+    }
+   }
+  }
+ },
+ "car-held": {
+  "view": {
+   "kind": "gamepad",
+   "title": "Car Demo",
+   "motion": "steering",
+   "modes": [
+    "wheel",
+    "gamepad"
+   ],
+   "completeControls": true,
+   "cockpit": {
+    "left": {
+     "button": "face.west",
+     "label": "DRIFT",
+     "look": "tire"
+    },
+    "right": {
+     "button": "face.south",
+     "label": "BOOST",
+     "look": "boost",
+     "needs": 0.3
+    }
+   },
+   "instruments": {
+    "lcd": [
+     "128 KM/H",
+     "BOOST READY"
+    ],
+    "rpm": 0.55,
+    "charge": {
+     "face.south": 0.74
+    }
+   }
+  },
+  "held": [
+   2,
+   0
+  ]
+ },
+ "slalom": {
+  "view": {
+   "kind": "gamepad",
+   "title": "Sky Slalom",
+   "motion": "flight",
+   "modes": [
+    "flight",
+    "gamepad"
+   ],
+   "completeControls": true,
+   "cockpit": {
+    "left": {
+     "button": "face.north",
+     "label": "BOOST",
+     "look": "boost"
+    },
+    "right": [
+     {
+      "button": "face.south",
+      "label": "FIRE",
+      "look": "fire"
+     },
+     {
+      "button": "face.west",
+      "label": "STEADY"
+     }
+    ]
+   },
+   "instruments": {
+    "lcd": [
+     "340 KM/H",
+     "RING 4 OF 12"
+    ],
+    "attitude": {
+     "roll": 14,
+     "pitch": 6
+    }
+   }
+  }
+ },
+ "menu": {
+  "view": {
+   "kind": "gamepad",
+   "title": "Car Demo",
+   "motion": "steering",
+   "modes": [
+    "wheel",
+    "gamepad"
+   ],
+   "completeControls": true,
+   "cockpit": {
+    "left": {
+     "button": "face.west",
+     "label": "DRIFT",
+     "look": "tire"
+    },
+    "right": {
+     "button": "face.south",
+     "label": "BOOST",
+     "look": "boost",
+     "needs": 0.3
+    }
+   },
+   "instruments": {
+    "lcd": [
+     "128 KM/H",
+     "BOOST READY"
+    ],
+    "rpm": 0.55,
+    "charge": {
+     "face.south": 0.74
+    }
+   },
+   "menu": {
+    "title": "PAUSED",
+    "at": 1,
+    "rows": [
+     {
+      "label": "RESUME",
+      "help": "Drive on."
+     },
+     {
+      "label": "RESET CAR",
+      "help": "Back on the road."
+     },
+     {
+      "label": "CHANGE VIEW",
+      "value": "BEHIND",
+      "help": "Sit in the car, or look from behind."
+     }
+    ]
+   }
+  }
+ }
+}

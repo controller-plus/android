@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -152,6 +153,9 @@ data class PadLayout(
   /** Set where the design's name gap had to close: [placeCenterKeys], and a parts layout's own
    *  (the SDK's l.nameGap). Null: the design's [centreNameGap]. */
   val closedNameGap: Float? = null,
+  /** The menu's hardware with a game's own list on it ([GameMenu]): START goes to the game, there is no
+   *  SELECT, the small round key is the phone's MENU, and the settings' keys and address are away. */
+  val gameMenu: Boolean = false,
 ) {
   data class Grip(val peak: P, val side: P, val base: P)
   enum class Kind { CLASSIC, COMPLETE, CONSOLE, COMPACT }
@@ -167,13 +171,13 @@ data class PadLayout(
   private val portraitConsole get()=kind==Kind.CONSOLE && screen.height>screen.width
   /** Language stays on the left and Pro on the right, in place of the duplicate Back. */
   val languageKey: P? get() = when {
-    kind != Kind.CONSOLE -> null
+    kind != Kind.CONSOLE || gameMenu -> null
     portraitConsole -> P(uprightPro.first, menu.y)
     else -> P(dpad.x, max(44f, brand.y - 44))
   }
   val languageSize get() = websiteSize
   val proKey: P? get() = when {
-    kind != Kind.CONSOLE -> null
+    kind != Kind.CONSOLE || gameMenu -> null
     portraitConsole -> P(width - uprightPro.first, menu.y)
     else -> menu
   }
@@ -217,7 +221,7 @@ data class PadLayout(
   /** The menu console's printed contact address, centred under the screen in a strip of its own
    *  (between the screen and the link row upright); null on the playing pads. A tap writes to it. */
   val contact: P? get() = when {
-    kind != Kind.CONSOLE -> null
+    kind != Kind.CONSOLE || gameMenu -> null
     portraitConsole -> P(lcd.centerX(), lcd.bottom + UPRIGHT_CONTACT_BAND / 2)
     else -> P(lcd.centerX(), (lcd.bottom + height - screen.bottom) / 2)
   }
@@ -232,8 +236,8 @@ data class PadLayout(
   val brandMark: P get() = if (kind == Kind.CONSOLE && websiteKey != null && !portraitConsole) P(menu.x, menu.y - menuRadius - 24) else brand
   val bounds get() = parts?.bounds?.let { DesignRect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
     ?: if (compact != null) DesignRect(max(8f, screen.side), dpad.y - 204, width - max(8f, screen.side), dpad.y + 204) else screen.hardware
-  val hasSelect get() = if (parts != null) parts.select != null else compact == null && !portraitConsole
-  val hasStart get() = if (parts != null) parts.start != null else compact?.start != false && !portraitConsole
+  val hasSelect get() = if (parts != null) parts.select != null else compact == null && !portraitConsole && !gameMenu
+  val hasStart get() = if (parts != null) parts.start != null else compact?.start != false && (gameMenu || !portraitConsole)
   /** Shoulder keys stand behind the shell: not on the handhelds, nor on a built controller without them. */
   val hasShoulders get() = parts?.hasShoulders ?: (kind != Kind.CONSOLE && kind != Kind.COMPACT)
   /** A built controller's touch targets, in hit order. */
@@ -330,22 +334,26 @@ data class PadLayout(
         closedNameGap = l.nameGap?.toFloat()?.takeIf { it != centreNameGap(kind) })
     }
 
-    fun console(screen: ScreenFit = ScreenFit()): PadLayout {
+    /** The menu's hardware: a big screen between a D-pad and two keys. For a [game]'s own list the
+     *  screen also takes the room of the settings' keys and address, which are not there. */
+    fun console(screen: ScreenFit = ScreenFit(), game: Boolean = false): PadLayout {
       val w = screen.width; val h = screen.height; val edge = screen.side + 10; val floor = h - screen.bottom
       if(h>w) {
         val cy=floor-220
         val dpad=P(edge+236,cy);val face=P(w-edge-236,cy)
+        val bands=if(game)0f else UPRIGHT_LINK_BAND+UPRIGHT_CONTACT_BAND
         return PadLayout(Kind.CONSOLE,screen,dpad,140f,160f,face,62f,56f,154f,true,
-          null,null,0f,0f,DesignRect(edge+24,32f,w-edge-24,floor-560-UPRIGHT_LINK_BAND-UPRIGHT_CONTACT_BAND),P(w/2,floor-365),20f,
-          P(dpad.x,floor-80),P(face.x,floor-80),P(w/2,floor-485),false)
+          null,null,0f,0f,DesignRect(edge+24,32f,w-edge-24,floor-560-bands),P(w/2,floor-365),20f,
+          P(dpad.x,floor-80),if(game)P(w/2,floor-80) else P(face.x,floor-80),P(w/2,floor-485),false,gameMenu=game)
       }
       val cy = h * 0.5f + 10
       val dpad = P(edge + 104, cy); val face = P(w - edge - 116, cy)
-      val lcd = DesignRect(dpad.x + 100 + 18 - 6, 20f, face.x - 112 - 18 - 6, floor - 16 - CONTACT_ROOM)
+      val lcd = DesignRect(dpad.x + 100 + 18 - 6, 20f, face.x - 112 - 18 - 6, floor - 16 - if (game) 0f else CONTACT_ROOM)
       return PadLayout(
         Kind.CONSOLE, screen, dpad, 76f, 100f, face.copy(x = face.x - 6), 62f, 42f, 112f, true,
         null, null, 0f, 0f, lcd, P(dpad.x, cy - 100 - 44), 20f,
         P(dpad.x, min(floor - 34, cy + 100 + 40)), P(face.x - 6, min(floor - 34, cy + 112 + 30)), P(face.x - 6, cy - 112 - 40), false,
+        gameMenu = game,
       )
     }
   }
@@ -506,6 +514,14 @@ data class PadLayout(
     return listOf(P(0f,-1f),P(0f,1f),P(-1f,0f),P(1f,0f)).map { d -> val x=dpad.x+d.x*reach;val y=dpad.y+d.y*reach;DesignRect(x-side/2,y-side/2,x+side/2,y+side/2) }
   }
   fun dpadHitRadius(minimum: Float = 44f) = max(dpadRecess,dpadHits(minimum).maxOf{hypot(abs(it.centerX()-dpad.x)+it.width()/2,abs(it.centerY()-dpad.y)+it.height()/2)})
+  /** Whether a touch at [p] is the D-pad's: anywhere in its well, and as far round it as a thumb needs, but
+   *  not where SELECT or START answers. */
+  fun dpadTakes(p: P, minimum: Float = 44f): Boolean {
+    if (!hasDpad) return false
+    val away = hypot(p.x - dpad.x, p.y - dpad.y)
+    return away <= dpadRecess || away <= dpadHitRadius(minimum) &&
+      !(hasSelect && menuHit(8, minimum).contains(p)) && !(hasStart && menuHit(9, minimum).contains(p))
+  }
   val menuRadius get() = parts?.menuRadius?.toFloat() ?: if(portraitConsole)64f else if (compact != null) 23f else if (complete) 18f else 20f
   fun menuHit(id: Int, minimum: Float = 44f): DesignRect {
     // A built controller's MENU, SELECT and START boxes are its own (they give way to the parts).
@@ -964,9 +980,10 @@ class Pen(val m: Matrix, val s: Float) {
     c.restore()
   }
 
-  /** A stroked path; with a glow colour it gets a soft halo of that colour. */
-  fun stroke(c: Canvas, path: Path, color: Int, width: Float, glow: Int? = null, glowBlur: Float = 0f, dash: FloatArray? = null) =
-    strokeLit(c, path, color, width, glow, radius(glowBlur), dash)
+  /** A stroked path; with a glow colour it gets a soft halo of that colour. Its ends are round, or cut
+   *  straight with [cut] (a light in a ring keeps clear of the next). */
+  fun stroke(c: Canvas, path: Path, color: Int, width: Float, glow: Int? = null, glowBlur: Float = 0f, dash: FloatArray? = null, cut: Boolean = false) =
+    strokeLit(c, path, color, width, glow, radius(glowBlur), dash, cut)
 
   /**
    * A stroke [width] units wide with a halo like a Core Animation shape layer's shadow: [glowRadius]
@@ -977,10 +994,10 @@ class Pen(val m: Matrix, val s: Float) {
   fun strokeLayerGlow(c: Canvas, path: Path, color: Int, width: Float, glow: Int, glowRadius: Float) =
     strokeLit(c, path, color, width, glow, layerShadowRadius(glowRadius, s), null)
 
-  private fun strokeLit(c: Canvas, path: Path, color: Int, width: Float, glow: Int?, shadowRadius: Float, dash: FloatArray?) {
+  private fun strokeLit(c: Canvas, path: Path, color: Int, width: Float, glow: Int?, shadowRadius: Float, dash: FloatArray?, cut: Boolean = false) {
     line.color = color
     line.strokeWidth = width * s
-    line.strokeCap = Paint.Cap.ROUND
+    line.strokeCap = if (cut) Paint.Cap.BUTT else Paint.Cap.ROUND
     line.strokeJoin = Paint.Join.ROUND
     line.pathEffect = dash?.let { android.graphics.DashPathEffect(FloatArray(it.size) { i -> it[i] * s }, 0f) }
     if (glow != null) line.setShadowLayer(shadowRadius, 0f, 0f, glow) else line.clearShadowLayer()
@@ -998,8 +1015,34 @@ class Pen(val m: Matrix, val s: Float) {
     fill.clearShadowLayer()
   }
 
+  /**
+   * A word with an emoji in it ([hasPictures]), centred on what is seen of it, at [size] or smaller until it is
+   * no wider than [room]. An emoji has no outline, so this is drawn as text and not as a path. With an [edge]
+   * the word is a sticker: slanted, with that colour round its letters, and the [glow]'s light round it.
+   */
+  fun pictured(c: Canvas, word: String, typeface: Typeface, size: Float, cx: Float, cy: Float, room: Float, ink: Int,
+               slant: Float = 0f, edge: Int? = null, glow: Int? = null, glowBlur: Float = 0f) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    paint.typeface = typeface; paint.textSize = size * s; paint.textSkewX = -slant
+    val wide = paint.measureText(word)
+    if (wide > room * s) paint.textSize *= room * s / wide
+    val seen = Rect().also { paint.getTextBounds(word, 0, word.length, it) }
+    val at = pt(cx, cy); val x = at.x - seen.exactCenterX(); val y = at.y - seen.exactCenterY()
+    if (edge != null) {
+      paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND; paint.strokeWidth = paint.textSize * .24f; paint.color = edge
+      if (glow != null) paint.setShadowLayer(radius(glowBlur), 0f, 0f, glow)
+      c.drawText(word, x, y, paint)
+      paint.clearShadowLayer(); paint.style = Paint.Style.FILL
+    }
+    paint.color = ink
+    c.drawText(word, x, y, paint)
+  }
+
   companion object {
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Whether a letter of [text] has no outline, as an emoji: a path of it would be empty. */
+    fun hasPictures(text: String) = Graphemes.of(text).any { it.isNotBlank() && textPath(it, Fonts.rounded(800), 100f, 0f).isEmpty }
 
     /** The deviation, in pixels, of the Gaussian that Skia blurs a shadow radius of [radius]
      *  pixels with (Android's setShadowLayer, in software and on the GPU). */

@@ -159,7 +159,58 @@ class ConnectionLifecycleTest {
     } finally { s.close() }
   }
 
+  /** A phone that was away from its game for more than five minutes: its seat is gone, the code it came with is good. */
+  @Test fun aSeatThatIsGoneIsLeftForANewOneWithTheSameCode() {
+    val secret = "s".repeat(43); val token = "t".repeat(24)
+    val codes = mapOf<String, (Fixture) -> Pairing>(
+      "a game's room" to { _ -> Pairing("wss://controller.plus/relay/ws", "ROOM12", token, "https://controller.plus") },
+      "a computer's code" to { _ -> Pairing("wss://127.0.0.1:49809/ws", "ROOM12", token, "https://127.0.0.1:49809", PinFixtures.leafPin) },
+      "a remembered computer" to { f -> Pairing.remembered(f.computer, secret) })
+    for ((what, code) in codes) for (cameBack in listOf(false, true)) for (letIn in listOf(true, false)) {
+      val f = fixture(); val s = f.session
+      try {
+        val pairing = code(f)
+        val seat = pairing.endpoint + "/" + pairing.room + "#" + (pairing.fingerprint ?: "system-trust")
+        set(s, "pairing", pairing); set(s, "fellBack", false); set(s, "network", "wifi")
+        set(s, "computerId", pairing.credential?.first)
+        // Its ticket: read from the store by a scan, still in hand after a break.
+        f.seats.write(seat, "kept-seat"); set(s, "resume", "kept-seat"); set(s, "welcomed", cameBack)
+        val shown = mutableSetOf<String?>(); s.onDiagnostic = { shown.add(it?.code) }
+        fun hello(): JSONObject {
+          call(s, "sendHello", f.sockets.last(), get(s, "pairing"))
+          return JSONObject(f.sockets.last().frames.filterIsInstance<String>().last())
+        }
+        fun refuse() = call(s, "receive", JSONObject().put("v", 1).put("type", "error").put("code", "invalid_resume").toString())
+        set(s, "closed", false); call(s, "open")
+        val first = hello()
+        assertEquals(what, "kept-seat", first.getString("resume"))
+        val before = shown.toSet()
+        refuse()
+        // It asks once more with the same code and no ticket, and the display says nothing of it.
+        assertEquals(what, CONNECTING, s.connectionState)
+        assertEquals(what, 2, f.sockets.size); assertTrue(f.sockets.first().cancelled)
+        assertNull(what, f.seats.read(seat))
+        assertEquals(what, before, shown); assertFalse("S3" in shown)
+        assertEquals(1, s.journal.snapshot().count { it.text == "The saved seat expired. Joining again with the same code." })
+        val second = hello()
+        assertFalse(what, second.has("resume"))
+        for (part in listOf("room", "token", "pairing")) assertEquals(what, first.opt(part)?.toString(), second.opt(part)?.toString())
+        if (letIn) {
+          welcome(s)
+          assertEquals(what, READY, s.connectionState); assertEquals(what, "kept-seat", f.seats.read(seat))
+          assertFalse("S3" in shown)
+        } else {
+          refuse()
+          assertEquals(what, STOPPED, s.connectionState); assertEquals(what, "S3", s.currentStatus?.code)
+          assertEquals(what, 2, f.sockets.size); assertNull(get(s, "retryTask"))
+        }
+      } finally { s.close() }
+    }
+  }
+
   @Test fun everyTerminalEventDisposesReadyProbingAndDrainingConnections() {
+    // invalid_resume is one of them for a phone that asked for no seat. With a kept seat it joins again:
+    // aSeatThatIsGoneIsLeftForANewOneWithTheSameCode.
     val errors = listOf("invalid_resume", "unauthorized", "room_expired", "kicked", "room_full", "pairing_revoked",
       "secure_phone_required", "computer_offline", "invalid_hello", "app_update_required")
     for (state in listOf(READY, PROBING, DRAINING)) for (event in listOf("4001", "4003", "1009", "TLS", "identity") + errors) {
@@ -175,6 +226,7 @@ class ConnectionLifecycleTest {
         val cached = f.seats.read(cacheKey)
         assertNotNull(cached)
         val departed = get(s, "generation")
+        assertEquals(false, get(s, "askedForSeat"))
         when (event) {
           "4001", "4003", "1009" -> {
             // Terminal owner removal cancels an attempted takeover before its close.

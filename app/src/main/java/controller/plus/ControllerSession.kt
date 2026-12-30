@@ -471,6 +471,8 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
   private var jsonPacket: JSONObject? = null
   private var jsonPacketInput: ByteArray? = null
   private var resume: String? = null
+  /** This connection's hello asked for the seat this phone kept ([resume]). */
+  private var askedForSeat = false
   private var closed = true
   private var suspended = false
   private var generation = 0
@@ -555,6 +557,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     clearPeerOffer()
     stopPeer(notify = false)
     pacer.reset()
+    askedForSeat = false
     controls = Controls()
     features = emptySet()
     wire = false
@@ -752,7 +755,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
             java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(it))
           }
           journal.add("Connection opened after ${(now()-attemptBegan).roundToInt()} ms; asking to join.")
-          ws.send(hello(p).toString())
+          sendHello(ws, p)
         }
       }
       override fun onMessage(ws: WebSocket, text: String) {
@@ -777,6 +780,21 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
     handler.post(heartbeat)
     handler.removeCallbacks(fallback)
     if (!fellBack && relayFallback() != null) handler.postDelayed(fallback, FALLBACK_MS)
+  }
+
+  private fun sendHello(ws: WebSocket, p: Pairing) {
+    val hello = hello(p)
+    askedForSeat = hello.has("resume")
+    ws.send(hello.toString())
+  }
+
+  /** The seat this phone kept is gone: it was away for more than five minutes. The code it came with can
+   *  still be good, so the phone joins again with it as a new player. Without a kept seat a refusal is final. */
+  private fun joinAsNewPlayer() {
+    journal.add("The saved seat expired. Joining again with the same code.")
+    store.write(cacheKey, null)
+    resume = null
+    open(moved = movedThisAttempt)
   }
 
   /** This phone has volume buttons a game may use as controller buttons ([VolumeKeys]). */
@@ -1111,6 +1129,7 @@ class ControllerSession(context: Context, val computers: ComputerStore = Compute
           journal.add(StatusCatalog.refusal(code, f.opt("message") as? String).text, "C1")
           return
         }
+        if (code == "invalid_resume" && askedForSeat && !ready) { joinAsNewPlayer(); return }
         if (code == "pairing_revoked") computerId?.let {
           computers.remove(it)
           computerId = null

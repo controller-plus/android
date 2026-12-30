@@ -105,6 +105,7 @@ class ControllerLayoutTest {
         check(PadLayout.make(r.complete, r.twoButtons, r.analog, trigger, fit), "$aspect inset=$inset $style gameFull=$complete $trigger")
       }
       check(PadLayout.console(fit), "$aspect inset=$inset console")
+      check(PadLayout.console(fit, game = true), "$aspect inset=$inset game list")
     }
   }
 

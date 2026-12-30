@@ -2,9 +2,10 @@ package controller.plus
 
 import org.json.JSONObject
 
-/** Optional game telemetry. Missing fields never infer game state from controller input. */
+/** Optional game telemetry. Missing fields never infer game state from controller input. [charge] is how
+ *  full the ring round each big button of a [Cockpit] is, by the button's standard index. */
 data class GamepadInstruments(val rpm: Double? = null, val shift: Boolean = false, val stall: Boolean = false,
-  val lcd: List<String>? = null, val attitude: Attitude? = null) {
+  val lcd: List<String>? = null, val attitude: Attitude? = null, val charge: Map<Int, Double>? = null) {
   data class Attitude(val roll: Double, val pitch: Double)
   fun displayAttitude(roll: Double, pitch: Double) = attitude ?: Attitude(roll * 45, -pitch * 30)
   companion object {
@@ -33,7 +34,7 @@ data class GamepadInstruments(val rpm: Double? = null, val shift: Boolean = fals
         val pitch = number(a.opt("pitch"), -90.0..90.0)
         if (roll != null && pitch != null && a.keys().asSequence().all { it == "roll" || it == "pitch" }) Attitude(roll, pitch) else null
       }
-      return GamepadInstruments(rpm, data.opt("shift") == true, data.opt("stall") == true, lcd, attitude)
+      return GamepadInstruments(rpm, data.opt("shift") == true, data.opt("stall") == true, lcd, attitude, ViewWords.charge(data.opt("charge")))
     }
   }
 }

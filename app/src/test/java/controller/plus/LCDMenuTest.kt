@@ -2,6 +2,7 @@ package controller.plus
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 
 class LCDMenuTest {
   @Test fun valuesDefaultToChoicesButDisplayRowsCanOptOut() {
@@ -73,6 +74,77 @@ class LCDMenuTest {
     assertEquals(listOf("name:1"), actions)
     assertTrue(menu.confirm())
     assertEquals(listOf("name:1", "close:1"), actions)
+  }
+
+  private val paused = GameMenu("PAUSED", listOf(GameMenu.Row("RESUME", help = "Drive on."), GameMenu.Row("Reset car"), GameMenu.Row("CHANGE VIEW", "behind")), 1)
+
+  /** The list a game has open: the game owns it, so the phone never opens, changes or confirms a row itself. */
+  @Test fun aGamesListFollowsTheGameAndTellsItWhichRowAFingerPicked() {
+    val told = mutableListOf<Int>()
+    val menu = LCDMenu.of(paused) { told.add(it) }
+    assertTrue(menu.fromGame); assertEquals(1, menu.cursor); assertEquals("PAUSED", menu.shownTitle)
+    assertEquals(listOf("RESUME", "RESET CAR", "CHANGE VIEW"), menu.rows.map { it.shownTitle })
+    assertEquals(listOf(null, null, "BEHIND"), menu.rows.map { it.shownValue() })
+    assertTrue(menu.rows.none { it.adjustable })
+    assertTrue(menu.pick(2)); assertEquals(2, menu.cursor); assertTrue(menu.pick(2))
+    for (none in listOf(-1, 3, 99)) assertFalse("$none", menu.pick(none))
+    assertEquals(listOf(2, 2), told); assertEquals(2, menu.cursor)
+    // The app's own menus are not picked from: a finger selects there, and the check key opens.
+    val own = LCDMenu("Settings", listOf(LCDMenu.Row("Close") { fail("Opened") }))
+    assertFalse(own.fromGame); assertFalse(own.pick(0))
+  }
+
+  /** The glass shows the help of the chosen row only, so TalkBack says each row's with the row. */
+  @Test fun aScreenReaderHearsWhatARowOfAGamesListDoes() {
+    val menu = LCDMenu.of(paused) {}
+    assertEquals(listOf("1. RESUME, Drive on.", "2. Reset car", "3. CHANGE VIEW, behind"), menu.rows.indices.map(menu::spokenRow))
+    assertEquals("1. Sound, On", LCDMenu("Settings", listOf(LCDMenu.Row("Sound", value = { "On" }, help = "Press left or right.") {})).spokenRow(0))
+  }
+
+  /** The finger is down on RESUME as the game shows another list. RESET stands there now, and nobody chose it. */
+  @Test fun aFingerPicksOnlyTheRowItWentDownOn() {
+    val list = listOf("RESUME", "SETTINGS"); val tap = RowTap()
+    tap.down(0, list, 0); assertEquals(0, tap.up(0, list, 0))
+    tap.down(0, list, 0); assertNull("It lifted on another row", tap.up(1, list, 0))
+    tap.down(0, list, 0); assertNull("Another list", tap.up(0, listOf("RESET", "CANCEL"), 0))
+    tap.down(0, list, 0); assertNull("Another row beside it", tap.up(0, listOf("RESUME", "QUIT"), 0))
+    tap.down(3, List(9) { "ROW $it" }, 0); assertNull("The list scrolled", tap.up(3, List(9) { "ROW $it" }, 1))
+    tap.down(0, list, 0); tap.cancel(); assertNull(tap.up(0, list, 0))
+    tap.down(-1, list, 0); assertNull("Beside the rows", tap.up(-1, list, 0))
+    assertNull("Once", tap.up(0, list, 0))
+  }
+
+  /** Ninety letters can be 270 in capitals (the ligature U+FB04 is FFL): they get smaller until the last line stands. */
+  @Test fun theWholeHelpFitsHoweverLongItIs() {
+    val room = 118f
+    for (letters in listOf(20, 90, 270, 900)) {
+      // Letters 0.7 as wide as they are high, on a line of 700, and lines 1.2 high.
+      fun height(size: Float) = kotlin.math.ceil(letters * size * .7f / 700f) * size * 1.2f
+      val size = HelpSize.fit(45f, 1.5f, room, ::height)
+      assertTrue("$letters letters at $size", height(size) <= room)
+      if (letters == 20) assertEquals(45f, size, 0f)
+    }
+    assertTrue("It ends", HelpSize.fit(45f, 1.5f, 0f) { 10f } > 0f)
+  }
+
+  @Test fun theGlassNamesTheKeysOfAGamesList() {
+    val menu = LCDMenu.of(paused) {}
+    // Nothing on it changes sideways, and the check key is OK, as on the game's own screen.
+    assertTrue(menu.navigationHint, menu.navigationHint.endsWith(" MOVE   ✓ OK   ↩ BACK"))
+    assertEquals(listOf(MenuKeyIcon.CONFIRM, MenuKeyIcon.BACK), menu.navigationPieces.filterIsInstance<LCDPiece.Key>().map { it.key.icon })
+    // The row's own help, or nothing: the app's advice for its menus would be wrong here.
+    assertEquals("", menu.help); menu.cursor = 0; assertEquals("Drive on.", menu.help)
+  }
+
+  @Test fun aGamesWordsKeepEnglishCapitalsAndAMissingTitleIsThePhonesOwn() {
+    try {
+      L10n.use(L10n.parse("tr", File("src/main/assets/Localization/cp-tr.json").readText()))
+      val menu = LCDMenu.of(GameMenu("Pit stop", listOf(GameMenu.Row("Resume driving", "inside")), 0)) {}
+      assertEquals("PIT STOP", menu.shownTitle); assertEquals("RESUME DRIVING", menu.rows[0].shownTitle); assertEquals("INSIDE", menu.rows[0].shownValue())
+      val untitled = LCDMenu.of(GameMenu(null, listOf(GameMenu.Row("RESUME")), 0)) {}
+      assertEquals(tr("Menu"), untitled.title); assertEquals("MENÜ", untitled.shownTitle)
+    } finally { L10n.use(L10n.ENGLISH) }
+    assertEquals("MENU", LCDMenu.of(GameMenu(null, listOf(GameMenu.Row("RESUME")), 0)) {}.shownTitle)
   }
 
   @Test fun actionsRunAfterTheScreenCanClearItsPreviousMessage() {
