@@ -157,6 +157,9 @@ data class PadLayout(
    *  SELECT, the small round key is the phone's MENU, and the settings' keys and address are away. */
   val gameMenu: Boolean = false,
   val practiceGlass: DesignRect? = null, val acceptEast: Boolean = true,
+  /** How far the top and the bottom key stand from the middle. Null: as far as the two at the sides.
+   *  More makes a tall diamond for a narrow place, and its dish an oval. */
+  val faceRise: Float? = null,
 ) {
   data class Grip(val peak: P, val side: P, val base: P)
   enum class Kind { CLASSIC, COMPLETE, CONSOLE, COMPACT }
@@ -518,11 +521,15 @@ data class PadLayout(
         else -> listOf(P(face.x, face.y - faceSpread), P(face.x + faceSpread, face.y), P(face.x, face.y + faceSpread), P(face.x - faceSpread, face.y))[i]
       } }
     } else if (twoButtons && practiceGlass != null) {
-      val dx = if (acceptEast) 28 else -28
-      listOf(null, P(face.x + dx, face.y - 136), P(face.x - dx, face.y - 136), null)
+      val dx = if (acceptEast) 42 else -42
+      listOf(null, P(face.x + dx, face.y - 140), P(face.x - dx, face.y - 140), null)
     } else if (twoButtons) listOf(null, P(face.x + 62, face.y - 40), P(face.x - 62, face.y + 40), null)
-    else listOf(P(face.x, face.y - faceSpread), P(face.x + faceSpread, face.y), P(face.x, face.y + faceSpread), P(face.x - faceSpread, face.y))
-  val faceButtonRadius get() = if (practiceGlass != null && twoButtons) 24f else if (twoButtons) faceRadius * 1.18f else faceRadius
+    else (faceRise ?: faceSpread).let { rise -> listOf(P(face.x, face.y - rise), P(face.x + faceSpread, face.y), P(face.x, face.y + rise), P(face.x - faceSpread, face.y)) }
+  val faceDishBox: DesignRect
+    get() = (faceDish + (faceRise?.let { it - faceSpread } ?: 0f)).let { up -> DesignRect(face.x - faceDish, face.y - up, face.x + faceDish, face.y + up) }
+  /** How far round a face button a touch still counts, in radii. */
+  val faceReach get() = if (compact != null) 1.12f else if (practiceGlass != null) 1.3f else 1.22f
+  val faceButtonRadius get() = if (practiceGlass != null && twoButtons) 27f else if (twoButtons) faceRadius * 1.18f else faceRadius
   val hasDpad get() = parts == null && (leftStick == null || complete)
   fun dpadHits(minimum: Float = 44f): List<DesignRect> {
     val side = max(dpadArm*.7f,minimum/max(screen.scale,.001f));val reach=max(dpadArm*.66f,side)
@@ -1216,6 +1223,8 @@ sealed class PrintedShape {
       val a = Math.toRadians(degrees.toDouble()); val cs = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
       return Polygon(outline.map { P(c.x + it.x * cs - it.y * sn, c.y + it.x * sn + it.y * cs) })
     }
+    fun oval(r: DesignRect): PrintedShape = Polygon((0 until 32).map { val a = it * Math.PI / 16
+      P(r.centerX() + kotlin.math.cos(a).toFloat() * r.width() / 2, r.centerY() + kotlin.math.sin(a).toFloat() * r.height() / 2) })
     /** A [w] x [h] box centred on [c] and turned by [degrees], as SELECT and START lean with their names. */
     fun turned(c: P, w: Float, h: Float, degrees: Float): PrintedShape {
       val a = Math.toRadians(degrees.toDouble()); val cs = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
@@ -1275,7 +1284,7 @@ fun PadLayout.printedShapes(besides: String, measure: InkMeasure, dish: Boolean 
       else p.width?.let { w -> val h = w.toFloat() / 2; out += PrintedShape.box(DesignRect(c.x - h, c.y - h, c.x + h, c.y + h)) }
     }
   } else {
-    if (dish && faceDish > 0) out += PrintedShape.Circle(face, faceDish)
+    if (dish && faceDish > 0) out += if (faceRise == null) PrintedShape.Circle(face, faceDish) else PrintedShape.oval(faceDishBox)
     facePositions.filterNotNull().forEach { out += PrintedShape.Circle(it, faceButtonRadius) }
     if (hasDpad) out += PrintedShape.Circle(dpad, dpadRecess)
     listOfNotNull(leftStick, rightStick).forEach { out += PrintedShape.Circle(it, stickWell) }

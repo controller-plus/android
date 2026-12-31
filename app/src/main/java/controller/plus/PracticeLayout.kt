@@ -24,13 +24,16 @@ internal fun practicePad(screen: ScreenFit, sticks: Boolean, acceptEast: Boolean
   val row = display.bezel.bottom + 34
   val y = b.top + b.height() * .55f
   val left = P(b.left + 114, y)
-  val right = P(b.right - 118, y)
+  // The room beside the picture is narrow and tall. So the four keys stand in a tall diamond, its
+  // sides at 62 degrees instead of 45, and there is room for a thumb between any two (Kaan,
+  // 31 December 2026). Their dish is an oval, as wide as the D-pad's well and as far from the edge.
+  val right = P(b.right - 114, y)
   // The handheld's rounded body carries the classic pad's row, lettering and full D-pad.
   return shell.copy(kind = PadLayout.Kind.CLASSIC, gameMenu = false, practiceGlass = display.glass,
     lcd = display.bezel, brand = P(cx, min(row + 82, (row + 40 + b.bottom) / 2)), brandSize = 20f,
     select = P(cx - 70, row), menu = P(cx, row), start = P(cx + 70, row),
     dpad = left, dpadArm = 74f, dpadRecess = 98f,
-    face = right, faceSpread = 58f, faceRadius = 38f, faceDish = 102f, twoButtons = sticks,
+    face = right, faceSpread = 50f, faceRise = 96f, faceRadius = 38f, faceDish = 98f, twoButtons = sticks,
     leftStick = if (sticks) left else null, rightStick = if (sticks) right else null,
     stickWell = 96f, stickCap = 58f, acceptEast = acceptEast)
 }

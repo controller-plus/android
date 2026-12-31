@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2 (2026-12-31)
+
+- **Practice on the gamepad has room for your thumb.** The top key sits higher and the bottom key lower, so the four keys no longer crowd each other, and each one answers to a larger area. The two keys above the right stick are larger and further apart.
+
 ## 2.2.1 (2026-12-31)
 
 - **Practice on your phone.** Press the orange **PRACTICE** key to play small pixel games on the gamepad, the wheel, the flight stick or the Remote. Each has four of its own. You need no computer and no internet connection. On the gamepad, the key is the cartridge between L and R.

@@ -827,7 +827,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     val built = l.parts
     if (built != null) for (e in built.pods) paintPod(c, pen, e) else {
     if (l.hasDpad) recess(c, pen, l.circle(l.dpad, l.dpadRecess), t.dpadRecess, 1f)
-    if (l.rightStick != l.face) recess(c, pen, l.circle(l.face, l.faceDish), t.dish, 1f)
+    if (l.rightStick != l.face) recess(c, pen, Path().apply { addOval(l.faceDishBox.rect(), Path.Direction.CW) }, t.dish, 1f)
     val f = l.facePositions
     val r = l.faceButtonRadius
     if (l.compact != null) f.filterNotNull().forEach { recess(c, pen, l.circle(it, r + 12), Colors.shade(t.dish, -.12f), .8f) }
@@ -1589,7 +1589,7 @@ class ControllerPad(context: Context) : FrameLayout(context) {
     l.shareKey?.let { val hy=l.shareSize.y/2+6*ks;if(RectF(it.x-l.shareSize.x/2-2*ks,it.y-hy,it.x+l.shareSize.x/2+10*ks,it.y+hy).contains(p.x,p.y))return Target.Share }
     if (l.contactBox?.contains(p) == true) return Target.Contact
     listOf(l.leftStick, l.rightStick).forEachIndexed { i, c -> if (within(c, l.stickWell * if(l.compact != null) 1f else 1.15f)) return Target.Stick(i) }
-    for (position in 0 until 4) if (within(l.facePositions[position], l.faceButtonRadius * if(l.compact != null) 1.12f else 1.22f)) return Target.Button(faceIndex(position))
+    for (position in 0 until 4) if (within(l.facePositions[position], l.faceButtonRadius * l.faceReach)) return Target.Button(faceIndex(position))
     if (l.dpadTakes(p, 44*resources.displayMetrics.density)) return Target.Dpad
     if (l.hasSelect && l.menuHit(8,44 * resources.displayMetrics.density).contains(p)) return Target.Button(8)
     if (l.hasStart && l.menuHit(9,44 * resources.displayMetrics.density).contains(p)) return Target.Button(9)

@@ -1,6 +1,8 @@
 package controller.plus
 
 import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.round
 import org.junit.Assert.*
@@ -37,11 +39,26 @@ class PocketTest {
         assertTrue(pad.lcd.left >= pad.dpad.x + pad.dpadRecess)
         assertTrue(pad.lcd.right <= pad.face.x - pad.faceDish)
         assertTrue(pad.menu.y >= pad.lcd.bottom + 33 && pad.brand.y + 10 < pad.bounds.bottom)
+        // Kaan, 31 December 2026: not crammed at 45 degrees. Room for a thumb between any two keys,
+        // and touch areas far larger than the keys that never meet.
+        val keys = pad.facePositions.filterNotNull()
+        assertTrue(pad.faceReach >= 1.3f)
+        for ((i, a) in keys.withIndex()) for (b in keys.drop(i + 1)) {
+          assertTrue(hypot(a.x - b.x, a.y - b.y) >= 2 * pad.faceButtonRadius + 24)
+          assertTrue(hypot(a.x - b.x, a.y - b.y) > 2 * pad.faceButtonRadius * pad.faceReach)
+        }
         if (full) {
-          val keys = pad.facePositions.filterNotNull()
           assertEquals(2, keys.size)
-          assertEquals(8f, keys[0].x - keys[1].x - 2 * pad.faceButtonRadius, .01f)
           assertTrue(keys.all { it.y - pad.faceButtonRadius > pad.bounds.top && it.y + pad.faceButtonRadius < pad.face.y - pad.stickWell })
+        } else {
+          // A tall diamond, 60 to 70 degrees. Its oval dish holds both grooves, leaves plastic beside the
+          // picture's frame and inside the outline, and mirrors the D-pad's well.
+          for ((a, b) in keys zip keys.drop(1) + keys.first()) assertTrue(Math.toDegrees(atan2(abs(a.y - b.y), abs(a.x - b.x)).toDouble()) in 60.0..70.0)
+          val dish = pad.faceDishBox; val groove = pad.faceButtonRadius * 1.25f
+          assertTrue(keys.all { it.x - groove >= dish.left && it.x + groove <= dish.right && it.y - groove >= dish.top && it.y + groove <= dish.bottom })
+          assertTrue(dish.left >= pad.lcd.right + 1.5f && dish.top > pad.bounds.top + 40 && dish.bottom < pad.bounds.bottom - 24)
+          assertEquals(pad.dpadRecess, pad.faceDish, .001f)
+          assertEquals(pad.dpad.x - pad.bounds.left, pad.bounds.right - pad.face.x, .001f)
         }
       }
     }
