@@ -89,9 +89,10 @@ class MenuLookHoldTest {
     assertFalse("The main menu's Back closes through the question", Regex("""key ?= ?"Menu"\) ?\{ ?closeSettings\(\) ?\}""").containsMatchIn(activity))
     assertTrue(activity.contains("help = tr(\"Back to the controller.\")) { closeSettingsByPlayer() })"))
     assertTrue(activity.contains("if (settingsMenu != null) return closeSettingsByPlayer()"))
-    // Scan, Disconnect and practice leave without a paywall. Disconnect's row sets its title's
-    // parts after its action (the name rule), so it is found by its key.
-    for (row in listOf("{ closeSettings(); scan() })", "{ closeSettings(); startPractice() })")) assertTrue(row, activity.contains(row))
+    // Scan and Disconnect leave without a paywall. Disconnect's row sets its title's parts after
+    // its action (the name rule), so it is found by its key. Practice has a key of its own, not a row.
+    assertTrue("Scan leaves without a paywall", activity.contains("{ closeSettings(); scan() })"))
+    assertFalse("No Practice row in the menu", activity.contains("closeSettings(); startPractice()"))
     assertTrue("Disconnect leaves without a paywall", Regex("""key = "Disconnect"[^\n]*\{ closeSettings\(\); leave\(byPlayer = true\) \}""").containsMatchIn(activity))
     val byPlayer = body("private fun closeSettingsByPlayer()", "private fun keepUnlockedLook")
     assertTrue("Asked before the close drops it", byPlayer.indexOf("menuLooks.ask()") < byPlayer.indexOf("closeSettings()"))

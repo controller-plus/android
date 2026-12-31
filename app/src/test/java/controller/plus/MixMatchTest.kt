@@ -42,17 +42,19 @@ class MixMatchTest {
       assertTrue("$print on $shell", LookContrast.ratio(shown, hex(shell)) >= LookContrast.ratio(hex(print), hex(shell)))
     }
   }
-  /** L, R and SELECT as a game's big keys have the shell's colour and no letter colour of their own. */
-  @Test fun aWordOnAShellColouredKeyCanAlwaysBeRead() {
-    val dark = hex("#26222e"); val white = hex("#ffffff")
-    for ((cap, ink) in listOf("#ffffff" to dark, "#e4e1da" to dark, "#ffd23f" to dark, "#33333b" to white, "#000000" to white, "#8a1f24" to white)) assertEquals(cap, ink, LookContrast.capInk(hex(cap), hex("#808080")))
-    // A see-through cap has the colour of the well that shows through it.
-    val glass = hex("#ffffff") and 0x00ffffff or (0x20 shl 24)
-    assertEquals(white, LookContrast.capInk(glass, hex("#101014"))); assertEquals(dark, LookContrast.capInk(glass, hex("#f2f0ea")))
-    for (r in 0..255 step 15) for (g in 0..255 step 15) for (b in 0..255 step 15) {
-      val cap = (0xff shl 24) or (r shl 16) or (g shl 8) or b
-      assertTrue(LookContrast.hex(cap), LookContrast.ratio(LookContrast.capInk(cap, 0), cap) >= 3)
+  /** L, R and SELECT use the same opaque black bowl on every finish, including clear plastic. */
+  @Test fun cockpitWordsContrastWithTheActualCap() {
+    for (index in listOf(0, 4, 5, 8)) {
+      val cap = CockpitCap.of(CockpitButton(index, "HORN").look)
+      assertEquals(hex("#cdd0d4"), cap.ink(false))
+      for (stop in listOf("#090a0d", "#17181d", "#212227", "#32353a", "#53565c"))
+        assertTrue(stop, LookContrast.ratio(cap.ink(false), hex(stop)) >= 3)
     }
+    assertEquals(hex("#878a90"), CockpitCap.BOOST.ink(false))
+    assertTrue(LookContrast.ratio(CockpitCap.BOOST.ink(false), hex("#212227")) >= 3)
+    assertEquals(hex("#f5e6e2"), CockpitCap.FIRE.ink(false))
+    assertTrue(LookContrast.ratio(CockpitCap.FIRE.ink(false), hex("#b91d27")) >= 3)
+    for (cap in CockpitCap.entries) assertEquals(hex("#ffffff"), cap.ink(true))
   }
   @Test fun surpriseAlwaysBuildsAValidMixAndSavedValuesValidate() {
     repeat(300) {val l=ControllerLook.surprise();assertTrue(l.valid);assertEquals("mix",l.finish);assertEquals(l,ControllerLook.from(l.json()))}

@@ -65,7 +65,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   private val wings get() = geometry.wings.rect()
   private val pods get() = geometry.pods.map { it.rect() }
   private val bezelRect get() = geometry.bezel.rect()
-  override val glass get() = RectF(bezelRect).apply { inset(10f, 8f) }
+  override val glass get() = geometry.handheld?.display?.glass?.rect() ?: RectF(bezelRect).apply { inset(10f, 8f) }
   private val menuC get() = geometry.menu
   private val selectC get() = geometry.select
   private val startC get() = geometry.start
@@ -148,6 +148,8 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     addPart(ballWindow)
     addPart(glassPart)
     parts.add(ballPart)
+    addEngineKey { startDown || leaveDown }
+    addFireKey({ fireDown }) { flightAction }
     update()
   }
 
@@ -165,12 +167,21 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     // The throttle's dark well, with its brake printed below zero.
     recess(c, pen, Kit.rect(RectF(well).apply { inset(-8f, -8f) }, 26f), Colors.hex("#1b1b20"), 1.3f)
     paintEdgeNames(c, pen)
-    if (cockpit != null) return paintBigWells(c, pen)
-    // The D-pad's recess, a guard collar around FIRE and a dish under B X Y.
+    if (cockpit != null) {
+      if (selectCloses && geometry.big.none { it.x > pods[1].left }) paintSpeaker(c, pen, pods[1])
+      return paintBigWells(c, pen)
+    }
+    // The D-pad, the well around FIRE and the dish under B X Y.
     recess(c, pen, Kit.circle(cross.x, cross.y, geometry.dishR), theme.dpadRecess, 1f)
-    recess(c, pen, Kit.circle(fireC.x, fireC.y, fireR + 16), Colors.shade(theme.dish, -0.1f), 1.4f)
+    paintKeyWell(c, pen, fireC, CockpitPaint.FLIGHT_FIRE)
     recess(c, pen, Kit.rect(geometry.dish.rect(), geometry.dishRadius), theme.dish, 0.8f)
-    Kit.hazardRing(c, pen, fireC.x, fireC.y, fireR + 6, fireR + 16)
+  }
+
+  /** A small game without a key under the right thumb shows the handheld's loudspeaker there. */
+  private fun paintSpeaker(c: Canvas, pen: Pen, pod: RectF) {
+    val step = 15f; val middle = (pod.top + 86 + pod.bottom) / 2
+    for ((row, count) in intArrayOf(3, 5, 7, 7, 7, 5, 3).withIndex()) for (i in 0 until count)
+      recess(c, pen, Kit.circle(pod.centerX() + (i - (count - 1) / 2f) * step, middle + (row - 3) * step, 3.6f), Colors.hex("#17161c"), .35f)
   }
 
   private fun paintDeck(c: Canvas, pen: Pen) {
@@ -180,12 +191,13 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     val g = Kit.rect(glass, 6f)
     pen.fillPath(c, g, theme.lcdBack)
     pen.inner(c, g, 0f, 2f, 4f, Colors.alpha(Color.BLACK, 0.55f))
+    if (selectCloses) return paintPracticeRow(c, pen)
     if (cockpit != null) {
       paintEngineWell(c, pen)
       return paintDashKeys(c, pen, emptyList(), listOf(menuC, levelC), menuR, listOf("MENU" to P(menuC.x, menuC.y + 32), "LEVEL" to P(levelC.x, levelC.y + 32)))
     }
     // The small keys' wells and names: pill names 30 below the key's centre, round keys' 32.
-    val names = listOf(Triple(if (selectDisconnects) "DISCONNECT" else if (selectCloses) "CLOSE" else if (scanning) "SCAN QR" else "SELECT", selectC, 30f), Triple(if (scansOnSelect) "ENTER CODE" else "START", startC, 30f), Triple("MENU", menuC, 32f), Triple("LEVEL", levelC, 32f))
+    val names = listOf(Triple(if (selectDisconnects) "DISCONNECT" else if (selectCloses) "BACK" else if (scanning) "SCAN QR" else "SELECT", selectC, 30f), Triple(if (scansOnSelect) "ENTER CODE" else "START", startC, 30f), Triple("MENU", menuC, 32f), Triple("LEVEL", levelC, 32f))
     paintDashKeys(c, pen, listOf(selectC, startC), listOf(menuC, levelC), menuR, names.map { (word, at, dy) -> word to P(at.x, at.y + dy) })
     for (i in 0..1) recess(c, pen, Kit.rect(endRect(i).apply { inset(-4f, -4f) }, 19f), Colors.shade(theme.dpadRecess, -0.1f), 0.8f)
   }
@@ -217,7 +229,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     val shape = Kit.rect(pill(at), 12f)
     Kit.rubber(c, pen, shape, if (closing) Colors.hex("#d93a3f") else if (lit) Kit.scanLime else theme.rubber, down, inWell = true)
     if (lit) Kit.scanCap(c, pen, at, 24f, 0f, down)
-    if (closing) Kit.closeMark(c, pen, at, 5.5f, down)
+    if (closing) Kit.leaveMark(c, pen, at, 7f, selectDisconnects, down)
   }
   override val scanPill: RectF get() = pill(selectC)
 
@@ -323,7 +335,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   }
 
   /** Left and right beside L and R: where the rudder goes in most flying games. */
-  private fun paintEnd(c: Canvas, pen: Pen, i: Int) = Kit.endKey(c, pen, endRect(i), i == 0, endDown[i], theme) { ink, at ->
+  private fun paintEnd(c: Canvas, pen: Pen, i: Int) = Kit.endKey(c, pen, endRect(i), i == 0, endDown[i], theme, offersPractice && i == 1) { ink, at ->
     pen.fillPath(c, Kit.triangle(P(at.x + if (i == 0) -11 else 11, at.y), if (i == 0) 180f else 0f, 11f), ink)
   }
 
@@ -361,17 +373,12 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     if (touched) Kit.heldLight(c, pen, grip, rubber)
   }
 
-  /** FIRE's cap: red on the plain finishes, the finish's right-hand colour otherwise. */
-  private val fireColor get() = if (none && !theme.mixed) Colors.hex("#d93a3f") else theme.buttons[1]
-  private val fireInk get() = if (theme.mixed) theme.labels[1] else Color.WHITE
   private val customAction: FaceLegend? get() = FaceButtonLabels.flightAction(labelSet, faceLabels)
   private val flightAction: FaceLegend get() = customAction ?: FaceLegend.text(tr("FIRE"))
-  private fun paintFire(c: Canvas, pen: Pen) =
-    Kit.faceKey(c, pen, fireC.x, fireC.y, fireR, fireColor, flightAction, fireInk, fireDown, theme.controlFX == PadTheme.FX.NEON && !theme.mixed, theme.mixed, theme.buttonRims[1], legendsHidden, fitTo = if (customAction == null) "FIRE" else null)
   /** FIRE sends the bottom button, so with A (or Cross) at the bottom the home's play key is FIRE
    *  (in the player's language; the LCD's capsule widens to the word). */
   override val playKey: LCDKey? get() =
-    if (labelSet.confirmsAtBottom) LCDKey(fireColor, fireInk, flightAction) else super.playKey
+    if (labelSet.confirmsAtBottom) LCDKey(Colors.hex("#b91d27"), Color.WHITE, flightAction) else super.playKey
 
   private fun paintKey(c: Canvas, pen: Pen, i: Int) {
     val (center, index) = keys[i]
@@ -380,7 +387,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   }
 
   override fun paintBodyFittings(c: Canvas, pen: Pen) { paintPods(c,pen); paintDeck(c,pen) }
-  override val bodyPaths get() = pods.mapIndexed { i, pod -> Kit.podPath(pod, i == 1, canvasW, hood) } + deckPath
+  override val bodyPaths get() = if (selectCloses) practiceShells() else pods.mapIndexed { i, pod -> Kit.podPath(pod, i == 1, canvasW, hood) } + deckPath
   /** The instrument plate stands on the black screen as a body of its own. */
   override val glowSurface: String get() = "flight"
   override val glowPaths get() = bodyPaths + platePath
@@ -399,16 +406,16 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     val link = light != ControllerPad.Light.OFF
     val full = throttle >= 0.9
     val stallOn = stall && blink
-    drawSprite(c, sprite("lamps:$link:$full:$stallOn:$light", hood, 12f, slot = "lamps", keep = 8) { cvs, pen -> paintLamps(cvs, pen, link, full, stallOn) })
+    if (!selectCloses) drawSprite(c, sprite("lamps:$link:$full:$stallOn:$light", hood, 12f, slot = "lamps", keep = 8) { cvs, pen -> paintLamps(cvs, pen, link, full, stallOn) })
     drawSprite(c, sprite("level:$levelDown", RectF(levelC.x - 34, levelC.y - 26, levelC.x + 34, levelC.y + 36), 8f) { cvs, pen -> paintLevel(cvs, pen) })
-    if (cockpit != null) drawEngineKey(c, startDown || leaveDown)
-    else {
+    if (selectCloses) drawPracticeRow(c, startDown, selectDown)
+    else if (cockpit == null) {
       val down = selectDown || leaveDown
       drawSprite(c, sprite("select:$down", RectF(selectC.x - 40, selectC.y - 20, selectC.x + 40, selectC.y + 32), 8f) { cvs, pen -> paintPill(cvs, pen, selectC, down) })
       drawSprite(c, sprite("start:$startDown", RectF(startC.x - 40, startC.y - 20, startC.x + 40, startC.y + 32), 8f) { cvs, pen -> paintPill(cvs, pen, startC, startDown) })
     }
     drawSprite(c, sprite("menu:$menuDown", RectF(menuC.x - 34, menuC.y - 26, menuC.x + 34, menuC.y + 36), 8f) { cvs, pen -> paintMenu(cvs, pen) })
-    for (i in geometry.ends.indices) drawSprite(c, sprite("end:$i:${endDown[i]}", endRect(i), 14f) { cvs, pen -> paintEnd(cvs, pen, i) })
+    for (i in geometry.ends.indices) drawSprite(c, sprite("end:$i:${endDown[i]}:$offersPractice", endRect(i), 14f) { cvs, pen -> paintEnd(cvs, pen, i) })
     if (cockpit == null) drawSprite(c, sprite("dpad:${dirs.sorted()}", RectF(cross.x - arm, cross.y - arm, cross.x + arm, cross.y + arm), 16f) { cvs, pen -> Kit.cross(cvs, pen, cross, arm, theme, dirs) })
     // The lever: its lit way in steps of a chevron, the grip moved with the throttle.
     val lit = (throttle * 7 + 0.5).toInt() / 7f
@@ -416,8 +423,6 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     val touched = SurfaceTarget.Throttle in holds
     drawSprite(c, sprite("way:$lit:$braking", well, 10f, slot = "way", keep = 9) { cvs, pen -> paintLeverWay(cvs, pen, lit, braking) })
     drawSprite(c, sprite("grip:$full:$touched", RectF(well.centerX() - 44, track.bottom - 24, well.centerX() + 44, track.bottom + 24), 24f) { cvs, pen -> paintGrip(cvs, pen, full, touched) }, dy = (lever.y(track) - track.bottom) * scale)
-    // A game's own big buttons are parts of their own.
-    if (cockpit == null) drawSprite(c, sprite("fire:$fireDown", RectF(fireC.x - fireR, fireC.y - fireR, fireC.x + fireR, fireC.y + fireR), 30f) { cvs, pen -> paintFire(cvs, pen) })
     for (i in keys.indices) {
       val center = keys[i].first
       drawSprite(c, sprite("key:$i:${keyDown[i]}", RectF(center.x - keyR, center.y - keyR, center.x + keyR, center.y + keyR), 16f) { cvs, pen -> paintKey(cvs, pen, i) })
@@ -552,7 +557,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   }
 
   private fun emit() {
-    val c = Controls()
+    val c = inputSample()
     c.axes[0] = roll
     c.axes[1] = pitch
     c.axes[3] = -throttle // Full throttle is the right stick pushed up.
@@ -565,7 +570,10 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     for (i in dirs) c.buttons[i] = 1.0
     c.buttons[8] = if (selectDown) 1.0 else 0.0
     c.buttons[9] = if (startDown) 1.0 else 0.0
-    for (i in bigDown) geometry.big.getOrNull(i)?.let { c.buttons[it.button.index] = 1.0 }
+    if (bigDown.isNotEmpty()) {
+      val big = geometry.big
+      for (i in big.indices) if (i in bigDown) c.buttons[big[i].button.index] = 1.0
+    }
     c.at = inputAt
     onInput(c)
   }
@@ -575,7 +583,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
   private val dashHits get() = geometry.dashHits(44 * resources.displayMetrics.density / scale)
   private fun target(p: P): SurfaceTarget? = geometry.target(p, dashHits, gone = selectDisconnects) {
     // Flying by tilt, the instrument ignores touches, so tilt is never held up by a thumb.
-    if ((!settings.tiltFlight || last == null) && hypot(it.x - centre.x, it.y - centre.y) < ball + 16) SurfaceTarget.Instrument else null
+    if ((selectCloses || !settings.tiltFlight || last == null) && hypot(it.x - centre.x, it.y - centre.y) < ball + 16) SurfaceTarget.Instrument else null
   }
 
   private fun setThrottle(y: Float) {
@@ -599,7 +607,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
 
   override fun touchDown(id: Int, p: P) { target(p)?.let { press(id, it, p) } }
   /** The lever is the left trigger below zero, and the right one while the throttle is sent as R2. */
-  override fun draws(index: Int) = (if (cockpit == null) index in 0..9 else index == 6 || index == 7 || index == 9 || bigIndex(index) != null) && (index != 7 || settings.triggerThrottle)
+  override fun draws(index: Int) = selectCloses && index == 8 || (if (cockpit == null) index in 0..9 else index == 6 || index == 7 || index == 9 || bigIndex(index) != null) && (index != 7 || settings.triggerThrottle)
   override fun printedName(index: Int) = when (index) { 6 -> tr("BRAKE"); 7 -> tr("THROTTLE"); else -> cockpit?.label(index) ?: if (index == 0) flightAction.shownName else super.printedName(index) }
   override fun pressKey(pointer: Int, index: Int) {
     val t = bigIndex(index)?.let { SurfaceTarget.Big(it) } ?: when (index) { 0 -> SurfaceTarget.Fire; 4, 5 -> SurfaceTarget.End(index - 4); 6, 7 -> SurfaceTarget.Throttle; 8 -> SurfaceTarget.Select; 9 -> SurfaceTarget.Start; else -> SurfaceTarget.Key(keys.indexOfFirst { it.second == index }) }
@@ -613,7 +621,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
     when (t) {
       is SurfaceTarget.Big -> pressBig(t.i)
       SurfaceTarget.Leave -> { leaveDown = true; PressFeedback.press(context, Haptics.Kind.SMALL) }
-      SurfaceTarget.Fire -> { fireDown = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(fireC,if(theme.controlFX==PadTheme.FX.NONE)Colors.hex("#d93a3f") else theme.buttons[1]) }
+      SurfaceTarget.Fire -> { fireDown = true; PressFeedback.press(context, Haptics.Kind.BUTTON) }
       is SurfaceTarget.Key -> { keyDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.BUTTON); pixelBurst(keys[t.i].first,theme.buttons[colourPosition(keys[t.i].second)]) }
       is SurfaceTarget.End -> { endDown[t.i] = true; PressFeedback.press(context, Haptics.Kind.SHOULDER); burstEnd(t.i) }
       SurfaceTarget.Cross -> steerCross(p)
@@ -650,7 +658,10 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
       SurfaceTarget.Leave -> { leaveDown = false; if (!cancelled && target(p) == SurfaceTarget.Leave) post { onDisconnect() } }
       SurfaceTarget.Fire -> { fireDown = false; haptics.play(Haptics.Kind.RELEASE) }
       is SurfaceTarget.Key -> { keyDown[t.i] = false; haptics.play(Haptics.Kind.RELEASE) }
-      is SurfaceTarget.End -> endDown[t.i] = false
+      is SurfaceTarget.End -> {
+        endDown[t.i] = false
+        if (!cancelled && t.i == 1 && offersPractice && target(p) == t) post { onPractice() }
+      }
       SurfaceTarget.Cross -> dirs = emptySet()
       SurfaceTarget.Center -> { levelDown = false; if (!cancelled) recenter() }
       SurfaceTarget.Menu -> { menuDown = false; if (!cancelled) post { onMenu() } }
@@ -681,7 +692,7 @@ class FlightSurface(context: Context) : DrawnSurface(context) {
       update()
     })
     if (cockpit == null) out.addAll(crossItems("flight.dpad"))
-    for (i in geometry.ends.indices) out.add(keyItem(if (i == 0) "L" else "R", if (i == 0) "flight.l" else "flight.r", endRect(i), SurfaceTarget.End(i)))
+    for (i in geometry.ends.indices) out.add(endItem("flight", i, endRect(i)))
     out.add(AccessItem(tr("Level"), "flight.level", dashHits[3].rect()) { recenter() })
     out.addAll(selectAndStart("flight", dashHits))
     out.add(AccessItem(tr("Menu"), "controller.options", dashHits[0].rect()) { onMenu() })

@@ -127,7 +127,7 @@ object UpdatePrompt {
 object CaptureRun {
   val debugKeys = setOf(
     "join", "mode", "demo", "pose", "skin", "triggers", "complete", "two-buttons", "analog", "effects", "show-controller",
-    "preview", "press", "cursor", "screen", "fake-tilt", "fake-cellular", "fake-price", "practice", "join-code-origin",
+    "preview", "press", "cursor", "screen", "fake-tilt", "fake-cellular", "fake-price", "practice", "practice-game", "practice-bot", "practice-result", "join-code-origin",
   )
 
   /** [testLab]: Settings.System "firebase.test.lab", "true" on Test Lab devices. */

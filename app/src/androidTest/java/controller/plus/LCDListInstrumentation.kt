@@ -145,7 +145,7 @@ class LCDListInstrumentation:Instrumentation() {
         }
       }
       main {
-        ControllerMode.save(activity,ControllerMode.GAMEPAD);invoke("applyPadStyle");showPad();invoke("startPractice")
+        ControllerMode.save(activity,ControllerMode.GAMEPAD);invoke("applyPadStyle");invoke("showEntry");invoke("startPractice")
         val game=field("practice");check(game!=null)
         pad().onMenu();pad().screen.goBack();check(field("practice")===game){"Practice restarted on B"}
       }

@@ -144,8 +144,9 @@ object KeyWaveform {
     }
   }
 
-  fun wav(style: PressFeedback.Sound, kind: Haptics.Kind): ByteArray {
-    val samples = samples(style, kind)
+  fun wav(style: PressFeedback.Sound, kind: Haptics.Kind) = wav(samples(style, kind))
+
+  fun wav(samples: FloatArray): ByteArray {
     val size = samples.size * 2
     return ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN).apply {
       put("RIFF".toByteArray(Charsets.US_ASCII)); putInt(36 + size)

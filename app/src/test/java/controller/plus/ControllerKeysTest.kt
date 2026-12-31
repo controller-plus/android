@@ -154,6 +154,13 @@ class ControllerKeysTest {
     }
   }
 
+  @Test fun theCartridgeLeavesBothShoulderTouchStripsFree() = scanPads { name, pad ->
+    val hit = pad.cartridgeHit
+    assertTrue(name, pad.shoulderHit(true, false).right < hit.left)
+    assertTrue(name, pad.shoulderHit(false, false).left > hit.right)
+    assertTrue(name, hit.bottom < pad.lcd.top)
+  }
+
   /** SCAN QR's glow shortens with the names' gap (3.5 at the design's gap, never under 1), so its
    *  name's capitals keep 0.4 units clear of the light pipe and its glow on every gamepad, some
    *  with a closed gap (18 Dec 2026). */

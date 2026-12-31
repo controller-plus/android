@@ -96,22 +96,26 @@ internal object RemoteFacePaint {
   /** The size of a key's word, in the key's own units: 10, or as much smaller as it takes for a
    *  word [wide] units long at 10 to fit a key [w] wide with 3 units to spare on each side. */
   fun labelSize(wide:Float,w:Float)=if(wide>w-6f&&wide>0f)10f*(w-6f)/wide else 10f
-  /** [leaves]: the Remote's way out of a room whose game is gone. The key is red, and its longer
-   *  word (DISCONNECT) is set in the lighter face, as large as the key allows. */
-  fun pill(c:Canvas,w:Float,h:Float,label:String,selected:Boolean,pressed:Boolean,leaves:Boolean=false,scans:Boolean=false) {
+  /** Stack the mark above the word so even DISCONNECT has the full width of the Remote's key. */
+  fun pill(c:Canvas,w:Float,h:Float,label:String,selected:Boolean,pressed:Boolean,leave:ControllerKey.Leave?=null,scans:Boolean=false,practice:Boolean=false) {
+    val leaves = leave != null
     // SCAN QR before a game is lime, as SELECT is on the other controllers (Kaan, 18 Dec 2026).
-    val top=if(selected)"#edd18b" else if(leaves)"#bd5065" else if(scans)"#c8f08c" else "#68636d";val bottom=if(selected)"#bd9449" else if(leaves)"#8e3048" else if(scans)"#7fc046" else "#39353f"
+    val top=if(practice)"#ffad64" else if(selected)"#edd18b" else if(leaves)"#bd5065" else if(scans)"#c8f08c" else "#68636d";val bottom=if(practice)"#d27127" else if(selected)"#bd9449" else if(leaves)"#8e3048" else if(scans)"#7fc046" else "#39353f"
     val p=Pen(Matrix(),1f);val dy=if(pressed)2f else 0f
     val shape=Kit.rect(RectF(0f,dy,w,h+dy),h/2)
     p.fillPath(c,Kit.rect(RectF(-2f,dy-2,w+2,h+dy+2),(h+4)/2),color("#a49e9c"))
     p.fillPath(c,Kit.rect(RectF(0f,dy+if(pressed)1 else 3,w,h+dy+if(pressed)1 else 3),h/2),color("#2d2932"))
-    p.linear(c,shape,intArrayOf(color(top),color(bottom)),0f,dy,0f,h+dy)
-    p.stroke(c,Kit.rect(RectF(.5f,dy+.5f,w-.5f,h+dy-.5f),h/2),color(if(selected)"#7b623c" else if(leaves)"#5e1f31" else if(scans)"#3f6b22" else "#34313b"),1f)
+    val shades = if (practice) intArrayOf(color(top), PracticeKey.orange, color(bottom)) else intArrayOf(color(top),color(bottom))
+    p.linear(c,shape,shades,0f,dy,0f,h+dy)
+    p.stroke(c,Kit.rect(RectF(.5f,dy+.5f,w-.5f,h+dy-.5f),h/2),color(if(practice)"#804016" else if(selected)"#7b623c" else if(leaves)"#5e1f31" else if(scans)"#3f6b22" else "#34313b"),1f)
     p.inner(c,shape,0f,2f,0f,Color.argb(59,255,255,255))
     if(pressed)Kit.heldLight(c,p,shape,Colors.mix(color(top),color(bottom),.5f))
+    if (practice) return PracticeKey.face(c, p, w/2, h/2 + dy, w, h, remote = true)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {typeface=Fonts.pixel(!leaves);textSize=10f;color=color(if(selected)"#203323" else if(leaves)"#fff7ef" else if(scans)"#1d3a0b" else "#f2ece1");textAlign=Paint.Align.CENTER}
     // A word wider than its key is set smaller, never cut short and never over the key's edge.
     paint.textSize=labelSize(paint.measureText(label),w)
-    c.drawText(L10n.line(label),w/2,(h-paint.fontMetrics.ascent-paint.fontMetrics.descent)/2+dy,paint)
+    if (leaves) Kit.leaveMark(c, p, P(w/2, h*.33f + dy), h*.18f, leave == ControllerKey.Leave.DISCONNECT, down = false)
+    val cy = h * (if (leaves) .73f else .5f) + dy
+    c.drawText(L10n.line(label),w/2,cy-(paint.fontMetrics.ascent+paint.fontMetrics.descent)/2,paint)
   }
 }

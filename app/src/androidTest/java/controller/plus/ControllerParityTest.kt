@@ -69,6 +69,19 @@ open class ControllerParityTest : Instrumentation() {
     val result = Bundle()
     try {
       launch()
+      main {
+        val pad = pad()
+        for (full in listOf(false, true)) {
+          pad.completeControls = full
+          pad.offersPractice = false
+          pad.refreshLayout()
+          val without = pad.layout
+          pad.offersPractice = true
+          pad.refreshLayout()
+          check(pad.layout == without) { "The cartridge moved the display or the row below it" }
+        }
+        pad.completeControls = false
+      }
       await("Key sounds did not preload") { main { (field(KeySounds.get(targetContext), "loaded") as Set<*>).size >= 4 } }
       main {
         val sounds = KeySounds.get(targetContext)
@@ -91,32 +104,60 @@ open class ControllerParityTest : Instrumentation() {
         }
       } finally { audio.ringerMode = oldMode; uiAutomation.dropShellPermissionIdentity() }
       checks.add("Silent and vibrate modes suppress button audio")
-      for (mode in listOf("gamepad", "wheel", "flight")) {
+      for (mode in listOf("gamepad", "wheel", "flight", "remote")) {
         launch(mode, practice = true)
-        val point = main {
-          check(pad().selectCloses)
-          val surf = surface()
-          if (surf != null) { check(surf.selectCloses); surf.targetCenter("$mode.select")!! }
-          else pad().let { floatArrayOf(it.layout.select.x * it.width / it.layout.width, it.layout.select.y * it.height / it.layout.height) }
+        fun key(start: Boolean = false) {
+          val point = main {
+            val surf = surface()
+            val id = if (mode == "remote") "remote.close" else if (start) "$mode.start" else "$mode.select"
+            if (surf != null) surf.targetCenter(id)!! else {
+              val l = pad().layout
+              val p = if (start) l.start else l.select
+              floatArrayOf(p.x * l.screen.scale, p.y * l.screen.scale + l.screen.offset)
+            }
+          }
+          tap(point[0], point[1])
         }
-        tap(point[0], point[1])
-        await("CLOSE did not exit $mode practice") { main { lcd().practice == null && !pad().selectCloses && lcd().menu != null } }
-        checks.add("$mode: real touch on CLOSE exits practice and restores pairing")
+        fun phase(expected: Int) = await("$mode did not reach $expected") { main { lcd().practice?.phase == expected } }
+        val center = main {
+          check(pad().selectCloses)
+          if (mode == "gamepad") check(pad().accessibilityNodeProvider.createAccessibilityNodeInfo(38)!!.contentDescription == "Back")
+          val pos = IntArray(2)
+          lcd().getLocationOnScreen(pos)
+          floatArrayOf(pos[0] + lcd().width / 2f, pos[1] + lcd().height / 2f)
+        }
+        tap(center[0], center[1])
+        phase(PracticeGame.PLAY)
+        if (mode != "remote") {
+          key(start = true)
+          phase(PracticeGame.PAUSED)
+          SystemClock.sleep(300)
+          key(start = true)
+          phase(PracticeGame.PLAY)
+        }
+        key()
+        phase(PracticeGame.SHELF)
+        key()
+        await("BACK did not exit $mode practice") { main { lcd().practice == null && !pad().selectCloses && lcd().prompt != null } }
+        checks.add("$mode display starts a round and BACK returns to the shelf then pairing")
+      }
+      launch(practice = true)
+      main {
+        (field(activity!!, "session") as ControllerSession).onReady(true)
+        check(lcd().practice == null && !pad().selectCloses && !pad().offersPractice)
       }
       launch(practice = true)
       openSettings()
       main {
-        check(lcd().menu!!.rows.first().title == "End practice")
+        check(lcd().menu!!.rows.none { it.key.contains("practice", ignoreCase = true) })
         check(lcd().menu!!.rows.all { !it.help.isNullOrBlank() }) { "Missing setting help: " + lcd().menu!!.rows.filter { it.help.isNullOrBlank() }.joinToString { it.title } }
         check(pad().drawnRect.width().toInt() == pad().width)
         check(pad().drawnRect.height().toInt() == pad().height)
         val select = pad().accessibilityNodeProvider.createAccessibilityNodeInfo(38)!!
         check(select.contentDescription == "Select")
       }
-      choose("End practice")
-      await("End practice row did not exit") { main { lcd().practice == null && !pad().selectCloses } }
-      checks.add("Settings has End practice first and help for every row; console fills screen and exposes Select")
-      openSettings(); choose("Guide")
+      checks.add("Settings has no practice row and help for every row; console fills screen and exposes Select")
+      choose("Guide")
       await("Guide not open") { uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Your phone is a controller.")?.isNotEmpty() == true }
       val close = uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText("Close the guide").first()
       check(close.performAction(AccessibilityNodeInfo.ACTION_CLICK))

@@ -96,6 +96,10 @@ object FaceButtonLabels {
   /** The standard index (0 bottom, 1 right) of the key that accepts in a menu and plays from the
    *  home: the bottom one, unless B is printed there. */
   fun acceptIndex(set: FaceLabelSet) = if (set.confirmsAtBottom) 0 else 1
+
+  /** Theme colours run clockwise from the top. Standard buttons start at the bottom. */
+  private val positions = intArrayOf(2, 1, 3, 0)
+  fun colourPosition(index: Int) = positions[index]
   /**
    * What the console's two keys show while a menu is open (Kaan, 18 Dec 2026: "don't have X O -
    * have YES / BACK etc."): the key that accepts is the green check key, the other the red back

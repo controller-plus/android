@@ -39,9 +39,10 @@ class L10nTextTest {
     assertEquals("A", FaceButtonLabels.shownKey("A"))
   }
 
-  @Test fun practiceCallsUseTheLanguageAndAsciiScores() {
-    L10n.use(L10n.parse("de", """{"{0} TO HIT · {1}":"{0} ZUM TREFFEN · {1}","Cross":"Kreuz"}"""))
-    assertEquals("KREUZ ZUM TREFFEN · 0", RemotePractice { "Cross" }.call)
+  @Test fun practiceWordsUseTheLanguageAndAsciiScores() {
+    L10n.use(L10n.parse("de", """{"BEST {0}":"Rekord {0}","GEM RUSH":"Edelsteinjagd"}"""))
+    assertEquals("REKORD 321", practiceWord("BEST {0}", 321))
+    assertEquals("EDELSTEINJAGD", practiceWord("GEM RUSH", 0))
   }
 
   @Test fun remoteArrowsStayOnTheSideToTurn() {

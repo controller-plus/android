@@ -2,7 +2,6 @@ package controller.plus
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -45,13 +44,13 @@ data class Cockpit(val left: List<CockpitButton>, val right: List<CockpitButton>
 /** One of them. [index] is the button it presses, in the standard gamepad's order. [needs] is how full
  *  its ring has to be before it works (0: always). */
 data class CockpitButton(val index: Int, val label: String, val look: Look = Look.PLAIN, val needs: Double = 0.0) {
-  /** `plain` is the player's own finish; the others are the same in every finish. */
+  /** The game's look stays on the wire even when two looks use the same hardware. */
   enum class Look { PLAIN, BOOST, TIRE, FIRE; val id get() = name.lowercase() }
-  /** Whether its [charge] is enough to start it. Null is a button without a ring, which always works. */
+  /** Whether its [charge] is enough to start it. A missing reading means a full ring. */
   fun ready(charge: Double?) = charge == null || charge > 0 && charge >= needs - 1e-6
-  /** Whether a turbine burns, as in the game: from the press on once it is ready, and then until it is let go
+  /** Whether BOOST burns, as in the game: from the press on once it is ready, and then until it is let go
    *  or empty. [was] is the answer of the frame before. */
-  fun burns(was: Boolean, down: Boolean, charge: Double?) = down && (charge == null || charge > 0) && (was || ready(charge))
+  fun burns(was: Boolean, down: Boolean, charge: Double?) = look == Look.BOOST && down && (charge == null || charge > 0) && (was || ready(charge))
 
   companion object {
     /** How many letters a button's word has at most. */
@@ -67,16 +66,90 @@ data class CockpitButton(val index: Int, val label: String, val look: Look = Loo
       val look = Look.entries.firstOrNull { it.id == item.opt("look") } ?: Look.PLAIN
       return CockpitButton(index, label, look, ViewWords.level(item.opt("needs")) ?: 0.0)
     }
+  }
+}
 
-    /**
-     * How fast a button's wheel turns now, in degrees a second: up to speed at once while it is [turning],
-     * then it runs out softly. A tyre turns while it is held, a turbine while it burns.
-     */
-    fun spinSpeed(look: Look, speed: Double, turning: Boolean, seconds: Double): Double {
-      val top = when (look) { Look.TIRE -> 900.0; Look.BOOST -> 1080.0; else -> return 0.0 }
-      return if (turning) min(top, speed + top * 6 * seconds) else if (speed < 8) 0.0 else speed * exp(-3.2 * seconds)
+/** Dimensions in a mounting circle of radius 100. START is local to the dash. */
+internal enum class CockpitCap(val radius: Float, val typeSize: Float) {
+  BLACK(73f, 20f), FIRE(73f, 20.5f), BOOST(54f, 19f), START(65f, 36f);
+
+  fun cuts(mount: Float) = when {
+    this == START -> 96
+    mount < 62 -> 124
+    else -> 192
+  }
+
+  fun face(depth: Float) = radius - 1.7f * depth
+
+  /** The opaque bowl determines the ink on every finish. */
+  fun ink(lit: Boolean) = when {
+    lit -> 0xffffffff.toInt()
+    this == BOOST -> 0xff878a90.toInt()
+    this == FIRE -> 0xfff5e6e2.toInt()
+    else -> 0xffcdd0d4.toInt()
+  }
+
+  companion object {
+    fun of(look: CockpitButton.Look) = when (look) {
+      CockpitButton.Look.PLAIN, CockpitButton.Look.TIRE -> BLACK
+      CockpitButton.Look.FIRE -> FIRE
+      CockpitButton.Look.BOOST -> BOOST
     }
   }
+}
+
+/** Retarget from the current position, including when a press reverses before it bottoms out.
+ *  Elapsed time determines travel even when frames are skipped. No timer runs at rest. */
+internal class CockpitMotion {
+  private class Travel {
+    private var from = 0f
+    private var end = 0f
+    private var start = 0L
+    private var duration = 0L
+
+    fun at(now: Long): Float {
+      if (duration == 0L || now >= start + duration) return end
+      if (now <= start) return from
+      val left = 1f - (now - start).toFloat() / duration
+      return end + (from - end) * left * left
+    }
+
+    fun move(target: Float, now: Long, ms: Long) {
+      if (target == end && ms != 0L) return
+      from = at(now)
+      end = target
+      start = now
+      duration = if (from == end) 0 else ms
+    }
+  }
+
+  private val cap = Travel()
+  private val line = Travel()
+  private var initialized = false
+  var down = false
+    private set
+  var charge: Double? = null
+    private set
+  var burning = false
+    private set
+  var lit = false
+    private set
+
+  /** Use the actual level for the lights. Only the length of the line lags the game. */
+  fun set(button: CockpitButton?, pressed: Boolean, level: Double?, now: Long, animate: Boolean) {
+    val smooth = initialized && animate
+    initialized = true
+    down = pressed
+    charge = level
+    burning = button?.burns(burning, down, level) == true
+    lit = burning || (button?.look == CockpitButton.Look.BOOST && button.ready(level))
+    cap.move(if (down) 1f else 0f, now, if (!smooth) 0 else if (down) 60 else 120)
+    line.move((level ?: 1.0).toFloat(), now, if (smooth) 90 else 0)
+  }
+
+  fun depth(now: Long) = cap.at(now)
+  fun fill(now: Long) = line.at(now)
+  fun moving(now: Long) = depth(now) != (if (down) 1f else 0f) || fill(now) != (charge ?: 1.0).toFloat()
 }
 
 /**

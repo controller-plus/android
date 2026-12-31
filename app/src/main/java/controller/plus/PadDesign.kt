@@ -156,6 +156,7 @@ data class PadLayout(
   /** The menu's hardware with a game's own list on it ([GameMenu]): START goes to the game, there is no
    *  SELECT, the small round key is the phone's MENU, and the settings' keys and address are away. */
   val gameMenu: Boolean = false,
+  val practiceGlass: DesignRect? = null, val acceptEast: Boolean = true,
 ) {
   data class Grip(val peak: P, val side: P, val base: P)
   enum class Kind { CLASSIC, COMPLETE, CONSOLE, COMPACT }
@@ -239,7 +240,7 @@ data class PadLayout(
   val hasSelect get() = if (parts != null) parts.select != null else compact == null && !portraitConsole && !gameMenu
   val hasStart get() = if (parts != null) parts.start != null else compact?.start != false && (gameMenu || !portraitConsole)
   /** Shoulder keys stand behind the shell: not on the handhelds, nor on a built controller without them. */
-  val hasShoulders get() = parts?.hasShoulders ?: (kind != Kind.CONSOLE && kind != Kind.COMPACT)
+  val hasShoulders get() = parts?.hasShoulders ?: (practiceGlass == null && kind != Kind.CONSOLE && kind != Kind.COMPACT)
   /** A built controller's touch targets, in hit order. */
   val partTargets: List<GamepadParts.Target> by lazy { parts?.let { GamepadParts.targets(it) } ?: emptyList() }
   val complete get() = kind == Kind.COMPLETE
@@ -421,6 +422,17 @@ data class PadLayout(
   }
   fun flapDepth(f: Flap) = min(15f, f.T * .36f)
 
+  /** The cartridge slides behind the bridge, between both rows of shoulder flaps. */
+  internal val cartridge: DesignRect by lazy {
+    fun gap(trigger: Boolean) = shoulderFlap(false, trigger).innerX - shoulderFlap(true, trigger).innerX
+    val room = if (triggers && triggerStyle == Triggers.STACKED) min(gap(false), gap(true)) else gap(false)
+    val half = min(172f, room - 24f) / 2
+    DesignRect(width / 2 - half, max(10f, topDip - 42f), width / 2 + half, topDip + 10f)
+  }
+
+  /** Include the glass above a centred tablet canvas. Keep the shoulders' strips free. */
+  internal val cartridgeHit get() = cartridge.copy(top = -screen.offset / screen.scale)
+
   /** The bridge from a grip's peak (u=0) to the central dip (u=1). */
   fun bridgePoint(left: Boolean, u: Float): P {
     val peak = grips[if (left) 0 else 1].peak; val mid = width / 2; val span = mid - peak.x; val v = 1 - u
@@ -505,9 +517,12 @@ data class PadLayout(
         2 -> P(face.x + if (ids.indexOf(id) == 0) 70 else -70, face.y + if (ids.indexOf(id) == 0) -62 else 62)
         else -> listOf(P(face.x, face.y - faceSpread), P(face.x + faceSpread, face.y), P(face.x, face.y + faceSpread), P(face.x - faceSpread, face.y))[i]
       } }
+    } else if (twoButtons && practiceGlass != null) {
+      val dx = if (acceptEast) 28 else -28
+      listOf(null, P(face.x + dx, face.y - 136), P(face.x - dx, face.y - 136), null)
     } else if (twoButtons) listOf(null, P(face.x + 62, face.y - 40), P(face.x - 62, face.y + 40), null)
     else listOf(P(face.x, face.y - faceSpread), P(face.x + faceSpread, face.y), P(face.x, face.y + faceSpread), P(face.x - faceSpread, face.y))
-  val faceButtonRadius get() = if (twoButtons) faceRadius * 1.18f else faceRadius
+  val faceButtonRadius get() = if (practiceGlass != null && twoButtons) 24f else if (twoButtons) faceRadius * 1.18f else faceRadius
   val hasDpad get() = parts == null && (leftStick == null || complete)
   fun dpadHits(minimum: Float = 44f): List<DesignRect> {
     val side = max(dpadArm*.7f,minimum/max(screen.scale,.001f));val reach=max(dpadArm*.66f,side)
@@ -991,8 +1006,8 @@ class Pen(val m: Matrix, val s: Float) {
    * Graphics blur ([stroke]'s glowBlur) spreads about half as far for the same number. The halo is
    * the stroke's own shadow, never a wider stroke, so the band stays [width] wide.
    */
-  fun strokeLayerGlow(c: Canvas, path: Path, color: Int, width: Float, glow: Int, glowRadius: Float) =
-    strokeLit(c, path, color, width, glow, layerShadowRadius(glowRadius, s), null)
+  fun strokeLayerGlow(c: Canvas, path: Path, color: Int, width: Float, glow: Int, glowRadius: Float, cut: Boolean = false) =
+    strokeLit(c, path, color, width, glow, layerShadowRadius(glowRadius, s), null, cut)
 
   private fun strokeLit(c: Canvas, path: Path, color: Int, width: Float, glow: Int?, shadowRadius: Float, dash: FloatArray?, cut: Boolean = false) {
     line.color = color
@@ -1017,23 +1032,15 @@ class Pen(val m: Matrix, val s: Float) {
 
   /**
    * A word with an emoji in it ([hasPictures]), centred on what is seen of it, at [size] or smaller until it is
-   * no wider than [room]. An emoji has no outline, so this is drawn as text and not as a path. With an [edge]
-   * the word is a sticker: slanted, with that colour round its letters, and the [glow]'s light round it.
+   * no wider than [room]. An emoji has no outline, so this is drawn as text and not as a path.
    */
-  fun pictured(c: Canvas, word: String, typeface: Typeface, size: Float, cx: Float, cy: Float, room: Float, ink: Int,
-               slant: Float = 0f, edge: Int? = null, glow: Int? = null, glowBlur: Float = 0f) {
+  fun pictured(c: Canvas, word: String, typeface: Typeface, size: Float, cx: Float, cy: Float, room: Float, ink: Int) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    paint.typeface = typeface; paint.textSize = size * s; paint.textSkewX = -slant
+    paint.typeface = typeface; paint.textSize = size * s
     val wide = paint.measureText(word)
     if (wide > room * s) paint.textSize *= room * s / wide
     val seen = Rect().also { paint.getTextBounds(word, 0, word.length, it) }
     val at = pt(cx, cy); val x = at.x - seen.exactCenterX(); val y = at.y - seen.exactCenterY()
-    if (edge != null) {
-      paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND; paint.strokeWidth = paint.textSize * .24f; paint.color = edge
-      if (glow != null) paint.setShadowLayer(radius(glowBlur), 0f, 0f, glow)
-      c.drawText(word, x, y, paint)
-      paint.clearShadowLayer(); paint.style = Paint.Style.FILL
-    }
     paint.color = ink
     c.drawText(word, x, y, paint)
   }
@@ -1073,8 +1080,8 @@ class Pen(val m: Matrix, val s: Float) {
 
     /** [text] at [size] (its largest), centred by its ink on ([cx], [cy]) and shrunk evenly about that
      *  centre until its ink fits [roomW] by [roomH]. Short words keep [size]. */
-    fun glyphsInside(text: String, typeface: Typeface, size: Float, cx: Float, cy: Float, roomW: Float, roomH: Float): Path {
-      val path = glyphs(text, typeface, size, cx, cy)
+    fun glyphsInside(text: String, typeface: Typeface, size: Float, cx: Float, cy: Float, roomW: Float, roomH: Float, tracking: Float = 0f): Path {
+      val path = glyphs(text, typeface, size, cx, cy, tracking)
       val ink = RectF().also { path.computeBounds(it, true) }
       val k = shrinkToFit(ink.width(), ink.height(), roomW, roomH)
       if (k < 1f) path.transform(android.graphics.Matrix().apply { setScale(k, k, cx, cy) })
@@ -1144,6 +1151,8 @@ class Pen(val m: Matrix, val s: Float) {
 
 /** The caption places, in design units: ControllerPad prints a desktop's captions there. */
 fun PadLayout.captionBoxes(): Map<String, DesignRect> {
+  // The standalone handheld has no desktop captions or shoulder bridge.
+  if (practiceGlass != null) return emptyMap()
   val l = this; val out = linkedMapOf<String, DesignRect>()
   // A built controller's slots: a game's caption is printed at the part control that sends it.
   l.parts?.let { pl -> GamepadParts.captionBoxes(pl).forEach { (id, b) -> out[id] = b.rect() }; return out }
@@ -1280,7 +1289,7 @@ fun PadLayout.printedShapes(besides: String, measure: InkMeasure, dish: Boolean 
       if (!shown) continue
       // The key in its well, and the widest name it prints (SCAN QR, ENTER CODE...) along its lean.
       out += PrintedShape.capsule(key, pillLength + 6, pillThickness + 6, pillAngle)
-      val names = if (isSelect) listOf("SELECT" to keyNameSize, "SCAN QR" to keyNameSize, "CLOSE" to keyNameSize, "DISCONNECT" to 9f)
+      val names = if (isSelect) listOf("SELECT" to keyNameSize, "SCAN QR" to keyNameSize, "BACK" to keyNameSize, "DISCONNECT" to 9f)
         else listOf("START" to keyNameSize, "ENTER CODE" to keyNameSize)
       var w = 0f; var h = 0f
       for ((english, size) in names) { val m = fitted(english, size, 0.5f); w = max(w, m.x); h = max(h, m.y) }

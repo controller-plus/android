@@ -26,6 +26,30 @@ class BodyShapeTest {
   private fun padFit(w: Float, h: Float, side: Float = 0f, bottom: Float = 0f) =
     ScreenFit.fitting(w, h, 450f, left = side, right = side, bottom = bottom, minAspect = ScreenFit.PAD_MIN_ASPECT)
 
+  @Test fun cartridgeClearsBothShouldersAndTheDisplayEvenWhenPressed() {
+    val screens = GeometryChecks.screens + GeometryChecks.gestureScreens + GeometryChecks.emulatorScreen +
+      listOf(GeometryChecks.Screen(568f, 320f), GeometryChecks.Screen(640f, 360f, 48f, 24f), GeometryChecks.Screen(720f, 720f)) +
+      tablets.map { GeometryChecks.Screen(it[0], it[1], bottom = it[2]) }
+    for (screen in screens) for ((name, make) in pads) {
+      val l = make(padFit(screen.w, screen.h, screen.side, screen.bottom))
+      val key = l.cartridge
+      val where = "$name $screen"
+      assertEquals(where, l.width / 2, key.centerX(), .001f)
+      assertEquals(where, max(10f, l.topDip - 42), key.top, .001f)
+      assertEquals(where, l.topDip + 10, key.bottom, .001f)
+      assertTrue(where, key.bottom + 5 < l.lcd.top)
+      assertTrue(where, l.cartridgeHit.contains(P(key.centerX(), -l.screen.offset / l.screen.scale)))
+      val rows = if (l.triggers && !l.innerTriggers) listOf(false, true) else listOf(false)
+      val gap = rows.minOf { trigger ->
+        val left = l.shoulderFlap(true, trigger).innerX
+        val right = l.shoulderFlap(false, trigger).innerX
+        assertTrue(where, left < key.left && right > key.right)
+        right - left
+      }
+      assertEquals(where, min(172f, gap - 24), key.width(), .001f)
+    }
+  }
+
   @Test fun theEdgesBetweenTheGripsCurveInwardGently() {
     val screens = GeometryChecks.screens.map { it.w to it.h } + tablets.map { it[0] to it[1] } + listOf(1000f to 450f)
     for ((w, h) in screens) for (side in listOf(0f, 47f)) for ((name, make) in pads) {

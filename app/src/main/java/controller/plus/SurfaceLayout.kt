@@ -68,7 +68,8 @@ internal class Holds {
  * D-pad and the four buttons, L, R and SELECT are not there, the display between the dash's three
  * keys is half as wide again and START is a round engine key.
  */
-internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val lock: Float = 45f, val gasStays: Boolean = true, val cockpit: Cockpit? = null) {
+internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val lock: Float = 45f, val gasStays: Boolean = true, val cockpit: Cockpit? = null, practice: Boolean = false) {
+  val handheld = if (practice) PracticeSurface(fit) else null
   val width = fit.width
   val height = fit.height
   val bounds = fit.hardware
@@ -82,15 +83,15 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
   private val wing = bounds.width() / 2 - hump
   // A game's own dash has three keys, which share the wings. MENU and START keep clear of the room
   // for gestures at the screen's edges.
-  val menu = if (cockpit != null) P(max(bounds.left + wing * .31f, controls.left + 23), 70f) else P(cx - 260, 70f)
+  val menu = handheld?.key(0) ?: if (cockpit != null) P(max(bounds.left + wing * .31f, controls.left + 23), 70f) else P(cx - 260, 70f)
   /** Not there with a [cockpit]. */
-  val select = P(cx - 192, 70f)
-  val start = if (cockpit != null) P(min(bounds.right - wing * .5f, controls.right - 40), 80f) else P(cx + 192, 70f)
-  val center = if (cockpit != null) P(bounds.left + wing * .72f, 70f) else P(cx + 260, 70f)
-  val hood = DesignRect(cx - hump, 8f, cx + hump, 128f)
+  val select = handheld?.key(3) ?: P(cx - 192, 70f)
+  val start = handheld?.key(2) ?: if (cockpit != null) P(min(bounds.right - wing * .5f, controls.right - 40), 80f) else P(cx + 192, 70f)
+  val center = handheld?.key(1) ?: if (cockpit != null) P(bounds.left + wing * .72f, 70f) else P(cx + 260, 70f)
+  val hood = handheld?.display?.bezel ?: DesignRect(cx - hump, 8f, cx + hump, 128f)
   /** The dash: one straight module across the top, with a hump for the shift lights or the lamps. */
   val wings = DesignRect(bounds.left, 32f, bounds.right, 128f)
-  val bezel = (if (cockpit != null) hump - 20 else if (wheel) 134f else 138f).let { DesignRect(cx - it, if (wheel) 33f else 37f, cx + it, 119f) }
+  val bezel = handheld?.display?.bezel ?: (if (cockpit != null) hump - 20 else if (wheel) 134f else 138f).let { DesignRect(cx - it, if (wheel) 33f else 37f, cx + it, 119f) }
 
   /** From the plastic's edge to a pedal: 14 units, or as far as the room for gestures reaches in,
    *  where the plastic runs under it (Android keeps every control out of that room). The flight
@@ -125,7 +126,7 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
   private val down = sin(Math.toRadians(max(0f,min(90f,lock - 16)).toDouble())).toFloat()
   private fun above(r: Float) = max(r,up * (r + 20) + 18)
   private fun below(r: Float) = max(r,down * (r + 20) + 18)
-  val outer: Float = run {
+  val outer: Float = handheld?.outer ?: run {
     val available = bounds.bottom - bezel.bottom - 6
     if (above(nominal) + below(nominal) <= available) nominal else {
       var lo = 0f; var hi = nominal
@@ -134,7 +135,7 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
   }
   val sweptTop = above(outer)
   val sweptBottom = below(outer)
-  val hub get() = P(cx,max(bezel.bottom + 6 + sweptTop,min(298 + dy,bounds.bottom - sweptBottom)))
+  val hub get() = handheld?.hub ?: P(cx,max(bezel.bottom + 6 + sweptTop,min(298 + dy,bounds.bottom - sweptBottom)))
   /** Where the lowest key may end: 8 units inside its console, and above the room for gestures. */
   private val floor = min(bounds.bottom - 8, controls.bottom)
   val keyShift = min(min(0f, bounds.bottom - 24 - (438 + dy)), controls.bottom - (450 + dy))
@@ -171,7 +172,9 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
     else if (wheel) (if (cockpit.right.isEmpty()) inset + 90 else podW)
     else if (cockpit.right.isEmpty()) 0f else podW - 20
   /** A game's own big keys: the left side's, then the right side's, the main one first. */
-  val big: List<BigKey> = if (cockpit == null) emptyList() else side(cockpit.left, left.x, dishR, false) +
+  val big: List<BigKey> = if (cockpit == null) emptyList()
+    else if (handheld != null) handheld.big(cockpit, wheel, brake.right + 8 - bounds.left)
+    else side(cockpit.left, left.x, dishR, false) +
     (if (wheel) side(cockpit.right, right.x, dishR, true)
       // Flight's right thumb has the whole console, up to the room for gestures: no pedal stands there.
       else min(bounds.right - 10, controls.right).let { end -> (bounds.right - rightW + 10).let { from -> side(cockpit.right, (from + end) / 2, (end - from) / 2, true) } })
@@ -181,16 +184,16 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
     else bigKeys(list, P(x, (144 + floor) / 2), a, (floor - 144) / 2, right)
   private val plateMin = bounds.left + leftW + 10
   private val plateMax = if (cockpit != null) bounds.right - rightW - 10 else console - 200
-  val instrument = P((plateMin + plateMax) / 2, 292 + dy)
+  val instrument = handheld?.instrument ?: P((plateMin + plateMax) / 2, 292 + dy)
   /** As large as the room between the consoles, which a cutout on a short screen makes narrow. */
-  val plateSize = min(min(300f, max(160f, plateMax - plateMin)), 2 * (bounds.bottom - 6 - instrument.y))
+  val plateSize = handheld?.plateSize ?: min(min(300f, max(160f, plateMax - plateMin)), 2 * (bounds.bottom - 6 - instrument.y))
   val plate = DesignRect(instrument.x - plateSize / 2, instrument.y - plateSize / 2,
     instrument.x + plateSize / 2, instrument.y + plateSize / 2)
   /** The instrument is drawn for a plate of 300 and scaled as one: ring, screws, ladder, aircraft. */
   val plateScale = plateSize / 300
   val screwOffset = 124 * plateScale
   /** The side consoles: separate modules below the dash, inside the screen. */
-  val pods = listOfNotNull(DesignRect(bounds.left, 136f, bounds.left + leftW, bounds.bottom),
+  val pods = handheld?.pods ?: listOfNotNull(DesignRect(bounds.left, 136f, bounds.left + leftW, bounds.bottom),
     if (rightW > 0) DesignRect(bounds.right - rightW, 136f, bounds.right, bounds.bottom) else null)
   /** FIRE sits in the middle of its console's room right of the dish, so its guard collar stands
    *  clear of the dish and of the console's edge by the same gap. */
@@ -262,7 +265,12 @@ internal class SurfaceLayout(val fit: ScreenFit, val mode: ControllerMode, val l
 
   /** The dash's small keys: MENU, SELECT, START and CENTER or LEVEL. Each of the three on a game's own
    *  dash has the whole of its wing, up to the corner of the screen. */
-  fun dashHits(minimum: Float): List<DesignRect> = if (cockpit != null) ((menu.x + center.x) / 2).let { cut ->
+  fun dashHits(minimum: Float): List<DesignRect> = if (handheld != null) {
+    listOf(menu, select, start, center).map { at ->
+      val half = max(32f, minimum / 2)
+      DesignRect(at.x - half, at.y - half, at.x + half, at.y + half)
+    }
+  } else if (cockpit != null) ((menu.x + center.x) / 2).let { cut ->
     listOf(DesignRect(0f, 0f, cut, 130f), DesignRect(0f, 0f, 0f, 0f), DesignRect(hood.right, 0f, width, 130f), DesignRect(cut, 0f, hood.left, 130f))
   } else touchRects(listOf(menu,select,start,center).mapIndexed { i,c ->
     val w = if(i == 1 || i == 2)60f else 40f; val h = if(i == 1 || i == 2)24f else 40f

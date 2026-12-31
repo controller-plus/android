@@ -237,6 +237,7 @@ class LCDPrompt(
   val footerKey: Boolean = false,
   /** Whether an arrow points out of the glass at SCAN QR (the controller says where it is). */
   val pointsAtScanKey: Boolean = false,
+  val pointsAtPracticeKey: Boolean = false,
   /** The title is a game's or computer's name: capitals by the name rule ([L10n.nameCapitals]). */
   val titleIsName: Boolean = false,
   /** What the glass shows for [footer] when it holds a computer's name: the app's words and the
@@ -245,9 +246,14 @@ class LCDPrompt(
   /** Tapping the words does what the key does. */
   val action: (() -> Unit)? = null,
 ) {
-  /** Where the key to press sits, seen from the LCD: below it (at this fraction of the glass's
-   *  width) or to its left. */
-  sealed class Toward { object None : Toward(); data class Down(val x: Float) : Toward(); object Left : Toward() }
+  /** Above or below the LCD at a fraction of its width, or beside it. */
+  sealed class Toward {
+    object None : Toward()
+    data class Down(val x: Float) : Toward()
+    data class Up(val x: Float) : Toward()
+    object Left : Toward()
+    object Right : Toward()
+  }
   /** What a screen reader hears, with [key] (the key the footer draws) named before the footer:
    *  "Scan QR code, on your game or computer, Cross: play on Studio Mac". */
   fun spoken(key: LCDKey? = null): String {
@@ -255,9 +261,9 @@ class LCDPrompt(
     return listOf(title, detail, last).filter { it.isNotEmpty() }.joinToString(", ")
   }
   override fun equals(other: Any?) = other is LCDPrompt && other.title == title && other.detail == detail &&
-    other.footer == footer && other.footerKey == footerKey && other.pointsAtScanKey == pointsAtScanKey &&
+    other.footer == footer && other.footerKey == footerKey && other.pointsAtScanKey == pointsAtScanKey && other.pointsAtPracticeKey == pointsAtPracticeKey &&
     other.titleIsName == titleIsName && other.footerParts == footerParts
-  override fun hashCode() = listOf(title, detail, footer, footerKey, pointsAtScanKey, titleIsName, footerParts).hashCode()
+  override fun hashCode() = listOf(title, detail, footer, footerKey, pointsAtScanKey, pointsAtPracticeKey, titleIsName, footerParts).hashCode()
 }
 
 /**
@@ -422,6 +428,7 @@ class LCDScreen(context: Context) : View(context) {
   /** Where SCAN QR sits on the controller this glass is set in, asked when the words are drawn
    *  (after the controller has laid itself out). */
   var scanKeyDirection: (() -> LCDPrompt.Toward)? = null
+  var practiceKeyDirection: (() -> LCDPrompt.Toward)? = null
   /** The key that plays on the last computer from the home, as the controller this glass is set
    *  in paints it (asked when the words are drawn and spoken). */
   var homeKey: (() -> LCDKey?)? = null
@@ -470,8 +477,9 @@ class LCDScreen(context: Context) : View(context) {
   var linkMeaning = tr("Not connected")
     set(value) { if (field != value) { field = value; announce() } }
   /** A practice game drawn on the screen (no computer needed); its owner redraws it every frame. */
-  var practice: PracticeGame? = null
-    set(value) { field = value; invalidate() }
+  internal var practice: PracticeGame? = null
+    set(value) { field = value; touchStart = null; invalidate(); announce() }
+  internal fun practiceChanged() = announce()
   /** Called when the visible content changes (accessibility). */
   var onContentChanged: () -> Unit = {}
   var onStatusTap: () -> Unit = {}
@@ -495,6 +503,7 @@ class LCDScreen(context: Context) : View(context) {
   }
   /** Touch and TalkBack can advance before the automatic page turn. */
   fun activateReadout() {
+    if (shownMenu == null) practice?.let { it.tap(width / 2f, height / 2f, width, height); return }
     // The Remote's status rows open Connection details; a notice on its glass pages like any other.
     if(keepsConnectionHeader && status == null && message == null) {onStatusTap();return}
     if ((status != null || message != null) && noticeReader.advance()) {
@@ -502,7 +511,7 @@ class LCDScreen(context: Context) : View(context) {
       invalidate(); announce()
     } else onStatusTap()
   }
-  val readoutActionLabel get() = if (status != null || message != null) noticeReader.actionLabel else tr("Connection details")
+  val readoutActionLabel get() = if (practice != null && shownMenu == null) tr("PLAY") else if (status != null || message != null) noticeReader.actionLabel else tr("Connection details")
   private var scroll = 0
   private val handler = Handler(Looper.getMainLooper())
   private val density = resources.displayMetrics.density
@@ -593,6 +602,7 @@ class LCDScreen(context: Context) : View(context) {
   }
 
   private fun announce() {
+    if (shownMenu == null) practice?.let { contentDescription = it.description; onContentChanged(); return }
     // TalkBack reads what the glass shows: the Remote's status rows, or the notice covering them.
     val words=prompt?.takeIf { shownMenu == null && practice == null }?.spoken(homeKey?.invoke())
     val remote=if(keepsConnectionHeader&&shownMenu==null&&status==null&&message==null&&words==null)listOfNotNull(tr("Remote"),if(remoteConnected)"$player, $connection" else tr("No game connected. Menu, Scan QR"),remoteSummary?.shownLine,gameLines?.joinToString(", ")).joinToString(", ")else null
@@ -720,6 +730,7 @@ class LCDScreen(context: Context) : View(context) {
         }
         // Only a tap picks a row; a drag scrolls.
         if (hypot(x - start.first, y - start.second) >= 10 * density || dragMoves > 0) return
+        if (menu == null) practice?.let { it.tap(x, y, width, height); return }
         if(status!=null && (menu==null || statusOverMenu)) {activateReadout();return}
         if (message != null) { activateReadout(); return }
         if (menu == null && practice == null) prompt?.action?.let { PressFeedback.press(context, Haptics.Kind.SMALL); it(); return }
@@ -904,6 +915,7 @@ class LCDScreen(context: Context) : View(context) {
     val w = width.toFloat()
     val h = height.toFloat()
     if (w <= 0 || h <= 0) return
+    if (shownMenu == null) practice?.let { it.draw(c, width, height); return }
     c.save()
     if(keepsConnectionHeader)c.clipPath(android.graphics.Path().apply {addRoundRect(RectF(0f,0f,w,h),7*density,7*density,android.graphics.Path.Direction.CW)})
     // The pad lets its parts spill (shadows, glows); the screen keeps to its glass.
@@ -921,12 +933,11 @@ class LCDScreen(context: Context) : View(context) {
     drawnKeys.clear()
     val m = shownMenu
     val msg = message
-    val game = practice
     when {
       // The Remote reads a connection or game notice in full on its glass, what happened and what
       // to do, as the other controllers do; its status rows never stand in for it. (Motion
       // problems are not in `status`: the motion LCD spells them out.)
-      keepsConnectionHeader && m==null && msg==null && game==null && status==null && prompt==null -> drawRemoteStatus(c)
+      keepsConnectionHeader && m==null && msg==null && status==null && prompt==null -> drawRemoteStatus(c)
       status != null && (m == null || statusOverMenu) -> status!!.let { s ->
         // A computer's or game's own words keep English capitals; the app's take its language's,
         // and a computer's name in them follows the name rule.
@@ -936,8 +947,7 @@ class LCDScreen(context: Context) : View(context) {
       m != null && (m.key == "Menu" || m.fromGame) -> drawMenu(c, m)
       msg != null -> drawMessage(c, msg)
       m != null -> drawMenu(c, m)
-      game == null && prompt != null -> drawPrompt(c, prompt!!)
-      game != null -> game.draw(c, RectF(w * 0.03f, h * 0.04f, w * 0.97f, h * 0.96f), style.ink, style.glow, density)
+      prompt != null -> drawPrompt(c, prompt!!)
       else -> drawStatus(c)
     }
     // Pixel grid.
@@ -1125,11 +1135,18 @@ class LCDScreen(context: Context) : View(context) {
     val w = width.toFloat(); val h = height.toFloat()
     val inset = if (keepsConnectionHeader) 8 * density else 0f
     val pad = max(6 * density, w * 0.05f)
-    val toward = if (p.pointsAtScanKey) scanKeyDirection?.invoke() ?: LCDPrompt.Toward.None else LCDPrompt.Toward.None
+    val toward = when {
+      p.pointsAtPracticeKey -> practiceKeyDirection?.invoke()
+      p.pointsAtScanKey -> scanKeyDirection?.invoke()
+      else -> null
+    } ?: LCDPrompt.Toward.None
+    val right = toward == LCDPrompt.Toward.Right
     val below = (toward as? LCDPrompt.Toward.Down)?.x
-    val arrowRoom = if (toward == LCDPrompt.Toward.Left) min(w * 0.13f, 30 * density) else 0f
-    val arrowH = if (below == null) 0f else max(9 * density, min(h * 0.14f, 16 * density))
-    val box = RectF(pad + arrowRoom, inset + h * 0.05f, w - pad, h - inset - h * 0.05f - arrowH)
+    val above = (toward as? LCDPrompt.Toward.Up)?.x
+    val arrowRoom = if (right || toward == LCDPrompt.Toward.Left) min(w * 0.13f, 30 * density) else 0f
+    val arrowH = if (below == null && above == null) 0f else max(9 * density, min(h * 0.14f, 16 * density))
+    val box = RectF(pad + (if (right) 0f else arrowRoom), inset + h * 0.05f + (if (above != null) arrowH else 0f),
+      w - pad - (if (right) arrowRoom else 0f), h - inset - h * 0.05f - (if (below != null) arrowH else 0f))
     val title = if (p.titleIsName) L10n.nameCapitals(p.title) else L10n.upper(p.title); val detail = L10n.upper(p.detail)
     val footer = p.footerParts?.let { L10n.upper(it) } ?: L10n.upper(p.footer)
     var t = fitted(title, min(30 * density, box.height() * 0.36f), box.width())
@@ -1175,9 +1192,13 @@ class LCDScreen(context: Context) : View(context) {
       // Under the words, straight above the key, pointing down at it.
       val x = min(w - pad - s, max(pad + s, w * below)); val cy = box.bottom + arrowH * 0.5f
       arrow.moveTo(x, cy + s * 0.75f); arrow.lineTo(x - s, cy - s * 0.5f); arrow.lineTo(x + s, cy - s * 0.5f)
+    } else if (above != null) {
+      val x = min(w - pad - s, max(pad + s, w * above)); val cy = box.top - arrowH * .45f
+      arrow.moveTo(x, cy - s * .75f); arrow.lineTo(x - s, cy + s * .5f); arrow.lineTo(x + s, cy + s * .5f)
     } else {
-      val x = pad + arrowRoom * 0.4f
-      arrow.moveTo(x - s * 0.75f, titleMid); arrow.lineTo(x + s * 0.5f, titleMid - s); arrow.lineTo(x + s * 0.5f, titleMid + s)
+      val x = if (right) w - pad - arrowRoom * .4f else pad + arrowRoom * .4f
+      val dx = if (right) -s else s
+      arrow.moveTo(x - dx * 0.75f, titleMid); arrow.lineTo(x + dx * 0.5f, titleMid - s); arrow.lineTo(x + dx * 0.5f, titleMid + s)
     }
     arrow.close()
     fill.shader = null; fill.color = style.ink

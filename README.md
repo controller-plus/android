@@ -21,11 +21,18 @@ Your friend takes the gamepad. You scan the game’s QR code and play on your An
 | **An existing PC game** | Open the [desktop companion](https://controller.plus/downloads), scan its QR, then choose gamepad input or map the keys the game expects. |
 | **Bluetooth without a desktop app** | On supported devices running Android 9 or later, open Bluetooth mode, choose the computer and confirm the pairing. This mode needs no Wi-Fi or desktop app. The host sees a generic gamepad. Compatibility varies by device. |
 
+## No computer? Play on the phone
+
+| Press **PRACTICE** | Pick a game |
+| --- | --- |
+| ![The first screen of the gamepad with an orange PRACTICE key between L and R](docs/images/practice.webp) | ![Coast Run on the wheel: a red car on a coast road, with DRIFT beside the brake and BOOST beside the gas](docs/images/coast-run.webp) |
+| The orange key is on the first screen of the gamepad, the wheel, the flight stick and the Remote. | Each one has four small pixel games, like Coast Run on the wheel. They work without an internet connection, and your best scores stay on the phone. |
+
 ## Go from the track to the sky
 
 | **[Bumper Circuit](https://controller.plus/play#game=bumper-circuit)** | **[Sky Slalom](https://controller.plus/play#game=sky-slalom)** |
 | --- | --- |
-| ![The steering wheel in Bumper Circuit: the brake and a big DRIFT button shaped like a tire on the left, a big blue BOOST button in a ring of lights and the gas on the right](docs/images/wheel.webp) | ![The flight controls in Sky Slalom: the throttle and a big blue BOOST button on the left, a horizon in the middle, a green STEADY button and a large red FIRE button on the right](docs/images/flight.webp) |
+| ![The steering wheel in Bumper Circuit: the brake and a large black DRIFT button on the left, a large BOOST button with a thin red line that shows its charge and the gas on the right](docs/images/wheel.webp) | ![The flight controls in Sky Slalom: the throttle and a large BOOST button on the left, a horizon in the middle, a small STEADY button and a large red FIRE button on the right](docs/images/flight.webp) |
 | Tilt to steer and slide the gas up. It stays where you leave it. Hold **DRIFT** with your left thumb through a bend, and press **BOOST** with your right thumb on the straight. | Slide the throttle up and bank through the rings. **BOOST** is right beside it, **FIRE** pops the balloons and **STEADY** levels the wings. Pull the throttle below zero to brake. |
 
 ## See whose phone is whose

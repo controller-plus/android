@@ -39,8 +39,10 @@ class PressLightTest {
   @Test fun theSurfacesDrawAPressOverTheDeckAndUnderTheKeys() {
     val kit = body(source("SurfaceKit.kt"), "override fun onDraw(", "\n  }\n")
     assertFalse("The shells' pass leaves a press's bits to the surface", kit.contains("pixelBursts.draw("))
-    ordered(body(source("FlightSurface.kt"), "override fun onDraw(c: Canvas) {\n    super.onDraw(c)", "\n  }\n"), "\"deck\"", "\"plate\"", "drawPressLight(c)", "\"lamps:", "\"fire:", "\"key:")
+    ordered(body(source("FlightSurface.kt"), "override fun onDraw(c: Canvas) {\n    super.onDraw(c)", "\n  }\n"), "\"deck\"", "\"plate\"", "drawPressLight(c)", "\"lamps:", "\"key:")
     ordered(body(source("WheelSurface.kt"), "override fun onDraw(c: Canvas) {\n    super.onDraw(c)", "\n  }\n"), "\"deck\"", "\"pedal:", "drawPressLight(c)", "\"lamps:", "\"key:")
     ordered(body(source("RemoteSurface.kt"), "override fun onDraw(c: Canvas) {", "\n  }\n"), "\"remote-fittings\"", "drawPressLight(c)", "key(c,layout.a")
+    // FIRE and a game's own big buttons are child views, which Android draws after onDraw.
+    ordered(source("SurfaceKit.kt"), "BigKeyPart(\"fire\"", "addPart(it)", "private inner class BigKeyPart(")
   }
 }

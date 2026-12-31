@@ -5,7 +5,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
-import kotlin.math.abs
 
 /** What the phone takes from a view's `cockpit`, `menu` and `instruments.charge`: the SDK's src/cockpit.mjs,
  *  with the cases of its tests/cockpit.test.mjs. */
@@ -144,30 +143,96 @@ class CockpitTest {
     assertEquals(listOf("RESUME" to null, "RESET CAR" to null, "CHANGE VIEW" to "BEHIND"), menu.rows.map { it.label to it.value })
   }
 
-  @Test fun aHeldWheelIsUpToSpeedAtOnceAndRunsOutSoftly() {
-    val step = 1 / 60.0
-    for ((look, top) in listOf(CockpitButton.Look.TIRE to 900.0, CockpitButton.Look.BOOST to 1080.0)) {
-      var speed = 0.0; var held = 0
-      while (speed < top) { speed = CockpitButton.spinSpeed(look, speed, true, step); held++ }
-      assertEquals(top, speed, 0.0); assertTrue("$look needs $held frames", held in 5..12)
-      var after = 0
-      while (speed > 0) { val next = CockpitButton.spinSpeed(look, speed, false, step); assertTrue(next < speed); speed = next; after++ }
-      assertTrue("$look runs $after frames", after in 60..120)
-    }
-    for (look in listOf(CockpitButton.Look.PLAIN, CockpitButton.Look.FIRE)) assertEquals(0.0, abs(CockpitButton.spinSpeed(look, 500.0, true, step)), 0.0)
+  @Test fun aCapSinksIn60MillisecondsAndReturnsIn120() {
+    val motion = CockpitMotion()
+    motion.set(null, false, null, 0, true)
+    motion.set(null, true, null, 5000, true)
+    assertEquals(0f, motion.depth(5000), 0f)
+    assertTrue(motion.depth(5020) in 0.01f..0.99f)
+    assertTrue(motion.moving(5059))
+    assertEquals(1f, motion.depth(5060), 0f)
+    assertFalse(motion.moving(5060))
+    motion.set(null, false, null, 6000, true)
+    assertEquals(1f, motion.depth(6000), 0f)
+    assertTrue(motion.depth(6060) in 0.01f..0.99f)
+    assertTrue(motion.moving(6119))
+    assertEquals(0f, motion.depth(6120), 0f)
+    assertFalse(motion.moving(6120))
+  }
+
+  @Test fun changingDirectionMidPressAndRetargetingChargeNeverJump() {
+    val boost = CockpitButton(0, "BOOST", CockpitButton.Look.BOOST, .3)
+    val motion = CockpitMotion()
+    motion.set(boost, false, .2, 0, true)
+    assertEquals(.2f, motion.fill(0), 0f)
+    assertFalse(motion.moving(0))
+    motion.set(boost, true, .8, 1000, true)
+    assertEquals(.2f, motion.fill(1000), .00001f)
+    assertTrue(motion.lit && motion.burning)
+    val fill = motion.fill(1020)
+    val depth = motion.depth(1020)
+    assertTrue(fill > .2f && fill < .8f)
+    motion.set(boost, false, .1, 1020, true)
+    assertEquals(depth, motion.depth(1020), .00001f)
+    assertEquals(fill, motion.fill(1020), .00001f)
+    assertFalse(motion.lit || motion.burning)
+    assertTrue(motion.fill(1080) in .1f..fill)
+    motion.set(boost, false, .1, 1090, true)
+    assertTrue(motion.fill(1109) > .1f)
+    assertEquals(.1f, motion.fill(1110), 0f)
+    assertFalse(motion.moving(1140))
+  }
+
+  @Test fun onlyTheLengthOfTheLineLagsTheGame() {
+    val boost = CockpitButton(0, "BOOST", CockpitButton.Look.BOOST, .3)
+    val motion = CockpitMotion()
+    motion.set(boost, true, .1, 0, true)
+    assertFalse(motion.lit || motion.burning)
+    motion.set(boost, true, .3, 20, true)
+    assertTrue(motion.fill(20) < .3f && motion.lit && motion.burning)
+    motion.set(boost, true, .02, 30, true)
+    assertTrue(motion.lit && motion.burning)
+    motion.set(boost, true, 0.0, 40, true)
+    assertTrue(motion.fill(40) > 0f)
+    assertFalse(motion.lit || motion.burning)
+    motion.set(boost, true, .25, 40, true)
+    assertFalse(motion.lit || motion.burning)
+    assertTrue(motion.moving(129))
+    assertFalse(motion.moving(130))
+    motion.set(boost, false, null, 200, true)
+    assertTrue(motion.lit && !motion.burning)
+    assertEquals(1f, motion.fill(290), 0f)
+  }
+
+  @Test fun reducedMotionSwitchesBothPartsImmediately() {
+    val boost = CockpitButton(0, "BOOST", CockpitButton.Look.BOOST, .3)
+    val motion = CockpitMotion()
+    motion.set(boost, false, 0.0, 0, false)
+    motion.set(boost, true, .85, 20, false)
+    assertEquals(1f, motion.depth(20), 0f)
+    assertEquals(.85f, motion.fill(20), 0f)
+    assertTrue(motion.burning)
+    assertFalse(motion.moving(20))
+    motion.set(boost, false, .1, 30, false)
+    assertEquals(0f, motion.depth(30), 0f)
+    assertEquals(.1f, motion.fill(30), 0f)
+    assertFalse(motion.moving(30) || motion.lit)
   }
 
   /** BOOST lights as the game does: it starts at its mark and then burns until it is let go or empty. */
-  @Test fun aTurbineStartsAtItsMarkAndThenBurnsUntilItIsEmpty() {
+  @Test fun boostStartsAtItsMarkAndThenBurnsUntilItIsEmpty() {
     val boost = CockpitButton(0, "BOOST", CockpitButton.Look.BOOST, .1)
     fun burnt(vararg frames: Pair<Boolean, Double?>): List<Boolean> { var on = false; return frames.map { (down, charge) -> boost.burns(on, down, charge).also { on = it } } }
     assertEquals("Held below the mark it stays dark, and starts once it is there", listOf(false, false, true), burnt(true to .05, true to .09, true to .1))
     assertEquals("It goes on below the mark", listOf(true, true, true, false), burnt(true to .5, true to .09, true to .01, true to 0.0))
     assertEquals("Empty while held, it waits for the mark again", listOf(true, false, false, true), burnt(true to .1, true to 0.0, true to .05, true to .2))
     assertEquals("Let go and pressed again below the mark", listOf(true, false, false), burnt(true to .5, false to .05, true to .05))
-    assertEquals("Without a ring it always works", listOf(false, true, false), burnt(false to null, true to null, false to null))
+    assertEquals("Without a charge reading it always works", listOf(false, true, false), burnt(false to null, true to null, false to null))
     for ((charge, ready) in listOf(0.0 to false, .05 to false, .1 to true, .74 to true, null to true)) assertEquals("$charge", ready, boost.ready(charge))
     assertFalse("Nothing works when it is empty", boost.copy(needs = 0.0).ready(0.0))
+    for (look in CockpitButton.Look.entries - CockpitButton.Look.BOOST) {
+      assertFalse(boost.copy(look = look).burns(true, true, 1.0))
+    }
   }
 
   /** Games send the boost as a line too, for phones without the ring. Beside the ring it would stand there twice. */

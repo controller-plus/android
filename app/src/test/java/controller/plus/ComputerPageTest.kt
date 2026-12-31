@@ -36,13 +36,14 @@ class ComputerPageTest {
     }
   }
 
-  /** WEBSITE / APP opens it from the menu, the console and the scanner, and practice ends on it before the first game. */
+  /** WEBSITE / APP opens it from the menu, the console and the scanner. */
   @Test fun everyWayToAComputerOpensThePage() {
     val main = File("src/main/java/controller/plus/MainActivity.kt").readText()
     assertTrue(main.contains("pad.onWebsite = { showComputer() }"))
     assertTrue(Regex("key = \"Website / app\".*showComputer\\(\\)").containsMatchIn(main))
     assertTrue("over the camera, and back to it", main.contains("({ back -> showComputer(back) })"))
-    assertTrue(main.contains("{ stopPractice(); if (Newcomer.here) showComputer() }"))
+    val close = main.substringAfter("private fun closePractice(").substringBefore("private fun stopPractice(")
+    assertTrue(close.contains("stopPractice()") && !close.contains("showComputer()"))
     val page = main.substringAfter("private fun showComputer(").substringBefore("\n  }\n")
     assertEquals("the page's own two events", 2, Regex("DesktopLink\\.(share|open)\\(this, \"computer\"\\)").findAll(page).count())
     assertEquals(listOf("SEND LINK", "SCAN QR", "OPEN ON PHONE", "CLOSE"), Regex("Action\\(tr\\(\"([^\"]+)\"\\)").findAll(page).map { it.groupValues[1] }.toList())

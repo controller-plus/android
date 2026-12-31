@@ -35,6 +35,20 @@ class ShapesTest {
     assertFalse(FaceLabelSet.CLASSIC.confirmsAtBottom)
   }
 
+  @Test fun practiceFollowsTheConfirmKeyAndPrintedLetters() {
+    for (set in FaceLabelSet.entries) {
+      val bytes = java.nio.ByteBuffer.allocateDirect(76)
+      val controls = PocketControls(ControllerMode.GAMEPAD, bytes)
+      val bits = if (set == FaceLabelSet.CLASSIC) listOf(32, 16, 128, 64) else listOf(16, 32, 64, 128)
+      for (index in 0..3) {
+        val press = Controls().apply { buttons[index] = 1.0 }
+        controls.buttons(press, set)
+        controls.write(press)
+        assertEquals("$set $index", bits[index], bytes.getInt(52))
+      }
+    }
+  }
+
   @Test fun legendsFollowTheThreeRules() {
     fun all(set: FaceLabelSet, labels: List<String>?, menu: Boolean = false) = (0..3).map { FaceButtonLabels.legend(it, set, labels, menu) }
     // Rule 1: no letters from the game, so the set is drawn by position (0 bottom, 1 right, 2 left, 3 top).
@@ -104,16 +118,6 @@ class ShapesTest {
     // With no help on the row, the help line names the key the way the foot does.
     assertEquals("Choose a row, then press OK.", plain.help)
     assertEquals("Help", adjustable.help)
-    // Practice calls the button by name.
-    assertEquals("PRESS TRIANGLE", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, null) }, target = 3).call)
-    assertEquals("PRESS CROSS", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, null) }, target = 0).call)
-    assertEquals("PRESS B", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.CLASSIC, null) }, target = 0).call)
-    assertEquals("PRESS A", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.STANDARD, null) }, target = 0).call)
-    assertEquals("PRESS UP", PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.PLAYSTATION, null) }, target = 12).call)
-    // It never asks for a button the gamepad was built without.
-    fun asked(playable: Set<Int>?) = (0 until 200).map { PadPractice({ FaceButtonLabels.legend(it, FaceLabelSet.CLASSIC, null) }, playable = playable).call }.toSet()
-    assertEquals(setOf("PRESS A", "PRESS B"), asked(setOf(0, 1))); assertEquals(8, asked(null).size); assertEquals(8, asked(emptySet()).size)
-    assertTrue(RemotePractice().call.startsWith("A TO HIT")); assertTrue(RemotePractice { "Cross" }.call.startsWith("CROSS TO HIT"))
     // Motion help names the Remote's main key as it is drawn.
     assertTrue(StatusCatalog.of("M3").text.contains("Use A and drag"))
     assertTrue(StatusCatalog.of("M3", mainKey = "Cross").text.contains("Use Cross and drag"))

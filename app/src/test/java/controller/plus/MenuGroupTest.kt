@@ -7,7 +7,7 @@ import java.io.File
 /** The menu: a first page with what people open it for, and four short lists for everything else. */
 class MenuGroupTest {
   /** The ways in and out, in the order the menu has them. */
-  private val ways = listOf("End practice", "Disconnect", "Allow settings", "Scan QR code", "Mouse & keys", "Enter code", "My computers", "Practice", "Bluetooth mode", "Play computer games")
+  private val ways = listOf("Disconnect", "Allow settings", "Scan QR code", "Mouse & keys", "Enter code", "My computers", "Bluetooth mode")
   /** Every setting by its English name, in the list it belongs to. */
   private val lists = mapOf(
     MenuGroup.PLAY to listOf("Language", "Shape", "Layout", "Left side", "Left second part", "Right side", "Right second part", "Shoulders", "Trigger position", "Button letters", "Volume buttons",
@@ -30,8 +30,8 @@ class MenuGroupTest {
     "Usage data", "Crash reports", "Privacy", "Version", "Close")
 
   @Test fun theFirstPageHasWhatPeopleOpenTheMenuFor() {
-    val home = all(listOf("Scan QR code", "Enter code", "Practice", "Play computer games"), gamepad)
-    assertEquals(listOf("Scan QR code", "Enter code", "Practice", "Play computer games", "Shape", "Controls", "Look", "Sound and vibration", "Help and more"), page(null, home))
+    val home = all(listOf("Scan QR code", "Enter code"), gamepad)
+    assertEquals(listOf("Scan QR code", "Enter code", "Shape", "Controls", "Look", "Sound and vibration", "Help and more"), page(null, home))
     val game = all(listOf("Disconnect", "Scan QR code"), gamepad)
     assertEquals(listOf("Disconnect", "Scan QR code", "Shape", "Controls", "Look", "Sound and vibration", "Help and more"), page(null, game))
     val computer = all(listOf("Disconnect", "Scan QR code", "Mouse & keys"), gamepad)

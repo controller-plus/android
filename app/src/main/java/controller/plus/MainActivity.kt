@@ -141,10 +141,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   /** Practice on the controller's own screen (no computer); its mode, controls and frame clock. */
   private var practice: PracticeGame? = null
     set(value) { field = value; updateBack() }
-  private var practiceMode = ControllerMode.GAMEPAD
-  private var practiceControls = Controls()
-  private var practicePrevious = Controls()
-  private var practiceLast = 0L
+  private val practiceControls = Controls()
+  private val practiceChanged: () -> Unit = { showPracticeControls() }
   /** Captures only (an emulator has no store price): the price the Pro screen shows. */
   private var capturePrice: String? = null
   /** The Pro screen while it is open (its rows refresh when a purchase lands). */
@@ -251,6 +249,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     purchases.accountId = { Analytics.storeAccount }
     pad = ControllerPad(this)
     pad.onShinyChange = { refreshLookTilt() }
+    pad.onFacesChanged = { practice?.refresh(pad.labelSet, pad.theme) }
     bay = PairingBay(this, pad.screen)
     motionSettings = MotionSettings(this)
     sensors = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -258,8 +257,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     remoteSensors = RemoteSensors(sensors, Handler(mainLooper)) { event ->
       val remote = surface as? RemoteSurface
       if (remote != null && !inputPaused && settingsMenu == null) {
-        session.event(event.name, JSONObject(event.payload))
-        remote.gesture(event)
+        val local = practice
+        if (local == null) {
+          session.event(event.name, JSONObject(event.payload))
+          remote.gesture(event)
+        } else if (event.name == "swing") {
+          local.controls.swing((event.payload["power"] as Number).toDouble())
+        }
       }
     }
     tilt = prefs.getBoolean("controller-tilt", false) && sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
@@ -280,6 +284,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     session.journal.add("Controller+ Android opened. Waiting for a game or computer code.")
 
     bay.onScan = { scan() }
+    bay.onPractice = { startPractice() }
+    pad.onPractice = { startPractice() }
+    pad.screen.practiceKeyDirection = { LCDPrompt.Toward.Up(.5f) }
     bay.onLeave = { leave(byPlayer = true) }
     pad.onMenu = { menuKey() }
     pad.onDisconnect = { leave(byPlayer = true) }
@@ -337,6 +344,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (ready) firstGame.ready()
       logConnection(ready)
       if (!bluetoothMode) {
+        if (ready) stopPractice(toHome = false)
         playing = ready
         dropGas()
         refreshScanKey()
@@ -454,7 +462,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       applyNetwork()
     }
     i.getStringExtra("fake-price")?.let { capturePrice = it.take(48) }
-    if (i.getBooleanExtra("practice", false)) root.postDelayed({ startPractice() }, 800)
+    val game = i.getStringExtra("practice-game")
+    val bot = i.getBooleanExtra("practice-bot", false)
+    val result = i.getBooleanExtra("practice-result", false)
+    if (i.getBooleanExtra("practice", false) || game != null || bot || result) {
+      root.postDelayed({ if (!isDestroyed && !isFinishing) startPractice(game, bot, result) }, 800)
+    }
     if (i.hasExtra("gas-springs")) motionSettings.gasStays = !i.getBooleanExtra("gas-springs", false)
     i.getStringExtra("mode")?.let {
       gameMode = null
@@ -768,8 +781,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         onPageChanged={remotePage=it}
         motionEnabled=remotePreferences.motion
         onMotion={toggleRemoteMotion()}
+        onClosePractice={closePractice()}
         onCenter = {
-          session.event("remote-center",JSONObject(remoteSensors.center().payload))
+          val event = remoteSensors.center()
+          if (practice != null) practice?.controls?.center()
+          else session.event("remote-center",JSONObject(event.payload))
           remoteSensors.fresh()
         }
         disconnects = session.canDisconnect
@@ -779,6 +795,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     next.screen.onStatusTap = { showConnectionDetails() }
     next.onMenu = { menuKey() }
+    next.onPractice = { startPractice() }
+    next.screen.practiceKeyDirection = {
+      if (next is RemoteSurface) {
+        val key = next.remoteLayout.motionKey
+        val display = next.remoteLayout.lcd
+        LCDPrompt.Toward.Down((key.centerX() - display.left) / display.width())
+      } else LCDPrompt.Toward.Right
+    }
     next.onDisconnect = { leave(byPlayer = true) }
     (next as? RemoteSurface)?.onScan = { scan() }
     // Input first: restoring the throttle sends it, so after the settings close the game has the
@@ -878,7 +902,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       if (inputPaused) return
       if (s is RemoteSurface) {
         val result=remoteSensors.fresh()
-        if(result !== usedRemote) { usedRemote=result;s.sample(result) }
+        if (practice != null) {
+          practice?.controls?.gravity(result?.motion?.get("orientation"), s.display?.rotation ?: 0)
+        } else if(result !== usedRemote) { usedRemote=result;s.sample(result) }
         return
       }
       if (BuildConfig.DEBUG && fakeTiltWanted) {
@@ -1047,15 +1073,23 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun refreshScanKey() {
     if (!::pad.isInitialized) return
     pad.scansOnSelect = joining && settingsMenu == null
+    pad.offersPractice = canPractice && settingsMenu == null
+    bay.offersPractice = pad.offersPractice
   }
 
   /** On the home before a game, with nothing being practised. */
+  private val canPractice get() = joining && session.game == null && !session.canDisconnect
   private val joining get() = kind == "entry" && practice == null && !playing && !bluetoothMode
 
   /** The Remote's glass in the chosen look: its own green with the Classic screen, otherwise the chosen screen's colours. */
   private val remoteGlass get() = pad.theme.remotePalette.let { LCDScreen.Style(it.lcdBack, it.lcdInk, it.lcdGlow) }
   private fun openMenu(menu: LCDMenu) {
     settingsMenu = menu
+    if (practice != null) {
+      stopPracticeFrames()
+      feedbackPlayer.stop()
+      releasePracticeControls()
+    }
     menuPrevious = Controls()
     session.neutral()
     pad.reset()
@@ -1115,7 +1149,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (bay.active) bay.refresh()
     if (kind == "entry" && practice == null) pad.attract = true
     // Practice follows the controller: the game for the mode now showing, on its screen.
-    practice?.let { if (practiceMode != currentMode) startPractice() else lcd.practice = it }
+    practice?.let {
+      if (it.mode != currentMode) startPractice()
+      else {
+        it.refresh(pad.labelSet, pad.theme)
+        showPracticeControls()
+        startPracticeFrames()
+      }
+    }
     refreshStatus()
     refreshVolumeKeys()
   }
@@ -1196,6 +1237,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   /** One tap back to a computer this phone remembers. */
   private fun connect(computer: RememberedComputer, named: Boolean = false) {
+    stopPractice()
     playReview.reset()
     val asks = if (!named && nameNeedsAge()) "age" else null
     VisitLog.shared.trying(VisitLog.Way.AGAIN, desktop = true, asks = asks)
@@ -1203,6 +1245,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     try {
       session.computers.secret(computer.id)?.let { feedbackPlayer.connect(Pairing.remembered(computer, it)) }
       session.connect(computer, playerNameSetting())
+      refreshScanKey()
       viewKey = ""
       if (bay.active) bay.say(L10n.formatParts("CONNECTING TO {0}", arrayOf(L10n.Name(computer.name))), 3.0)
     } catch (_: Exception) {
@@ -1265,11 +1308,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       MotionEvent.ACTION_DOWN -> { playReview.cancel(); touchingController = true }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchingController = false
     }
-    return super.dispatchTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_DOWN && bay.offersPractice) bay.touched(held = true)
+    val handled = super.dispatchTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+      if (bay.offersPractice) bay.touched()
+    }
+    return handled
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) playReview.cancel()
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+      playReview.cancel()
+      if (bay.offersPractice) bay.touched()
+    }
     volumeKey(event)?.let { if (volumeKeys.event(it, event.action == KeyEvent.ACTION_DOWN, event.repeatCount > 0, volumeJob(it), event.eventTime, SystemClock.uptimeMillis())) return true }
     return super.dispatchKeyEvent(event)
   }
@@ -1370,7 +1421,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun refreshRemoteLayout() {
     val config=remotePreferences.resolve(privateView)
     (surface as? RemoteSurface)?.let { remote ->
-      remote.config=config
+      remote.config = if (practice != null) RemoteConfig(hand = config.hand) else config
       val prompt=privateView.optJSONObject("centre")?.optString("prompt").orEmpty()
       remote.screen.centrePrompt=prompt.takeIf {it.length<=48 && it.none {c->Character.getType(c) in listOf(Character.CONTROL.toInt(),Character.FORMAT.toInt())}}.orEmpty()
       remote.pointing=privateView.optString("hold")=="point"
@@ -1621,7 +1672,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     menuGroup = null
     val menu = makeMenu()
     // Before a game the cursor starts on Scan QR code, the top row. In a game or practice it starts
-    // on Shape, never on End practice or Disconnect: pressing A out of habit must not end anything.
+    // on Shape, never on Disconnect: pressing A out of habit must not end anything.
     menu.cursor = if (joining) 0 else menu.rows.indexOfFirst { it.key == "Shape" }.coerceAtLeast(0)
     openMenu(menu)
   }
@@ -1656,10 +1707,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     val press = PressFeedback.get(this)
     val rows = mutableListOf<LCDMenu.Row>()
     val top = mutableListOf<LCDMenu.Row>()
-    // The ways in and out come first, under no heading: end practice or leave what you are
-    // connected to, then scan. Before a game the rows the home's old list had follow (Kaan,
-    // 18 Dec 2026: the menu was hard to find a way through).
-    if (practice != null) top.add(LCDMenu.Row(tr("End practice"), key = "End practice", help = tr("Stop the practice game and go back."), tone = LCDMenu.Tone.DANGER) { closeSettings(); stopPractice() })
+    // The ways in and out come first, under no heading: leave what you are connected to, then
+    // scan. Before a game the rows the home's old list had follow (Kaan, 18 Dec 2026: the menu
+    // was hard to find a way through). Practice has its own key and ends with BACK.
     // The computer's or game's name by the name rule; without one, the app's "Game".
     val leaving = connectedName("")
     if (kind != "entry" || playing) top.add(LCDMenu.Row(tr("Disconnect from {0}", leaving.ifEmpty { tr("Game") }), key = "Disconnect", help = tr("Leave this game or computer and go back to pairing."), tone = LCDMenu.Tone.DANGER, adjustable = false) { closeSettings(); leave(byPlayer = true) }
@@ -1685,9 +1735,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (joining) {
       top.add(LCDMenu.Row(tr("Enter code"), key = "Enter code", help = tr("Type the code shown under the QR on your computer or game.")) { closeSettings(); enterCode(backToMenu = true) })
       if (computers > 0) top.add(LCDMenu.Row(tr("My computers"), key = "My computers", help = tr("Computers this phone remembers: play or forget them."), value = { "${session.computers.all().size}" }, adjustable = false) { showComputers() })
-      top.add(LCDMenu.Row(tr("Practice"), key = "Practice", help = tr("A little game on the LCD, to try the controller before you join one.")) { closeSettings(); startPractice() })
       if (Build.VERSION.SDK_INT >= 28 && bluetooth?.hasAdapter == true) top.add(LCDMenu.Row(tr("Bluetooth mode"), key = "Bluetooth mode", help = tr("This phone as a Bluetooth gamepad for a computer, tablet or TV.")) { closeSettings(); openBluetooth() })
-      top.add(LCDMenu.Row(tr("Play computer games"), key = "Play computer games", help = tr("Controller+ for Mac, Windows and Linux · controller.plus/downloads")) { showContact() })
     }
     rows.add(LCDMenu.Row(tr("Language"), key = "Language", value = { LanguageOptions.nativeName(L10n.tag) }, adjustable = false) { showLanguage() })
     rows.add(LCDMenu.Row(if(proAvailable)tr("Pro is active") else tr("Get Pro"),key=if(proAvailable)"Pro is active" else "Get Pro",help=tr("Every finish and effect, the Pro network, and support for Controller+."),tone=LCDMenu.Tone.PRO,adjustable=false) {showPro()})
@@ -2040,7 +2088,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
   private var orientationGate: android.view.ViewTreeObserver.OnPreDrawListener? = null
   private fun applyOrientation() {
-    val target = if(currentMode==ControllerMode.REMOTE) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    val target = if (currentMode == ControllerMode.REMOTE) {
+      if (BuildConfig.DEBUG && intent.getStringExtra("pose") == "upright") ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+      else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
     else if (resources.configuration.smallestScreenWidthDp >= 600 && prefs.getBoolean("orientation.device", false))
       ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
     else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -2453,6 +2504,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (bluetoothMode) leaveBluetooth()
     try {
       val pairing = Pairing.parse(raw)
+      stopPractice()
       // A first game join asks for a name; pairing with a computer and a kept seat never wait.
       // A typed name saved before the age question: asked once, and the join goes ahead either way.
       val asks = if (prefs.getString("name", null).isNullOrBlank() && !session.skipsNamePrompt(raw)) "name" else if (!named && nameNeedsAge()) "age" else null
@@ -2948,7 +3000,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         BackKey.SETTINGS -> if (lcd.menu?.back != null) lcd.goBack() else closeSettings()
         // The menu pad's red key goes down and up, so the game hears its button 1.
         BackKey.GAME_LIST -> pad.tap(1 - FaceButtonLabels.acceptIndex(pad.labelSet))
-        BackKey.PRACTICE -> stopPractice()
+        BackKey.PRACTICE -> closePractice()
         null -> {}
       }
       updateBack()
@@ -3075,7 +3127,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private fun physicalInput(device: Int, at: Long, change: (Controls) -> Unit): Boolean {
     if (settingsMenu == null && practice == null && session.surfaceSuspended) return true
     physicalPads.getOrPut(device) { PhysicalAxes() }
-    val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practicePrevious else session.controls).copy()
+    val c = (if (settingsMenu != null || bay.active) menuPrevious else if (practice != null) practiceControls else session.controls).copy()
     change(c)
     c.at = at.toDouble()
     if (settingsMenu != null) { menuInput(c); return true }
@@ -3194,81 +3246,116 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       Build.VERSION.SDK_INT >= 29 && ActivityManager.isRunningInUserTestHarness())
   }
 
-  /** Stepped and drawn every display frame while practising. */
   private val practiceFrame = object : Choreographer.FrameCallback {
     override fun doFrame(frameTimeNanos: Long) {
       val game = practice ?: return
+      if (settingsMenu != null) return
       Choreographer.getInstance().postFrameCallback(this)
-      val dt = if (practiceLast == 0L) 0.0 else ((frameTimeNanos - practiceLast) / 1e9).coerceIn(0.0, 0.1)
-      practiceLast = frameTimeNanos
-      // Out of focus the game waits (the controls were released).
-      if (!inputPaused && settingsMenu == null) game.step(dt, practiceControls)
-      if (settingsMenu == null) lcd.invalidate()
+      if (inputPaused) { game.clock.reset(); return }
+      val count = game.clock.steps(frameTimeNanos)
+      if (count == 0) return
+      val screen = lcd
+      repeat(count) { game.step(practiceControls, screen, practiceChanged) }
+      surface?.let { it.practiceCharge = game.charge(it.cockpit) }
+      game.render()
+      screen.invalidate()
     }
   }
 
-  /**
-   * Practice: a small game for the chosen mode on the controller's own screen, no computer
-   * needed. CLOSE (or Back) leaves; a real game takes over when one is joined.
-   */
-  private fun startPractice() {
+  private fun startPractice() = startPractice(null, false, false)
+
+  private fun startPractice(gameId: String?, bot: Boolean, result: Boolean) {
+    if (!padScreen || (practice == null && !canPractice)) return
     playReview.cancel()
-    if (!padScreen || bluetoothMode) return
-    val mode = currentMode
-    val buzz = { haptics.play(Haptics.Kind.EDGE) }
-    val game: PracticeGame = when (mode) {
-      ControllerMode.WHEEL -> WheelPractice(buzz)
-      ControllerMode.FLIGHT -> FlightPractice()
-      ControllerMode.REMOTE -> RemotePractice { remoteKeyNames().first }
-      // Practice has no game: the buttons are called by the player's own letters or shapes.
-      ControllerMode.GAMEPAD -> PadPractice({ i -> FaceButtonLabels.legend(i, pad.labelSet, null) }, buzz, pad.playableButtons())
-    }
     stopPracticeFrames()
+    practice?.finish()
+    val mode = currentMode
+    val game = PracticeGame.open(mode, getSharedPreferences("practice", MODE_PRIVATE), feedbackPlayer,
+      pad.labelSet, pad.theme, gameId, bot, result) ?: return stopPractice()
     practice = game
-    pad.showConnection(ConnectionIndicator.of(ConnectionIndicator.State.OFF))
-    pad.selectCloses = true
-    practiceMode = mode
     Analytics.practicing(true, mode.id)
-    practiceControls = Controls()
-    practicePrevious = Controls()
+    feedbackPlayer.preparePractice()
     if (bay.active) bay.hide()
     pad.attract = false
+    pad.showConnection(ConnectionIndicator.of(ConnectionIndicator.State.OFF))
+    pad.selectCloses = true
+    refreshScanKey()
+    pad.reset()
+    surface?.reset()
+    releasePracticeControls()
     pad.screen.practice = null
     surface?.screen?.practice = null
-    lcd.practice = game
+    lcd.clearMessage()
+    showPracticeControls()
+    resendThrottle()
+    game.step(practiceControls, lcd, practiceChanged)
+    game.render()
+    updateBack()
     startPracticeFrames()
   }
 
+  private fun showPracticeControls() {
+    val game = practice ?: return
+    lcd.practice = game
+    when (game.mode) {
+      ControllerMode.GAMEPAD -> pad.practiceSticks = game.sticks
+      ControllerMode.WHEEL, ControllerMode.FLIGHT -> surface?.cockpit = game.cockpit()
+      ControllerMode.REMOTE -> refreshRemoteLayout()
+    }
+  }
+
   private fun startPracticeFrames() {
-    practiceLast = 0L
-    Choreographer.getInstance().removeFrameCallback(practiceFrame)
+    practice?.clock?.reset()
+    stopPracticeFrames()
     Choreographer.getInstance().postFrameCallback(practiceFrame)
   }
 
   private fun stopPracticeFrames() = Choreographer.getInstance().removeFrameCallback(practiceFrame)
 
-  private fun practiceInput(c: Controls) {
-    practiceControls = c
-    // Somebody who has never played goes on from practice to the way to a game.
-    if (c.buttons[8] > 0.5 && practicePrevious.buttons[8] <= 0.5) { stopPractice(); if (Newcomer.here) showComputer() }
-    practicePrevious = c
+  private fun releasePracticeControls() {
+    practiceControls.buttons.fill(0.0)
+    practiceControls.axes.fill(0.0)
+    practice?.controls?.clear()
   }
 
-  /** Leaves practice; on the home screen the pairing menu comes back (a game's welcome passes false). */
+  private fun practiceInput(c: Controls) {
+    val close = c.buttons[8] > .5 && practiceControls.buttons[8] <= .5
+    c.buttons.copyInto(practiceControls.buttons)
+    c.axes.copyInto(practiceControls.axes)
+    practice?.controls?.buttons(c, pad.labelSet)
+    if (close) closePractice()
+  }
+
+  private fun closePractice() {
+    val game = practice ?: return
+    if (!game.leaveRound()) return stopPractice()
+    dropGas()
+    lcd.practiceChanged()
+  }
+
   private fun stopPractice(toHome: Boolean = true) {
-    if (practice == null) return
+    val game = practice ?: return
     stopPracticeFrames()
+    game.finish()
+    dropGas()
+    feedbackPlayer.stop()
     Analytics.practicing(false)
     practice = null
     if (!bluetoothMode) pad.showConnection(session.indicator)
     pad.selectCloses = false
+    pad.practiceSticks = null
     pad.screen.practice = null
     surface?.screen?.practice = null
+    surface?.practiceCharge = null
+    surface?.cockpit = pad.cockpit
+    if (surface is RemoteSurface) { usedRemote = null; refreshRemoteLayout() }
+    refreshScanKey()
     if (toHome && kind == "entry") {
       bay.attach(lcd)
       bay.show(PairingBay.Mode.Pair)
       pad.attract = true
     }
+    updateBack()
   }
 
   // Lifecycle: losing focus pauses input; only the background drops the connection.
@@ -3276,6 +3363,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   override fun onStart() {
     super.onStart()
     started = true
+    bay.touched()
     VisitLog.shared.opened(newInstall = Analytics.firstRun)
     if (::root.isInitialized) root.post { refreshLookTilt() }
     // At launch and back in front: a saved relay list older than its max age is fetched again.
@@ -3287,9 +3375,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (surface != null) startSurfaceMotion() else if (tilt && !bluetoothMode) startSensors()
     root.removeCallbacks(motionReport)
     root.post(motionReport)
-    if (practice != null) {
-      startPracticeFrames()
-      Analytics.practicing(true, practiceMode.id, fresh = false)
+    practice?.let {
+      if (settingsMenu == null) startPracticeFrames()
+      Analytics.practicing(true, it.mode.id, fresh = false)
     }
     healthStart()
   }
@@ -3400,6 +3488,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     if (!isChangingConfigurations) VisitLog.shared.closed(visitScreen())
     playReview.reset()
     started = false
+    bay.touched(held = true)
     scanner?.sleep()
     refreshLookTilt()
     root.removeCallbacks(motionReport)
@@ -3463,8 +3552,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     menuPrevious = Controls()
     selectLeaves = false
     // Practice never keeps a stick or button held across the pause (the release above is not delivered).
-    practiceControls = Controls()
-    practicePrevious = Controls()
+    releasePracticeControls()
     if (bluetoothMode) bluetooth?.neutral() else session.neutral()
     viewKey = ""
   }
@@ -3486,6 +3574,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager).unregisterInputDeviceListener(physicalListener)
     if (!isChangingConfigurations) session.close()
     purchases.close()
+    practice?.finish()
     feedbackPlayer.close()
     KeySounds.get(this).close()
     networkWatch.stop()

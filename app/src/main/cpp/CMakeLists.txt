@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(controllerplus_rtc CXX)
+project(controllerplus_rtc C CXX)
 
 # libdatachannel + Mbed TLS, built from pinned upstream source by scripts/build_datachannel.sh
 # (Gradle runs it before the first native build).
@@ -22,3 +22,10 @@ target_link_libraries(controllerplus_rtc PRIVATE
   log)
 # Keep only the JNI entry points visible; strip the rest.
 target_link_options(controllerplus_rtc PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,--gc-sections" "-Wl,-z,max-page-size=16384")
+
+# The catalog controls shelf order. New games arrive as individual C translation units.
+file(GLOB POCKET_GAMES CONFIGURE_DEPENDS pocket/games/*.c)
+add_library(pocket SHARED pocket_jni.c pocket/pocket.c pocket/catalog.c ${POCKET_GAMES})
+target_compile_features(pocket PRIVATE c_std_11)
+target_compile_options(pocket PRIVATE -fvisibility=hidden)
+target_link_options(pocket PRIVATE "-Wl,--gc-sections" "-Wl,-z,max-page-size=16384")

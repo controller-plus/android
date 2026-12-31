@@ -24,6 +24,32 @@ class BigKeysTest {
   private fun SurfaceLayout.dp(label: String) = dp(big.first { it.button.label == label })
   private fun SurfaceLayout.hits() = dashHits(44 / fit.scale)
 
+  @Test fun driftAndPlainShareTheFullBlackCapAndFireKeepsItsCollar() {
+    val black = CockpitCap.of(drift.look)
+    assertSame(CockpitCap.BLACK, black)
+    assertSame(black, CockpitCap.of(steady.look))
+    assertEquals(73f, black.radius, 0f)
+    assertEquals(73f, CockpitCap.of(fire.look).radius, 0f)
+    assertEquals(54f, CockpitCap.of(boost.look).radius, 0f)
+    assertEquals(65f, CockpitCap.START.radius, 0f)
+    assertEquals(40f, CockpitPaint.ENGINE, 0f)
+    assertEquals(74f, CockpitPaint.FLIGHT_FIRE, 0f)
+    assertEquals(96, CockpitCap.START.cuts(40f))
+    assertEquals(124, black.cuts(61.9f))
+    assertEquals(192, black.cuts(62f))
+    for (cap in CockpitCap.entries) assertEquals(1.7f, cap.face(0f) - cap.face(1f), .00001f)
+    assertEquals(-5.8f, CockpitPaint.capY(0f), .00001f)
+    assertEquals(.7f, CockpitPaint.capY(1f), .00001f)
+  }
+
+  @Test fun boostHasFiftyDivisionsAndItsIndexFollowsTheGame() {
+    assertEquals(50, CockpitPaint.DIVISIONS)
+    assertEquals(130f, CockpitPaint.dial(0f), 0f)
+    assertEquals(158f, CockpitPaint.dial(boost.needs.toFloat()), .0001f)
+    assertEquals(270f, CockpitPaint.dial(.5f), 0f)
+    assertEquals(410f, CockpitPaint.dial(1f), 0f)
+  }
+
   @Test fun aKeyBesideAPedalIsAboutThreeThumbsWide() {
     for ((w, h, least) in listOf(Triple(667f, 375f, 130f), Triple(640f, 360f, 130f), Triple(852f, 393f, 155f))) {
       val own = wheel(w, h)

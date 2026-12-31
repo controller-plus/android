@@ -1,345 +1,226 @@
 package controller.plus
 
+import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.text.TextPaint
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.max
+import android.graphics.Rect
+import android.graphics.Shader
+import android.util.SparseArray
+import java.nio.ByteOrder
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.tan
-import kotlin.random.Random
 
-/**
- * Practice on the controller's own LCD (a port of the iOS Practice): each mode gets a small game
- * that exercises every control with no computer at all. SELECT leaves.
- */
-interface PracticeGame {
-  /** Advances by [dt] seconds with the controller's current state. */
-  fun step(dt: Double, c: Controls)
-  /** Draws in the LCD's ink; [d] is the display density (pixels per dp). */
-  fun draw(c: Canvas, r: RectF, ink: Int, glow: Boolean, d: Float)
-}
+/** A sentence of the games names its keys as {A} and {B}. The player reads what is printed on their own. */
+internal fun practiceKeys(text: String, shapes: Boolean, spoken: Boolean = false) = text
+  .replace("{A}", if (!shapes) "A" else if (spoken) tr("Cross") else "\u2715")
+  .replace("{B}", if (!shapes) "B" else if (spoken) tr("Circle") else "\u25CB")
 
-/** Remote: aim at a target and press the main key (A, or Cross when the keys show shapes).
- *  Touch aim also works without sensors. */
-class RemotePractice(private val key: () -> String = { "A" }) : PracticeGame {
-  /** The line at the top of the screen names the key in words. */
-  val call get() = tr("{0} TO HIT · {1}", L10n.upper(FaceButtonLabels.shownKey(key())), hits)
-  private var input = Controls()
-  private var held = false
-  private var hits = 0
-  private var target = P(.5f,.5f)
-  override fun step(dt:Double,c:Controls) {
-    input=c
-    if(c.buttons[0]>.5 && !held) {
-      val x=(c.axes[2]+1)/2; val y=(c.axes[3]+1)/2
-      if(hypot(x-target.x,y-target.y)<.22){hits++;target=P(Random.nextFloat()*.7f+.15f,Random.nextFloat()*.55f+.2f)}
+internal fun practiceWord(english: String, number: Int, shapes: Boolean = false) = L10n.line(practiceKeys(L10n.upper(tr(english, number)), shapes))
+
+/** The Remote always has A on its main key and B on the second. */
+internal fun practiceCapPosition(mode: ControllerMode, labels: FaceLabelSet, key: Int) =
+  if (mode == ControllerMode.REMOTE) RemoteFacePaint.slot(key)
+  else FaceButtonLabels.colourPosition(practiceButton(mode, labels, key))
+
+/** One shelf for the current shape. Only the LCD is invalidated when a new picture is ready. */
+internal class PracticeGame private constructor(
+  val mode: ControllerMode, private val scores: SharedPreferences, private val feedback: FeedbackPlayer,
+  private val ids: Array<String>, private val robot: Boolean, private val result: Boolean,
+) {
+  companion object {
+    const val SHELF = 0
+    const val PLAY = 1
+    const val RESULT = 2
+    const val PAUSED = 3
+
+    fun open(mode: ControllerMode, scores: SharedPreferences, feedback: FeedbackPlayer, labels: FaceLabelSet, theme: PadTheme,
+             game: String?, bot: Boolean, result: Boolean): PracticeGame? {
+      val count = Pocket.boot(mode.ordinal, System.nanoTime().toInt())
+      if (count == 0) return null
+      val ids = Array(count) { i -> Pocket.gameId(i).also { Pocket.setBest(i, scores.getInt(it, 0)) } }
+      if (BuildConfig.DEBUG) {
+        ids.indexOf(game).takeIf { it >= 0 }?.let { Pocket.choose(it) }
+        if (bot || result) Pocket.begin()
+      }
+      return PracticeGame(mode, scores, feedback, ids, bot || result, result).apply { refresh(labels, theme) }
     }
-    held=c.buttons[0]>.5
   }
-  override fun draw(c:Canvas,r:RectF,ink:Int,glow:Boolean,d:Float) {
-    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=ink;style=Paint.Style.STROKE;strokeWidth=2*d }
-    c.drawCircle(r.left+r.width()*target.x,r.top+r.height()*target.y,r.height()*.13f,p)
-    p.style=Paint.Style.FILL
-    c.drawCircle((r.left+r.width()*(input.axes[2]+1)/2).toFloat(),(r.top+r.height()*(input.axes[3]+1)/2).toFloat(),2.5f*d,p)
-    Pix.text(c,call,RectF(r.left,r.top,r.right,r.top+r.height()*.2f),r.height()*.12f,ink,glow,d)
+
+  val controls = PocketControls(mode, Pocket.pad())
+  val clock = PocketClock()
+  private val pixels = Pocket.picture()
+  private val captions = Pocket.captions().order(ByteOrder.nativeOrder())
+  private val picture = Bitmap.createBitmap(Pocket.width(), Pocket.height(), Bitmap.Config.ARGB_8888)
+  private val blit = Paint().apply { isFilterBitmap = false }
+  private val dest = Rect()
+  private val shadow = Paint()
+  private val type = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val ink = Rect()
+  private val cache = SparseArray<Caption>()
+  private class Caption(val english: String) {
+    var number = 0
+    var line = ""
   }
-}
+  private var shapes = false
+  private var words = 0
+  private var choice = Pocket.choice()
+  private var steps = 0
+  private var auto = robot
+  var phase = SHELF
+    private set
+  val sticks get() = Pocket.sticks() != 0
+  val description get() = when (phase) {
+    PAUSED -> tr("PAUSED")
+    RESULT -> tr("SCORE") + " " + Pocket.score()
+    else -> tr(Pocket.word(1000 + choice * 4)) + ". " + practiceKeys(tr(Pocket.word(1001 + choice * 4)), shapes, spoken = true)
+  }
 
-/** Pixel-type text and plain shapes in the LCD's ink. */
-internal object Pix {
-  private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
-  private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-  fun text(c: Canvas, s: String, r: RectF, size: Float, ink: Int, glow: Boolean, d: Float, align: Paint.Align = Paint.Align.LEFT) {
-    text.typeface = Fonts.pixel(true)
-    text.textSize = size
-    // A translation longer than its slot shrinks to fit rather than being cut off; English keeps its size.
-    if (L10n.tag != "en") { val wide = text.measureText(s); if (wide > r.width() && wide > 0f) text.textSize = size * r.width() / wide }
-    text.color = ink
-    text.textAlign = align
-    if (glow) text.setShadowLayer(4 * d, 0f, 0f, Colors.alpha(ink, 0.8f)) else text.clearShadowLayer()
-    val fm = text.fontMetrics
-    val x = when (align) {
-      Paint.Align.CENTER -> r.centerX()
-      Paint.Align.RIGHT -> r.right
-      else -> r.left
+  fun cockpit(): Cockpit {
+    fun key(which: Int): CockpitButton? {
+      val index = when (Pocket.keyCode(which)) {
+        16 -> 0; 32 -> 1; 64 -> 2; 128 -> 3; 256 -> 4; 512 -> 5
+        else -> return null
+      }
+      val look = Pocket.keyLook(which)
+      return CockpitButton(index, tr(Pocket.keyLabel(which)), CockpitButton.Look.entries.firstOrNull { it.id == look } ?: CockpitButton.Look.PLAIN, Pocket.keyNeeds(which).toDouble())
     }
+    return Cockpit(listOfNotNull(key(0)), listOfNotNull(key(1), key(2)))
+  }
+
+  /** How full BOOST is, for the line around it. */
+  fun charge(cockpit: Cockpit?) = cockpit?.all?.firstOrNull { it.look == CockpitButton.Look.BOOST }?.let { mapOf(it.index to Pocket.charge().toDouble()) }
+
+  fun refresh(labels: FaceLabelSet, theme: PadTheme) {
+    shapes = labels == FaceLabelSet.PLAYSTATION
+    Pocket.shapes(shapes)
+    val remote = mode == ControllerMode.REMOTE
+    val caps = if (remote) theme.remotePalette.buttons else theme.buttons
+    repeat(if (remote) 2 else 4) { key ->
+      Pocket.button(key, caps[practiceCapPosition(mode, labels, key)] and 0xFFFFFF)
+    }
+    cache.clear()
+    clock.reset()
+  }
+
+  fun leaveRound(): Boolean {
+    if (phase == SHELF) return false
+    finish()
+    auto = false
+    controls.clear()
+    Pocket.leave()
+    phase = SHELF
+    return true
+  }
+
+  fun finish() {
+    if (!robot && (phase == PLAY || phase == PAUSED)) {
+      Analytics.track("practice_end", mapOf("mode" to mode.id, "game" to ids[choice], "seconds" to (steps + 30) / 60, "score" to Pocket.score()))
+    }
+  }
+
+  fun step(input: Controls, screen: LCDScreen, changed: () -> Unit) {
+    controls.write(input)
+    if (BuildConfig.DEBUG && auto && phase != RESULT) {
+      Pocket.bot()
+      if (result && steps == 60) Pocket.over()
+    }
+    val next = Pocket.tick()
+    while (true) {
+      val sound = Pocket.nextSound()
+      if (sound < 0) break
+      feedback.practiceSound(sound)
+    }
+    while (true) {
+      val buzz = Pocket.nextBuzz()
+      if (buzz == 0) break
+      feedback.practiceBuzz(buzz)
+    }
+    val selected = Pocket.choice()
+    if (selected != choice) { choice = selected; controls.center(); changed() }
+    if (phase != next) {
+      if (next == PLAY && phase != PAUSED) {
+        steps = 0
+        controls.center()
+        if (!robot) Analytics.track("practice_play", mapOf("mode" to mode.id, "game" to ids[choice]))
+      } else if (next == RESULT) {
+        finish()
+        if (!robot && Pocket.best() > scores.getInt(ids[choice], 0)) scores.edit().putInt(ids[choice], Pocket.best()).apply()
+      }
+      phase = next
+      screen.practiceChanged()
+    }
+    if (phase == PLAY) steps++
+  }
+
+  fun render() {
+    words = Pocket.render()
+    pixels.rewind()
+    picture.copyPixelsFromBuffer(pixels)
+  }
+
+  private fun zoom(w: Int, h: Int) = maxOf(1, min(w / picture.width, h / picture.height))
+  fun tap(x: Float, y: Float, w: Int, h: Int) {
+    controls.tap(x, y, zoom(w, h), picture.width, picture.height)
+  }
+
+  fun draw(c: Canvas, w: Int, h: Int) {
+    val z = zoom(w, h)
+    if (dest.width() != w || dest.height() != h) {
+      dest.set(0, 0, w, h)
+      shadow.shader = LinearGradient(0f, 0f, 0f, 2f * z, 0x60000000, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+    c.drawBitmap(picture, null, dest, blit)
+    for (i in 0 until words) drawWord(c, i * 16, z)
+    repeat(4) { side ->
+      c.save()
+      when (side) {
+        1 -> { c.translate(w.toFloat(), 0f); c.rotate(90f) }
+        2 -> { c.translate(w.toFloat(), h.toFloat()); c.rotate(180f) }
+        3 -> { c.translate(0f, h.toFloat()); c.rotate(270f) }
+      }
+      c.drawRect(0f, 0f, (if (side % 2 == 0) w else h).toFloat(), 2f * z, shadow)
+      c.restore()
+    }
+  }
+
+  // PkWordAt positions are in picture pixels. Measure the visible letters so accents and
+  // fallback scripts fit the same slots as the pixel face.
+  private fun drawWord(c: Canvas, at: Int, z: Int) {
+    val id = captions.getShort(at).toInt()
+    val x = captions.getShort(at + 2) * z
+    val y = captions.getShort(at + 4) * z
+    val width = captions.getShort(at + 6) * z
+    val height = captions.get(at + 8) * z
+    val align = captions.get(at + 9).toInt()
+    val color = captions.get(at + 10).toInt() and 255
+    val shade = captions.get(at + 11).toInt() and 255
+    val n = captions.getInt(at + 12)
+    val word = cache[id] ?: Caption(Pocket.word(id)).also { cache.put(id, it) }
+    if (word.line.isEmpty() || word.number != n) {
+      word.number = n
+      word.line = practiceWord(word.english, n, shapes)
+    }
+    val line = word.line
+    if (line.isEmpty()) return
+    type.typeface = Fonts.pixel(height > 8 * z)
+    L10n.letterForms(type, false)
+    type.textSize = height * 1.24f
+    type.getTextBounds(line, 0, line.length, ink)
+    val sx = min(1f, width.toFloat() / maxOf(1, ink.width()))
+    val sy = min(1f, height.toFloat() / maxOf(1, ink.height()))
+    val start = when (align) { 1 -> ink.exactCenterX(); 2 -> ink.right.toFloat(); else -> ink.left.toFloat() }
     c.save()
-    c.clipRect(r)
-    c.drawText(L10n.line(s), x, r.centerY() - (fm.ascent + fm.descent) / 2, text)
+    c.translate(x - start * sx, y + height / 2f - ink.exactCenterY() * sy)
+    c.scale(sx, sy)
+    if (shade < palette.size) { type.color = palette[shade]; c.drawText(line, 0f, z.toFloat(), type) }
+    type.color = palette.getOrElse(color) { Color.BLACK }
+    c.drawText(line, 0f, 0f, type)
     c.restore()
   }
 
-  fun rect(c: Canvas, r: RectF, color: Int) {
-    paint.style = Paint.Style.FILL
-    paint.color = color
-    c.drawRect(r, paint)
-  }
-
-  fun oval(c: Canvas, r: RectF, color: Int) {
-    paint.style = Paint.Style.FILL
-    paint.color = color
-    c.drawOval(r, paint)
-  }
-
-  fun fillPath(c: Canvas, p: Path, color: Int) {
-    paint.style = Paint.Style.FILL
-    paint.color = color
-    c.drawPath(p, paint)
-  }
-
-  fun stroke(c: Canvas, p: Path, color: Int, width: Float) {
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = width
-    paint.color = color
-    c.drawPath(p, paint)
-  }
-}
-
-private fun box(x: Float, y: Float, w: Float, h: Float) = RectF(x, y, x + w, y + h)
-
-/** Pad: the LCD calls a button, you press it. Every control lights while you hold it. */
-class PadPractice(private val legend: (Int) -> FaceLegend, private val buzz: () -> Unit = {}, playable: Set<Int>? = null, target: Int? = null) : PracticeGame {
-  private var c = Controls()
-  private var previous = Controls()
-  /** Standard indices the game asks for: the face buttons and the D-pad this gamepad has (all of
-   *  them when it was built with fewer than two). */
-  private val pool = listOf(0, 1, 2, 3, 12, 13, 14, 15).let { every -> every.filter { playable == null || it in playable }.takeIf { it.size > 1 } ?: every }
-  private var target = target ?: pool.random()
-  private var score = 0
-  private var streak = 0
-  private var best = 0
-  private var good = 0.0
-  private var bad = 0.0
-  private var clock = 3.0
-
-  /** The call names the button in words: PRESS A, or PRESS CROSS when the buttons show shapes. */
-  private fun name(i: Int) = if (i >= 12) listOf(tr("UP"), tr("DOWN"), tr("LEFT"), tr("RIGHT"))[i - 12] else L10n.upper(legend(i).shownName)
-  val call get() = if (bad > 0) tr("MISS") else if (good > 0) tr("NICE") else tr("PRESS {0}", name(target))
-  private fun another() = pool.filter { it != target }.random()
-
-  override fun step(dt: Double, c: Controls) {
-    previous = this.c
-    this.c = c
-    good = max(0.0, good - dt)
-    bad = max(0.0, bad - dt)
-    clock -= dt
-    for (i in listOf(0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15)) {
-      if (c.buttons[i] <= 0.5 || previous.buttons[i] > 0.5) continue
-      if (i == target) {
-        score++
-        streak++
-        best = max(best, streak)
-        good = 0.35
-        buzz()
-        clock = max(1.2, 3 - streak * 0.08)
-        target = another()
-      } else if (i in pool) {
-        streak = 0
-        bad = 0.35
-      }
-    }
-    if (clock <= 0) {
-      streak = 0
-      bad = 0.35
-      clock = 3.0
-      target = another()
-    }
-  }
-
-  override fun draw(c: Canvas, r: RectF, ink: Int, glow: Boolean, d: Float) {
-    val ghost = Colors.alpha(ink, 0.13f)
-    val h = r.height()
-    val w = r.width()
-    // The call, big, with a timer bar under it.
-    Pix.text(c, call, box(r.left, r.top + h * 0.06f, w, h * 0.26f), h * 0.17f, ink, glow, d, Paint.Align.CENTER)
-    val bar = box(r.left + w * 0.2f, r.top + h * 0.33f, w * 0.6f, max(2 * d, h * 0.035f))
-    Pix.rect(c, bar, ghost)
-    Pix.rect(c, box(bar.left, bar.top, bar.width() * (clock / 3).coerceIn(0.0, 1.0).toFloat(), bar.height()), ink)
-    // A small pad: D-pad left, face buttons right, every control lit while held.
-    val s = min(w * 0.11f, h * 0.15f)
-    val y = r.top + h * 0.62f
-    val dx0 = r.left + w * 0.24f
-    for ((i, dx, dy) in listOf(Triple(12, 0f, -1f), Triple(13, 0f, 1f), Triple(14, -1f, 0f), Triple(15, 1f, 0f))) {
-      val cell = box(dx0 + dx * s - s / 2, y + dy * s - s / 2, s, s).apply { inset(d, d) }
-      Pix.rect(c, cell, if (this.c.buttons[i] > 0.5) ink else if (i == target) Colors.alpha(ink, 0.4f) else ghost)
-    }
-    Pix.rect(c, box(dx0 - s / 2, y - s / 2, s, s).apply { inset(d, d) }, ghost)
-    val fx0 = r.left + w * 0.76f
-    for ((i, dx, dy) in listOf(Triple(3, 0f, -1f), Triple(1, 1f, 0f), Triple(0, 0f, 1f), Triple(2, -1f, 0f))) {
-      val cell = box(fx0 + dx * s * 1.05f - s * 0.45f, y + dy * s * 1.05f - s * 0.45f, s * 0.9f, s * 0.9f)
-      val on = this.c.buttons[i] > 0.5
-      Pix.oval(c, cell, if (on) ink else if (i == target) Colors.alpha(ink, 0.4f) else ghost)
-      val mark = Colors.alpha(ink, if (on) 0.15f else 0.9f)
-      val shown = legend(i)
-      // The little pad shows the same shapes as the buttons, about as tall and as heavy as a letter.
-      if (shown.shape != null) Pix.fillPath(c, FaceShapePaths.outline(shown.shape, cell.centerX(), cell.centerY(), s * 0.5f, max(d, s * 0.08f)), mark)
-      else Pix.text(c, shown.text.orEmpty(), cell, s * 0.55f, mark, false, d, Paint.Align.CENTER)
-    }
-    val axes = this.c.axes
-    val left = Math.round(kotlin.math.hypot(axes[0],axes[1]).coerceAtMost(1.0)*100)
-    val right = Math.round(kotlin.math.hypot(axes[2],axes[3]).coerceAtMost(1.0)*100)
-    val readout = if (left + right > 0) "L $left%   R $right%" else tr("SCORE {0}  BEST {1}", score, best)
-    Pix.text(c, readout, box(r.left, r.top + h * 0.84f, w * 0.62f, h * 0.14f), h * 0.075f, ink, glow, d)
-    Pix.text(c, tr("CLOSE: EXIT"), box(r.left + w * 0.5f, r.top + h * 0.84f, w * 0.5f, h * 0.14f), h * 0.065f, Colors.alpha(ink, 0.7f), false, d, Paint.Align.RIGHT)
-  }
-}
-
-/** Wheel: keep your marker in a lane that wanders, and work the pedals when the dash calls them. */
-class WheelPractice(private val buzz: () -> Unit = {}) : PracticeGame {
-  private var t = 0.0
-  private var steer = 0.0
-  private var gas = 0.0
-  private var brake = 0.0
-  /** 0 coast, 1 gas, 2 brake. */
-  private var pedal = 0
-  private var pedalClock = 4.0
-  private var bonus = 0.0
-  private var score = 0.0
-  private val laneCentre get() = 0.55 * sin(t * 0.7) + 0.25 * sin(t * 1.9 + 1)
-  private val laneHalf = 0.16
-
-  override fun step(dt: Double, c: Controls) {
-    t += dt
-    steer = c.axes[0]
-    gas = c.buttons[7]
-    brake = c.buttons[6]
-    if (abs(steer - laneCentre) <= laneHalf) score += dt * 10
-    pedalClock -= dt
-    bonus = max(0.0, bonus - dt)
-    // Holding the called pedal scores extra.
-    val wanted = when (pedal) {
-      1 -> gas > 0.5
-      2 -> brake > 0.5
-      else -> gas < 0.1 && brake < 0.1
-    }
-    if (wanted) score += dt * if (pedal == 0) 2 else 8
-    if (pedalClock <= 0) {
-      pedal = (pedal + 1 + Random.nextInt(0, 2)) % 3
-      pedalClock = 3.5
-      if (wanted) {
-        bonus = 0.5
-        buzz()
-      }
-    }
-  }
-
-  override fun draw(c: Canvas, r: RectF, ink: Int, glow: Boolean, d: Float) {
-    val ghost = Colors.alpha(ink, 0.13f)
-    val w = r.width()
-    val h = r.height()
-    val track = box(r.left + w * 0.04f, r.top + h * 0.38f, w * 0.92f, h * 0.3f)
-    fun x(v: Double) = track.centerX() + v.toFloat() * track.width() / 2
-    // Tick marks along the track (ghost segments, like the gauges), only on open track: none
-    // inside the lane window or under your marker (as iOS).
-    val ticks = 31
-    val gap = track.width() / ticks
-    val laneLeft = x(laneCentre - laneHalf); val laneRight = x(laneCentre + laneHalf); val marker = x(steer)
-    for (i in 0 until ticks) {
-      val left = track.left + i * gap + gap * 0.2f; val right = left + gap * 0.6f
-      if (right > laneLeft - 3 * d && left < laneRight + 3 * d) continue
-      if (kotlin.math.abs((left + right) / 2 - marker) < gap) continue
-      Pix.rect(c, box(left, track.centerY() - d * 0.7f, gap * 0.6f, d * 1.4f), ghost)
-    }
-    // The lane window.
-    val lane = Path().apply { addRect(RectF(x(laneCentre - laneHalf), track.top, x(laneCentre + laneHalf), track.bottom), Path.Direction.CW) }
-    Pix.stroke(c, lane, ink, max(1.5f * d, h * 0.03f))
-    // Your marker: a caret above and below.
-    val mx = x(steer)
-    val inLane = abs(steer - laneCentre) <= laneHalf
-    val caret = Path().apply {
-      moveTo(mx, track.top - d * 0.7f)
-      lineTo(mx - h * 0.07f, track.top - h * 0.12f)
-      lineTo(mx + h * 0.07f, track.top - h * 0.12f)
-      close()
-      moveTo(mx, track.bottom + d * 0.7f)
-      lineTo(mx - h * 0.07f, track.bottom + h * 0.12f)
-      lineTo(mx + h * 0.07f, track.bottom + h * 0.12f)
-      close()
-    }
-    Pix.fillPath(c, caret, ink)
-    Pix.rect(c, RectF(mx - 1.5f * d, track.top, mx + 1.5f * d, track.bottom), if (inLane) ink else Colors.alpha(ink, 0.5f))
-    val call = listOf(tr("COAST"), tr("GAS!"), tr("BRAKE!"))[pedal]
-    Pix.text(c, (if (inLane) tr("IN LANE") else tr("STEER BACK")) + " · " + call, box(r.left, r.top, w, h * 0.3f), h * 0.19f, ink, glow || bonus > 0, d, Paint.Align.CENTER)
-    Pix.text(c, tr("SCORE {0}", "%05d".format(java.util.Locale.ROOT, score.toInt())), box(r.left + w * 0.04f, r.top + h * 0.78f, w * 0.5f, h * 0.2f), h * 0.14f, ink, glow, d)
-    Pix.text(c, tr("CLOSE: EXIT"), box(r.left + w * 0.5f, r.top + h * 0.78f, w * 0.46f, h * 0.2f), h * 0.12f, Colors.alpha(ink, 0.7f), false, d, Paint.Align.RIGHT)
-  }
-}
-
-/** Flight: hold your aim inside a ring that drifts, and set the throttle the panel asks for. */
-class FlightPractice : PracticeGame {
-  private var t = 0.0
-  private var roll = 0.0
-  private var pitch = 0.0
-  private var throttle = 0.0
-  private var score = 0.0
-  private var want = 0.5
-  private var wantClock = 4.0
-  private val ringX get() = 0.6 * sin(t * 0.55)
-  private val ringY get() = 0.55 * sin(t * 0.83 + 0.6)
-
-  override fun step(dt: Double, c: Controls) {
-    t += dt
-    roll = c.axes[0]
-    pitch = -c.axes[1]
-    throttle = max(c.buttons[7], -c.axes[3])
-    if (hypot(roll - ringX, pitch - ringY) < 0.22) score += dt * 10
-    if (abs(throttle - want) < 0.12) score += dt * 4
-    wantClock -= dt
-    if (wantClock <= 0) {
-      want = listOf(0.25, 0.5, 0.8, 1.0).random()
-      wantClock = 4.0
-    }
-  }
-
-  override fun draw(c: Canvas, r: RectF, ink: Int, glow: Boolean, d: Float) {
-    val ghost = Colors.alpha(ink, 0.13f)
-    val w = r.width()
-    val h = r.height()
-    val field = box(r.left + w * 0.2f, r.top + h * 0.06f, w * 0.6f, h * 0.78f)
-    fun px(x: Double) = field.centerX() + x.toFloat() * field.width() / 2
-    fun py(y: Double) = field.centerY() - y.toFloat() * field.height() / 2
-    // A tilted horizon (roll) for feel, and the frame.
-    Pix.stroke(c, Path().apply { addRect(field, Path.Direction.CW) }, ghost, d * 0.7f)
-    val a = (-roll * 0.6).toFloat()
-    val hy = field.centerY() + pitch.toFloat() * field.height() * 0.3f
-    val horizon = Path().apply {
-      moveTo(field.left, hy - tan(a) * field.width() / 2)
-      lineTo(field.right, hy + tan(a) * field.width() / 2)
-    }
-    c.save()
-    c.clipRect(field)
-    Pix.stroke(c, horizon, Colors.alpha(ink, 0.45f), 1.5f * d)
-    c.restore()
-    // The ring and your aim.
-    val rx = px(ringX)
-    val ry = py(ringY)
-    val rr = min(field.width(), field.height()) * 0.12f
-    Pix.stroke(c, Path().apply { addOval(RectF(rx - rr, ry - rr, rx + rr, ry + rr), Path.Direction.CW) }, ink, max(1.5f * d, h * 0.025f))
-    val ax = px(roll)
-    val ay = py(pitch)
-    val inside = hypot(roll - ringX, pitch - ringY) < 0.22
-    val cross = Path().apply {
-      moveTo(ax - rr * 0.6f, ay)
-      lineTo(ax + rr * 0.6f, ay)
-      moveTo(ax, ay - rr * 0.6f)
-      lineTo(ax, ay + rr * 0.6f)
-    }
-    Pix.stroke(c, cross, if (inside) ink else Colors.alpha(ink, 0.6f), 2 * d)
-    // Throttle: the ask and where you are.
-    val bar = box(r.left + w * 0.05f, field.top, w * 0.06f, field.height())
-    Pix.rect(c, bar, ghost)
-    val level = throttle.coerceIn(0.0, 1.0).toFloat()
-    Pix.rect(c, RectF(bar.left, bar.bottom - bar.height() * level, bar.right, bar.bottom), ink)
-    val wy = bar.bottom - bar.height() * want.toFloat()
-    Pix.rect(c, RectF(bar.left - 3 * d, wy - 1.5f * d, bar.right + 3 * d, wy + 1.5f * d), ink)
-    Pix.text(c, if (inside) tr("LOCK") else tr("AIM"), box(r.left + w * 0.8f, r.top + h * 0.08f, w * 0.2f, h * 0.34f), h * 0.17f, ink, glow || inside, d, Paint.Align.CENTER)
-    Pix.text(c, "%05d".format(java.util.Locale.ROOT, score.toInt()), box(r.left + w * 0.8f, r.top + h * 0.44f, w * 0.2f, h * 0.26f), h * 0.14f, ink, glow, d, Paint.Align.CENTER)
-    Pix.text(c, tr("CLOSE: EXIT"), box(r.left, r.top + h * 0.86f, w, h * 0.13f), h * 0.065f, Colors.alpha(ink, 0.7f), false, d, Paint.Align.CENTER)
-  }
+  private val palette = intArrayOf(0xd6e2b0, 0xb7c88e, 0x90a66e, 0x637c50, 0x3b5239, 0x1a281f,
+    0xf7f6dc, 0xdb483b, 0x8c2930, 0xef903c, 0xf8cf5a, 0x4b92c4, 0x2a4778, 0x92d8d0, 0xf1c097, 0x86563b, 0x5ca84b, 0xbe638c)
+    .apply { for (i in indices) this[i] = this[i] or Color.BLACK }
 }

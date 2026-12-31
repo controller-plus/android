@@ -25,6 +25,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     set(value) { if(field != value) { reset(); field = value; clearSprites(); refreshGeometry(); redraw() } }
   var onCenter: () -> RemoteMotion.Result? = { null }
   var onMotion: () -> Unit = {}
+  var onClosePractice: () -> Unit = {}
   var onPageChanged: (RemoteTelemetry.Page) -> Unit = {}
   var motionEnabled=false
     set(value) {field=value;aim.invalidate()}
@@ -53,8 +54,15 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   override val scanning get() = scansOnSelect && !disconnects
   override fun scanChanged() = showViewKey()
   private fun showViewKey() {
-    pageButton.text=if(scanning)tr("SCAN QR") else exitKeyShown(disconnects)
-    pageButton.leaves=disconnects;pageButton.scans=scanning
+    motionButton.practice=offersPractice
+    motionButton.text=if(offersPractice)tr("PRACTICE") else tr("MOTION")
+    pageButton.text=if(selectCloses)tr("BACK") else if(scanning)tr("SCAN QR") else exitKeyShown(disconnects)
+    pageButton.leave = when {
+      selectCloses -> ControllerKey.Leave.BACK
+      disconnects -> ControllerKey.Leave.DISCONNECT
+      else -> null
+    }
+    pageButton.scans=scanning
     invalidate();sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
   var onScan: () -> Unit = {}
@@ -136,11 +144,14 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     val safeTop=if(Build.VERSION.SDK_INT>=30)rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())?.top
       else if(Build.VERSION.SDK_INT>=28)rootWindowInsets?.displayCutout?.safeInsetTop else null
     val top=max(12f,(safeTop?:0)/density)
-    layout=RemoteLayout(canvasW,canvasH,fit.side,top,canvasW-fit.side,canvasH-fit.bottom,config)
+    layout=RemoteLayout(canvasW,canvasH,fit.side,top,canvasW-fit.side,canvasH-fit.bottom,config,if (selectCloses) scale else null)
   }
   override fun layoutParts() {
     // Config can change without a viewport change.
     laidOut()
+    aim.visibility = if (selectCloses) INVISIBLE else VISIBLE
+    motionButton.visibility = aim.visibility
+    screen.clipToOutline = !selectCloses
     val r=layout.aim.rect().apply { inset(7f,7f); mapping.mapRect(this) }
     place(aim,r.left.toInt(),r.top.toInt(),r.width().toInt(),r.height().toInt())
     for((part,box) in listOf(centerButton to layout.centerKey,menuButton to layout.menuKey,pageButton to layout.pageKey,motionButton to layout.motionKey)) {
@@ -185,7 +196,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       // The stick, as every controller draws it: a well moulded into the plastic.
       if(config.stick)Kit.recess(c,pen,Kit.circle(layout.rest.x,layout.rest.y,layout.stickRadius),palette.dpadRecess,1.2f)
       RemoteFacePaint.bezel(c,pen,glass.apply {inset(-7f,-7f)},palette.bezel)
-      RemoteFacePaint.bezel(c,pen,layout.aim.rect(),palette.bezel)
+      if (!selectCloses) RemoteFacePaint.bezel(c,pen,layout.aim.rect(),palette.bezel)
       val footer=layout.bottom-layout.deck.bottom
       val mid=if(layout.wide)layout.deck.centerX()else (layout.left+layout.right)/2
       pen.fillPath(c,Pen.glyphs("CONTROLLER+",Fonts.keycap(false),9f,mid,layout.bottom-16.5f,.45f),if(theme.mixed || "body" in theme.ownColours)theme.print else Colors.hex("#77716f"))
@@ -207,8 +218,10 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
     drawSprite(c,sprite("remote-fittings",RectF(0f,0f,canvasW,canvasH),0f) { cv,p -> paintBodyFittings(cv,p) })
     drawPressLight(c)
     drawScanRing(c)
-    val lamp=RectF(glass.right-4,glass.top+3,glass.right+1,glass.top+10)
-    Kit.lamp(c,pen,lamp,light.color,light!=ControllerPad.Light.OFF,false)
+    if (!selectCloses) {
+      val lamp=RectF(glass.right-4,glass.top+3,glass.right+1,glass.top+10)
+      Kit.lamp(c,pen,lamp,light.color,light!=ControllerPad.Light.OFF,false)
+    }
     key(c,layout.a,layout.aRadius,0)
     if(config.buttons==2) key(c,layout.b,layout.bRadius,1)
     if(config.stick) {
@@ -276,6 +289,7 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
   }
   private fun centerAim() {
     val result=onCenter()
+    if (selectCloses) return
     controls.axes[2]=0.0;controls.axes[3]=0.0;controls.motion=result?.motion
     updateCentre(result)
     telemetry.sample(result);receiving=result!=null
@@ -302,9 +316,9 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
         PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="center";centerPointer=id;centerFired=false;centerButton.isPressed=true;postDelayed(centerHold,500);return
       }
       layout.pageKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="page";pageBegan=disconnects;pageButton.isPressed=true;return}
-      layout.motionKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="motion";motionButton.isPressed=true;return}
+      !selectCloses && layout.motionKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="motion";motionButton.isPressed=true;return}
       layout.menuKey.contains(p) -> {PressFeedback.press(context,Haptics.Kind.SMALL);held[id]="menu";menuButton.isPressed=true;return}
-      !receiving && layout.aim.contains(p) && !held.containsValue("aim") -> held[id]="aim"
+      !selectCloses && !receiving && layout.aim.contains(p) && !held.containsValue("aim") -> held[id]="aim"
       else -> return // No touch begins on the body: palm rejection.
     }
     if(held[id] in listOf("a","b")) {
@@ -349,9 +363,9 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       "menu"->{menuButton.isPressed=false;if(!cancelled&&layout.menuKey.contains(p)){onMenu()}}
       "page"->{pageButton.isPressed=false;if(!cancelled&&layout.pageKey.contains(p)) when(exitKeyPress(pageBegan,disconnects)) {
         "leave"->{onDisconnect()}
-        "page"->{if(scanning)onScan() else nextPage()}
+        "page"->{if(selectCloses)onClosePractice() else if(scanning)onScan() else nextPage()}
       }}
-      "motion"->{motionButton.isPressed=false;if(!cancelled&&layout.motionKey.contains(p)){onMotion()}}
+      "motion"->{motionButton.isPressed=false;if(!cancelled&&layout.motionKey.contains(p)){if (offersPractice) onPractice() else onMotion()}}
     }
     updateButtons();emit()
   }
@@ -364,9 +378,15 @@ class RemoteSurface(context: Context) : DrawnSurface(context) {
       add(AccessItem(keyLegend(0).shownName,"face.south",box(layout.a,layout.aRadius)){tap(0)})
       if(config.buttons==2)add(AccessItem(keyLegend(1).shownName,"face.east",box(layout.b,layout.bRadius)){tap(1)})
       add(AccessItem(tr("Center heading"),"calibrate",layout.centerKey.rect()){recenter()})
+      if (selectCloses) {
+        add(AccessItem(tr("Back"),"remote.close",layout.pageKey.rect()){onClosePractice()})
+        add(AccessItem(tr("Menu"),"controller.options",layout.menuKey.rect()){onMenu()})
+        return@buildList
+      }
       if(scanning)add(AccessItem(tr("Scan QR code"),"remote.view",layout.pageKey.rect()){onScan()})
       else add(AccessItem(tr("View motion: {0}. Show next page",telemetry.page.shown),"remote.view",layout.pageKey.rect()){nextPage()})
-      add(AccessItem(if(receiving)tr("Motion on. Turn motion off") else tr("Motion. Turn on or retry motion"),"remote.motion.toggle",layout.motionKey.rect()){onMotion()})
+      if (offersPractice) add(AccessItem(tr("Practice"),"controller.practice",layout.motionKey.rect()){onPractice()})
+      else add(AccessItem(if(receiving)tr("Motion on. Turn motion off") else tr("Motion. Turn on or retry motion"),"remote.motion.toggle",layout.motionKey.rect()){onMotion()})
       add(AccessItem(tr("Menu"),"controller.options",layout.menuKey.rect()){onMenu()})
       val current=telemetry.current
       val details=if(current==null)aim.offText else when(telemetry.page) {

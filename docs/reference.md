@@ -43,7 +43,22 @@ On the first launch after updating from an older version, an existing Pro finish
 
 System Back closes an open LCD menu or settings first. While a game has a menu open, Back is the red back key: the game gets button 1 and decides what closes. It also leaves Practice or Bluetooth mode. With nothing open it leaves the app (predictive back on Android 13 and later).
 
-**Practice** on the home menu runs a small game for the chosen mode on the controller's own LCD, with no computer: the gamepad calls buttons to press, the wheel keeps a marker in a wandering lane while the dash calls the pedals, and the flight stick holds its aim in a drifting ring at the throttle asked for. It is stepped and drawn every display frame. SELECT (or Back) leaves, and joining a game takes over.
+### Practice
+
+Press the orange **PRACTICE** key before you join a game. Each kind of controller has four small pixel games:
+
+| Gamepad | Wheel | Flight | Remote |
+| --- | --- | --- | --- |
+| Gem Rush | Coast Run | Sky Rings | Stack Up |
+| Tiny Punch | Hill Hopper | Water Bomber | Marble Run |
+| Boom Buddy | Lawn King | Ace Patrol | Home Run |
+| Star Swarm | Tiny Drift | Moon Lander | Gone Fishing |
+
+Tap the left or right edge of the display to choose a game and the middle to play. The games show the signs and colors of your own buttons. **BACK** goes back to the games, and from there to the controller. Android's own Back does the same. Your best score in each game stays on the phone.
+
+![Tiny Punch on the gamepad, with a cross, circle, square and triangle on the round keys](images/tiny-punch.webp)
+
+The games are plain C in `app/src/main/cpp/pocket`, the same files as in the SDK. A game draws 192 x 128 pixels (160 x 144 on the Remote), 60 times a second.
 
 ### Versions and networks
 
@@ -89,7 +104,7 @@ Switching Crash reports or Usage data off removes the frame listener, discards a
 - **Wheel.** A leather flat-bottom rim with shift lights, brake and gas at the edges, a D-pad and A B X Y under the thumbs, and L and R at the ends of the dash. The gas stays where the thumb leaves it: slide it down to slow. The brake takes over while it is pressed, and the gas goes on from its level afterwards. The menu, START, a pause, a new round, a lost connection or another controller drops it to zero. With **Gas pedal** set to Returns it springs back, and the four buttons change sides with the D-pad. The dash row has MENU and SELECT on the left, START and CENTER on the right. Tilt the phone to steer. Straight ahead is level for the way the screen is turned; CENTER makes the way you hold the phone straight ahead and keeps it (pressed while level, it goes back to level). With **Steering** set to Drag, drag the rim instead; the hub straightens the wheel. Left stick X steers, RT is gas, LT is brake, L and R are LB and RB, the D-pad is buttons 12 to 15, and Select and Start are buttons 8 and 9.
 - **Flight.** An attitude instrument, a throttle lever that stays where it is left, a D-pad beside it, L and R at the ends of the dash, LINK, MAX and STALL lamps, and a guarded FIRE button with B X Y. Pulled below zero the lever brakes, and springs back to zero. The dash row has MENU and SELECT on the left, START and LEVEL on the right. Tilt the phone to roll, measured from the horizon, and pitch, measured from the way you held the phone at launch; LEVEL makes the current hold level. With **Flying** set to Drag, drag the instrument instead. The left stick rolls and pitches, the right stick Y and RT are throttle, LT is the brake, A is FIRE, L and R are LB and RB, the D-pad is buttons 12 to 15, and Select and Start are buttons 8 and 9.
 
-A game can put big buttons of its own on the wheel and the flight stick, one or two on each side, such as **DRIFT** beside the brake and **BOOST** beside the gas. The D-pad, the four buttons, L, R and SELECT are away then, the display is wider and START is a round red key. You don't have to aim: anywhere beside the pedal presses the big button there. A button that uses up a charge has a ring of lights that shows how much is left, and a mark where it starts to work. Up to that mark the lights are grey. When the game is gone, START says DISCONNECT.
+A game can put big buttons of its own on the wheel and the flight stick, one or two on each side, such as **DRIFT** beside the brake and **BOOST** beside the gas. The D-pad, the four buttons, L, R and SELECT are away then, the display is wider and START is a round key with a thin red line. You don't have to aim: anywhere beside the pedal presses the big button there. A button that uses up a charge has a thin red line around it that shows how much is left, and a small mark where it starts to work. Up to that mark the lights are grey. When the game is gone, START says DISCONNECT.
 
 When a game opens a menu, the phone shows the same list. The arrows move, the green check key picks, the red back key goes back, and a tap picks a row. MENU is still the phone's own menu. On a gamepad connected to the phone, the arrows or the left stick move, the bottom button picks and the right one goes back. The game hears nothing else from it until the list closes.
 

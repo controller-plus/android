@@ -71,7 +71,17 @@ internal class ComputerWay(context: Context) : View(context) {
     fun area(x: Float, y: Float, bw: Float, bh: Float) = RectF(ox + x * u, oy + y * u, ox + (x + bw) * u, oy + (y + bh) * u)
     fun box(x: Int, y: Int, bw: Int, bh: Int, a: Float = 1f) { paint.color = Colors.alpha(ink, a); c.drawRect(area(x.toFloat(), y.toFloat(), bw.toFloat(), bh.toFloat()), paint) }
     fun frame(x: Int, y: Int, bw: Int, bh: Int, t: Int) { box(x + t, y, bw - 2 * t, t); box(x + t, y + bh - t, bw - 2 * t, t); box(x, y + t, t, bh - 2 * t); box(x + bw - t, y + t, t, bh - 2 * t) }
-    fun words(value: String, x: Int, y: Int, bw: Int, size: Float) = Pix.text(c, L10n.upper(value), area(x.toFloat(), y.toFloat(), bw.toFloat(), size * 1.5f), size * u, ink, false, d, Paint.Align.CENTER)
+    fun words(value: String, x: Int, y: Int, bw: Int, size: Float) {
+      val room = area(x.toFloat(), y.toFloat(), bw.toFloat(), size * 1.5f)
+      val line = L10n.upper(value)
+      type.typeface = Fonts.pixel(true)
+      type.textSize = size * u
+      if (L10n.tag != "en") type.textSize *= min(1f, room.width() / type.measureText(line))
+      val fm = type.fontMetrics
+      c.save(); c.clipRect(room)
+      c.drawText(L10n.line(line), room.centerX(), room.centerY() - (fm.ascent + fm.descent) / 2, type)
+      c.restore()
+    }
     // Wrapped in its box, and smaller where a language says it with more letters.
     fun step(value: String, x: Float, y: Float, bw: Float, bh: Float, size: Float, least: Float) {
       type.typeface = Fonts.pixel(true)

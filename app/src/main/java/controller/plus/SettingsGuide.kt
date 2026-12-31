@@ -5,7 +5,6 @@ object SettingsGuide {
     data class Section(val title: String, val items: List<Pair<String, String>>)
     val sections = listOf(
       Section("The ways out", listOf(
-        "End practice" to "Stops the practice game. While you practise, the SELECT key turns red and reads CLOSE: press it to leave.",
         "Disconnect" to "Leaves the game or computer you are connected to and goes back to the pairing screen.",
         "Scan a code" to "Opens the camera to join a game or computer by its QR code. Scanning a new code leaves the current one.",
       )),

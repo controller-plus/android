@@ -187,7 +187,7 @@ internal class ProKey(context: Context, label: String, val gold: Boolean = false
     val cx = face.centerX(); val cy = face.centerY(); val s = min(face.width(), face.height()) * .2f
     val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
     when (g) {
-      "close" -> { c.drawLine(cx - s, cy - s, cx + s, cy + s, paint); c.drawLine(cx + s, cy - s, cx - s, cy + s, paint) }
+      "close" -> c.drawPath(Kit.leavePath(cx, cy, s, disconnects = false), paint)
       else -> {
         val dir = if ((g == "next") != rtl) 1f else -1f
         val p = Path().apply { moveTo(cx - dir * s * .5f, cy - s); lineTo(cx + dir * s * .5f, cy); lineTo(cx - dir * s * .5f, cy + s) }

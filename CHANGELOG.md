@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1 (2026-12-31)
+
+- **Practice on your phone.** Press the orange **PRACTICE** key to play small pixel games on the gamepad, the wheel, the flight stick or the Remote. Each has four of its own. You need no computer and no internet connection. On the gamepad, the key is the cartridge between L and R.
+- Tap either edge of the display to choose a game, and the middle to play. Your best score in each game stays on this device. **BACK** goes back to the games. Press it again to go back to Scan QR code.
+- **The games show your own buttons,** with their sign and their color. With PlayStation shapes, Tiny Punch asks for a cross and a circle.
+- **New big keys for racing and flying.** DRIFT, BOOST, FIRE and START have knurled steel rings and curved caps that sink when you press them. A thin red line shows how much BOOST you have and when it is ready.
+- **DISCONNECT** has a power sign, and pages close with an arrow. On a controller, X is a button.
+- The menu is shorter. Practice has its own key, and the row "Play computer games" is gone.
+
 ## 2.1.1 (2026-12-30)
 
 - **Big buttons for racing and flying.** A game can now put one or two large buttons beside the pedals. The arrows and the small buttons make room for them. In [Car Demo](https://controller.plus/play#game=car-demo), **DRIFT** is next to the brake and **BOOST** is next to the gas. The lights around BOOST show how much you have left, and they turn blue once there is enough.

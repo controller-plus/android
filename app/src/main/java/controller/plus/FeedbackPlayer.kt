@@ -41,6 +41,46 @@ class FeedbackPlayer(private val context:Context) {
   pool.setOnLoadCompleteListener{_,sample,status->if(status==0)loaded.add(sample)}
   executor.execute{for(name in builtin.keys()){val spec=builtin.getJSONObject(name).getJSONObject("sound");try{val data=context.assets.open("feedback/"+spec.getString("file")).use{it.readBytes()};if(wav(data)&&hash(data)==spec.getString("sha256")){val target=File(folder,"builtin-"+spec.getString("sha256")+".wav");target.writeBytes(data);handler.post{loadSample("builtin:"+name,target,data.size)}}}catch(_:Exception){}}}
  }
+ // SoundPool needs a file descriptor only while loading. Keep the generated samples in
+ // the same pool as game feedback, without adding them to the downloaded catalog.
+ private var practiceIds = IntArray(0)
+ private val practiceStreams = IntArray(4)
+ private var voice = 0
+ internal fun preparePractice() {
+   if (disposed || practiceIds.isNotEmpty()) return
+   val count = Pocket.soundCount()
+   practiceIds = IntArray(count)
+   executor.execute {
+     val data = java.nio.ByteBuffer.allocateDirect(KeyWaveform.RATE * 4).order(java.nio.ByteOrder.nativeOrder())
+     for (id in 0 until count) {
+       if (disposed) break
+       val size = Pocket.sound(id, data, KeyWaveform.RATE)
+       val samples = FloatArray(size)
+       data.asFloatBuffer().get(samples)
+       runCatching {
+         val file = File.createTempFile("practice", ".wav", context.cacheDir)
+         try {
+           file.writeBytes(KeyWaveform.wav(samples))
+           val sample = pool.load(file.path, 1)
+           handler.post { if (!disposed) practiceIds[id] = sample }
+         } finally { file.delete() }
+       }
+     }
+   }
+ }
+ internal fun practiceSound(id: Int) {
+   if (disposed || !sound) return
+   val sample = practiceIds.getOrNull(id) ?: return
+   if (sample in loaded) {
+     practiceStreams[voice] = pool.play(sample, 1f, 1f, 1, 0, 1f)
+     voice = (voice + 1) % practiceStreams.size
+   }
+ }
+ private val impacts by lazy { arrayOf(VibrationEffect.createOneShot(14, 70),
+   VibrationEffect.createOneShot(28, 155), VibrationEffect.createOneShot(52, 255)) }
+ internal fun practiceBuzz(strength: Int) {
+   if (!disposed && vibration && vibrator.hasVibrator()) impacts.getOrNull(strength - 1)?.let { vibrator.vibrate(it) }
+ }
  private fun loadSample(key:String,file:File,bytes:Int){
   if(disposed||samples.containsKey(key))return
   var total=samples.values.sumOf{it.bytes};val now=SystemClock.elapsedRealtime()
@@ -51,7 +91,7 @@ class FeedbackPlayer(private val context:Context) {
  private val base=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).callTimeout(5,TimeUnit.SECONDS).build()
  fun connect(pairing:Pairing){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{connect(pairing)};return};if(disposed)return;warnings.reset();pendingCatalog?.let{handler.removeCallbacks(it)};pendingCatalog=null;cancelDownloads();stop();catalog=emptyMap();catalogAt=Long.MIN_VALUE/2;origin=URI(pairing.endpoint.replaceFirst("ws","http")).let{URI(it.scheme,null,it.host,it.port,"/",null,null)};pin=pairing.fingerprint;scope=pairing.room;active=true}
  fun setActive(value:Boolean){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{setActive(value)};return};if(disposed&&value)return;active=value;stop();if(value)catalog.values.forEach{queueLoad(it)}else cancelDownloads()}
- fun stop(channel:String="all"){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{stop(channel)};return};if(channel!="vibration"){streams.forEach{pool.stop(it)};streams.clear()};if(channel!="sound"){rumbleGate.clear();vibrator.cancel()}}
+ fun stop(channel:String="all"){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{stop(channel)};return};if(channel!="vibration"){streams.forEach{pool.stop(it)};streams.clear();practiceStreams.forEach{if(it!=0)pool.stop(it)};practiceStreams.fill(0)};if(channel!="sound"){rumbleGate.clear();vibrator.cancel()}}
  fun clearCache(){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{clearCache()};return};cancelDownloads();stop();for(key in samples.keys.filter{!it.startsWith("builtin:")}){samples.remove(key)?.let{pool.unload(it.id);loaded.remove(it.id)}};folder.listFiles()?.filter{!it.name.startsWith("builtin-")}?.forEach{it.delete()}}
  fun close(){if(Looper.myLooper()!=Looper.getMainLooper()){handler.post{close()};return};pendingCatalog?.let{handler.removeCallbacks(it)};disposed=true;cancelDownloads();setActive(false);executor.shutdownNow();handler.removeCallbacksAndMessages(null);pool.release()}
  private fun id(s:String)=s.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"))

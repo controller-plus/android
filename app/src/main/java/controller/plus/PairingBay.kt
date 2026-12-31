@@ -17,6 +17,29 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
   }
 
   var onScan: () -> Unit = {}
+  var onPractice: () -> Unit = {}
+  private var hint = false
+  var offersPractice = false
+    set(value) {
+      if (value == field) return
+      field = value
+      touched()
+    }
+  private val alternate = object : Runnable {
+    override fun run() {
+      if (!active || mode != Mode.Pair || !offersPractice) return
+      hint = !hint
+      refresh()
+      screen.postDelayed(this, 4000)
+    }
+  }
+
+  fun touched(held: Boolean = false) {
+    screen.removeCallbacks(alternate)
+    if (held) return
+    if (hint) { hint = false; refresh() }
+    if (active && mode == Mode.Pair && offersPractice) screen.postDelayed(alternate, 6000)
+  }
   var onLeave: () -> Unit = {}
   /** How many computers this phone remembers. */
   var computers = 0
@@ -34,7 +57,7 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
     if (screen === next) return
     clear()
     screen = next
-    if (active) refresh()
+    if (active) { refresh(); touched() }
   }
 
   fun show(next: Mode) {
@@ -49,10 +72,12 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
 
   fun setMode(next: Mode) {
     mode = next
-    if (active) refresh()
+    if (active) { refresh(); touched() }
   }
 
   private fun clear() {
+    screen.removeCallbacks(alternate)
+    hint = false
     if (shown != null && screen.prompt === shown) screen.prompt = null
     shown = null
   }
@@ -61,7 +86,8 @@ class PairingBay(private val context: Context, private var screen: LCDScreen) {
   fun refresh() {
     if (!active) return
     val next = when (val current = mode) {
-      Mode.Pair -> LCDPrompt(tr("Scan QR code"), if (Newcomer.here) Newcomer.home() else tr("on your game or computer"), lastComputer?.let { tr("play on {0}", it) } ?: "",
+      Mode.Pair -> if (hint && offersPractice) LCDPrompt(tr("NO COMPUTER HERE?"), tr("PRESS PRACTICE"), pointsAtPracticeKey = true) { onPractice() }
+      else LCDPrompt(tr("Scan QR code"), if (Newcomer.here) Newcomer.home() else tr("on your game or computer"), lastComputer?.let { tr("play on {0}", it) } ?: "",
         footerKey = lastComputer != null, pointsAtScanKey = true,
         footerParts = lastComputer?.let { L10n.formatParts("play on {0}", arrayOf(L10n.Name(it))) }) { onScan() }
       is Mode.Waiting -> LCDPrompt(current.game, tr("Waiting for the game"), tr("Tap here to leave"), titleIsName = current.isName) { onLeave() }

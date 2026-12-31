@@ -15,8 +15,10 @@ import kotlin.math.*
 class ControllerKey(context: Context, label: String, private val accent: Int = Colors.hex("#514c59")) : Button(context) {
   private val d = resources.displayMetrics.density
   internal var remoteFace=false
-  /** The Remote's way out of a room whose game is gone: red while it reads DISCONNECT. */
-  internal var leaves=false
+  internal var practice=false
+    set(value) {if (value != field) { field=value; invalidate() }}
+  internal enum class Leave { BACK, DISCONNECT }
+  internal var leave: Leave? = null
     set(value) {if(field!=value){field=value;invalidate()}}
   /** The Remote's SCAN QR before a game: lime, as SELECT is on the other controllers. */
   internal var scans=false
@@ -66,7 +68,7 @@ class ControllerKey(context: Context, label: String, private val accent: Int = C
   }
   override fun onDraw(c:Canvas) {
     if(remoteFace) {
-      c.save();c.scale(d,d);c.translate(3f,3f);RemoteFacePaint.pill(c,width/d-6,height/d-9,text.toString(),isSelected,isPressed,leaves,scans);c.restore();return
+      c.save();c.scale(d,d);c.translate(3f,3f);RemoteFacePaint.pill(c,width/d-6,height/d-9,text.toString(),isSelected,isPressed,leave,scans,practice);c.restore();return
     }
     val pen=Pen(Matrix().apply {setScale(d,d)},d)
     val w=width/d; val h=height/d

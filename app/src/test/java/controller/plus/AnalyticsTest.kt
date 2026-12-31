@@ -62,6 +62,9 @@ class AnalyticsTest {
     // Debug entry points count only in debug builds (release cannot receive them).
     assertTrue(CaptureRun.of(debug = true, extras = setOf("join"), testLab = null, monkey = false, harness = false))
     assertFalse(CaptureRun.of(debug = false, extras = setOf("join"), testLab = null, monkey = false, harness = false))
+    for (key in listOf("practice", "practice-game", "practice-bot", "practice-result")) {
+      assertTrue(CaptureRun.of(debug = true, extras = setOf(key), testLab = null, monkey = false, harness = false))
+    }
     // Pictures of a game's own buttons and its open list, without a game.
     assertTrue(CaptureRun.of(debug = true, extras = setOf("mode", "demo"), testLab = null, monkey = false, harness = false))
     assertTrue(CaptureRun.of(debug = true, extras = setOf("demo"), testLab = null, monkey = false, harness = false))

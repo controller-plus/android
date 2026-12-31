@@ -217,34 +217,20 @@ object Kit {
     return Path().apply { moveTo(tip.x, tip.y); lineTo(a.x, a.y); lineTo(b.x, b.y); close() }
   }
 
-  /** The yellow and black guard round FIRE, from [inner] to [out] units from its middle. */
-  fun hazardRing(c: Canvas, pen: Pen, x: Float, y: Float, inner: Float, out: Float) {
-    val lip = Path().apply {
-      addCircle(x, y, out, Path.Direction.CW)
-      addCircle(x, y, inner, Path.Direction.CW)
-      fillType = Path.FillType.EVEN_ODD
-    }
-    c.save()
-    c.clipPath(pen.dev(lip))
-    for (k in 0 until 24) {
-      val wedge = Path().apply {
-        moveTo(x, y)
-        arcTo(RectF(x - out - 4, y - out - 4, x + out + 4, y + out + 4), k * 15f, 15f, false)
-        close()
-      }
-      pen.fillPath(c, wedge, Colors.alpha(if (k % 2 == 0) Colors.hex("#f2c230") else Colors.hex("#141418"), 0.85f))
-    }
-    c.restore()
-  }
-
   /** L and R on the wheel and the flight stick: a metal key at each end of the dash, under the
    *  index fingers, where the gamepad has its shoulder keys. [mark] paints beside the letter, in the
    *  colour and about the point it is given. */
-  fun endKey(c: Canvas, pen: Pen, r: RectF, left: Boolean, down: Boolean, theme: PadTheme, mark: (Int, P) -> Unit) {
+  fun endKey(c: Canvas, pen: Pen, r: RectF, left: Boolean, down: Boolean, theme: PadTheme, practice: Boolean = false, mark: (Int, P) -> Unit) {
     c.save()
     if (down) c.translate(0f, 2 * pen.s)
     val path = rect(r, 15f)
     pen.drop(c, path, 0f, if (down) 1f else 4f, if (down) 2f else 6f, Colors.alpha(Color.BLACK, 0.6f))
+    if (practice) {
+      rubber(c, pen, path, PracticeKey.orange, down, inWell = true)
+      PracticeKey.face(c, pen, r.centerX(), r.centerY(), r.width(), r.height())
+      c.restore()
+      return
+    }
     metal(c, pen, path, if (theme.controlFX == PadTheme.FX.NONE) Colors.hex("#33333b") else Colors.mix(theme.bumper, Color.BLACK, 0.3f), 0f)
     if (down) heldLight(c, pen, path, theme.bumper)
     // A short key (the narrowest screens) keeps the letter and its mark the same share apart.
@@ -336,13 +322,27 @@ object Kit {
     return 0.3f + 0.7f * (1f - cos(PI.toFloat() * q)) / 2f
   }
 
-  fun closeMark(c: Canvas, pen: Pen, at: P, size: Float, down: Boolean, width: Float = 3f) {
-    val y = at.y + if (down) 1 else 0
-    val mark = Path().apply {
-      moveTo(at.x - size, y - size); lineTo(at.x + size, y + size)
-      moveTo(at.x + size, y - size); lineTo(at.x - size, y + size)
+  /** BACK turns around. DISCONNECT has a break at the top of its power ring. */
+  internal fun leavePath(x: Float, y: Float, s: Float, disconnects: Boolean) = Path().apply {
+    if (disconnects) {
+      addArc(-.88f, -.8f, .88f, .96f, -48.6f, 277.2f)
+      moveTo(0f, -1f)
+      lineTo(0f, -.12f)
+    } else {
+      moveTo(-.4f, -.95f)
+      lineTo(-.95f, -.4f)
+      lineTo(-.4f, .15f)
+      moveTo(-.95f, -.4f)
+      lineTo(.4f, -.4f)
+      arcTo(-.18f, -.4f, .98f, .76f, -90f, 180f, false)
+      lineTo(-.25f, .76f)
     }
-    pen.stroke(c, mark, Colors.alpha(Color.WHITE, 0.95f), width)
+    transform(Matrix().apply { setScale(s, s); postTranslate(x, y) })
+  }
+
+  fun leaveMark(c: Canvas, pen: Pen, at: P, size: Float, disconnects: Boolean, down: Boolean) {
+    val mark = leavePath(at.x, at.y + if (down) 1 else 0, size, disconnects)
+    pen.stroke(c, mark, Colors.alpha(Color.WHITE, .95f), size * .42f)
   }
 
   fun circuit(c: Canvas, pen: Pen, path: Path) {
@@ -491,10 +491,8 @@ object Kit {
     pen.fillEvenOdd(c, gear, color)
   }
 
-  /** A glossy face key with its letter optically centred (the pad's buttons, anywhere). A game's word
-   *  is as large as [wordSize] says, or as large as such a key usually prints one, and never wider than
-   *  the cap. */
-  fun faceKey(c: Canvas, pen: Pen, cx: Float, cy: Float, r: Float, color: Int, legend: FaceLegend, labelColor: Int, down: Boolean, neon: Boolean, mixed: Boolean = false, rim: Int? = null, legendHidden: Boolean = false, fitTo: String? = null, wordSize: Float? = null) {
+  /** A glossy face key with its letter optically centred (the pad's buttons, anywhere). */
+  fun faceKey(c: Canvas, pen: Pen, cx: Float, cy: Float, r: Float, color: Int, legend: FaceLegend, labelColor: Int, down: Boolean, neon: Boolean, mixed: Boolean = false, rim: Int? = null, legendHidden: Boolean = false) {
     val circle = circle(cx, cy, r)
     pen.drop(c, circle, 0f, if (down) 1f else 6f, if (down) 2f else 8f, Colors.alpha(Color.BLACK, 0.55f))
     c.save()
@@ -516,14 +514,11 @@ object Kit {
     if (down) heldLight(c, pen, circle, color)
     if (legendHidden) { c.restore(); return }
     val ink = Colors.alpha(if (neon) Color.WHITE else labelColor, if(mixed)1f else 0.94f)
-    // A game's word. FIRE is the app's own and keeps its size in every language.
     val word = legend.text.orEmpty(); val font = Fonts.rounded(800)
-    val size = if (legend.isWord && fitTo == null) wordSize ?: (r * if (legend.letters > 4) .5f else .62f) else r * if (fitTo != null || legend.letters > 1) .62f else 1.02f
+    val size = r * when { legend.letters > 4 -> .5f; legend.letters > 1 -> .62f; else -> 1.02f }
     if (legend.shape == null && Pen.hasPictures(word)) { pen.pictured(c, word, font, size, cx, cy, r * 1.65f, ink); c.restore(); return }
     // A shape takes a single letter's place, at that letter's size and stem weight.
     val letter = legend.shape?.let { FaceShapePaths.outline(it, cx, cy, font, r * 1.02f) }
-      // A translated word (FIRE) shrinks to the English word's ink, so it stays inside the cap.
-      ?: fitTo?.let { Pen.glyphsFit(word, it, font, size, cx, cy) }
       ?: Pen.keyName(word, font, size, cx, cy, r)
     if (neon) pen.fillGlow(c, letter, ink, color, 6f) else pen.fillPath(c, letter, ink)
     if(!mixed)pen.inner(c, letter, 0f, 1.2f, 1f, Colors.alpha(Color.BLACK, 0.35f))
@@ -655,7 +650,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       FinishPaint.shell(c, shell, theme, width.toFloat(), height.toFloat(), now(), density, mapping, canvasW)
     }
     c.restoreToCount(pass)
-    if (effectsOn && isShown) postInvalidateOnAnimation()
+    if (!selectCloses && effectsOn && isShown) postInvalidateOnAnimation()
   }
   /**
    * A press's pixel bits, as the gamepad's press light: over the deck, the plates and the pedals,
@@ -678,7 +673,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
    * (Kaan, 18 Dec 2026: keys that look like a real controller's): each 60 x 24 pill key at [pills]
    * and round key of radius [r] at [rounds] sits in a shallow well 3 units larger all round, and
    * each of [names] is printed flat at its centre in the finish's print colour, in the gamepad's
-   * name font (CLOSE and DISCONNECT too: their key turns red); ENTER CODE and DISCONNECT smaller for room. The keys
+   * name font (BACK and DISCONNECT too: their key turns red); ENTER CODE and DISCONNECT smaller for room. The keys
    * themselves are drawn over this ([Kit.rubber] inWell).
    */
   protected fun paintDashKeys(c: Canvas, pen: Pen, pills: List<P>, rounds: List<P>, r: Float, names: List<Pair<String, P>>) {
@@ -687,11 +682,11 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     for (at in rounds) recess(c, pen, Kit.circle(at.x, at.y, r + 3), well, 0.6f)
     for ((word, at) in names) {
       val size = if (word == "DISCONNECT" || word == "ENTER CODE") 9f else 11f
-      // Every name in the print colour: CLOSE's and DISCONNECT's key turns red, and red print could
+      // Every name in the print colour: BACK's and DISCONNECT's key turns red, and red print could
       // not be read on dark and mid-tone finishes.
       // Every name prints in the phone's language, as on iPhone; [word] stays the English slot.
       val shown = when (word) {
-        "SELECT" -> tr("SELECT"); "START" -> tr("START"); "MENU" -> tr("MENU"); "DISCONNECT" -> tr("DISCONNECT"); "CLOSE" -> tr("CLOSE"); "SCAN QR" -> tr("SCAN QR"); "ENTER CODE" -> tr("ENTER CODE")
+        "SELECT" -> tr("SELECT"); "START" -> tr("START"); "MENU" -> tr("MENU"); "DISCONNECT" -> tr("DISCONNECT"); "BACK" -> tr("BACK"); "SCAN QR" -> tr("SCAN QR"); "ENTER CODE" -> tr("ENTER CODE")
         "CENTER" -> tr("CENTER"); "LEVEL" -> tr("LEVEL"); else -> word
       }
       pen.fillPath(c, Pen.glyphsFit(L10n.upper(shown), word, Fonts.rounded(700), size, at.x, at.y, tracking = 0.5f, slot = "SELECT"), theme.print)
@@ -710,9 +705,12 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   var instruments = GamepadInstruments.NONE
     set(value) {
       if (field == value) return
-      val charged = field.charge != value.charge
-      field = value; showLines(); instrumentsChanged(); invalidate()
-      if (charged) bigParts.forEach { it.invalidate() }
+      val previous = field
+      field = value
+      if (previous.lcd != value.lcd || previous.charge?.keys != value.charge?.keys) showLines()
+      if (previous.charge != value.charge) bigParts.forEach { it.sync() }
+      if (previous.attitude != value.attitude) instrumentsChanged()
+      if (previous.rpm != value.rpm || previous.shift != value.shift || previous.stall != value.stall) invalidate()
     }
   protected open fun instrumentsChanged() {}
   private fun showLines() { screen.gameLines = DashReadout.beside(cockpit, instruments.charge, instruments.lcd) }
@@ -727,7 +725,9 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       field = value
       bigDown.clear()
       bigParts.forEach { parts.remove(it); removeView(it) }
-      bigParts = value?.all.orEmpty().indices.map { BigKeyPart(it) }
+      bigParts = value?.all.orEmpty().mapIndexed { i, button ->
+        BigKeyPart("big:$i", CockpitCap.of(button.look), button, { i in bigDown }, { FaceLegend.text(button.label) })
+      }
       bigParts.forEach { addPart(it) }
       screen.dash = value != null
       showLines()
@@ -736,6 +736,18 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       letGo()
       sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
+  // A tilt sample can arrive every display frame. Local play consumes it synchronously.
+  private val practiceSample = Controls()
+  protected fun inputSample(): Controls {
+    if (!selectCloses) return Controls()
+    practiceSample.buttons.fill(0.0)
+    return practiceSample
+  }
+
+  /** In a small game on the phone the game's own charge moves the line, not a connected game's reading. */
+  var practiceCharge: Map<Int, Double>? = null
+    set(value) { if (field != value) { field = value; bigParts.forEach { it.sync() } } }
+
   /** The ones held now, by their place in [SurfaceLayout.big]. */
   protected val bigDown = sortedSetOf<Int>()
   private var bigParts = emptyList<BigKeyPart>()
@@ -746,137 +758,180 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   protected fun pressBig(i: Int) {
     bigDown.add(i)
     PressFeedback.press(context, Haptics.Kind.BUTTON)
-    pixelBurst(geometry.big[i].center, bigColor(geometry.big[i].button))
   }
   protected fun releaseBig(i: Int) { if (bigDown.remove(i)) haptics.play(Haptics.Kind.RELEASE) }
   /** Puts finger [id] on [t] at [p]. */
   internal open fun press(id: Int, t: SurfaceTarget, p: P) {}
-  /** A button's light, and the cap of one without a look of its own. */
-  private fun bigColor(button: CockpitButton) = when (button.look) {
-    CockpitButton.Look.TIRE -> Colors.hex("#ff6a5c")
-    CockpitButton.Look.BOOST -> Colors.hex("#38b6ff")
-    CockpitButton.Look.FIRE -> Colors.hex("#d93a3f")
-    CockpitButton.Look.PLAIN -> if (button.index < 4) theme.buttons[colourPosition(button.index)] else theme.bumper
-  }
   internal fun bigItems(id: String) = geometry.big.mapIndexed { i, key -> keyItem(FaceLegend.text(key.button.label).spokenName, "$id.button${key.button.index}", key.rect.rect(), SurfaceTarget.Big(i)) }
 
-  /** Where the thumbs rest: a dished well under each big button, FIRE's with its yellow and black guard. */
-  protected fun paintBigWells(c: Canvas, pen: Pen) {
-    for (key in geometry.big) {
-      val well = Kit.circle(key.x, key.y, key.r)
-      if (key.button.look != CockpitButton.Look.FIRE) { recess(c, pen, well, theme.dpadRecess, 1.2f); continue }
-      recess(c, pen, well, Colors.shade(theme.dish, -0.1f), 1.4f)
-      Kit.hazardRing(c, pen, key.x, key.y, key.r * (FIRE_CAP + (1 - FIRE_CAP) * .38f), key.r)
-    }
-  }
-  /** The well of START as an engine key. */
-  protected fun paintEngineWell(c: Canvas, pen: Pen) =
-    recess(c, pen, Kit.circle(geometry.start.x, geometry.start.y, SurfaceLayout.ENGINE_RADIUS + 4), theme.dpadRecess, 0.9f)
-  protected fun drawEngineKey(c: Canvas, down: Boolean) {
-    val r = SurfaceLayout.ENGINE_RADIUS; val at = geometry.start; val missing = selectDisconnects
-    drawSprite(c, sprite("engine:$down:$missing", RectF(at.x - r, at.y - r, at.x + r, at.y + r), 14f) { cv, pen -> CockpitPaint.engineKey(cv, pen, at, down, missing) })
-  }
-  /** A button in the player's own finish (`plain`), and FIRE, which is red in every finish. */
-  private fun paintCapKey(c: Canvas, pen: Pen, key: BigKey, down: Boolean) {
-    val fire = key.button.look == CockpitButton.Look.FIRE; val label = key.button.label
-    val r = key.r * if (fire) FIRE_CAP else PLAIN_CAP
-    val pos = if (!fire && key.button.index < 4) colourPosition(key.button.index) else null
-    val cap = bigColor(key.button); val legend = FaceLegend.text(label)
-    Kit.faceKey(c, pen, key.x, key.y, r, cap, legend, if (fire) Color.WHITE else pos?.let { theme.labels[it] } ?: LookContrast.capInk(cap, theme.dpadRecess), down,
-      !fire && theme.controlFX == PadTheme.FX.NEON && !theme.mixed, !fire && theme.mixed, pos?.let { theme.buttonRims[it] }, legendsHidden, wordSize = r * min(.62f, 2.5f / legend.letters))
+  protected fun practiceShells(): List<Path> = geometry.pods.map { Kit.rect(it.rect(), 30f) } +
+    Kit.rect(geometry.bezel.rect(), 16f)
+
+  protected fun paintPracticeRow(c: Canvas, pen: Pen) {
+    val keys = listOf(geometry.menu, geometry.center, geometry.start, geometry.select)
+    val words = listOf("MENU", if (mode == ControllerMode.WHEEL) "CENTER" else "LEVEL", "START", "BACK")
+    paintDashKeys(c, pen, emptyList(), keys, 20f, words.mapIndexed { i, word -> word to P(keys[i].x, keys[i].y + 32) })
   }
 
-  /**
-   * One big button on a render node of its own: while its wheel turns, nothing else is drawn again, and
-   * what turns, burns or smokes is a picture that is only moved. A phone that removes animations keeps
-   * the wheel still.
-   */
-  private inner class BigKeyPart(private val i: Int) : View(context) {
-    /** How far the wheel has turned, in degrees, and how fast it turns, in degrees a second. */
-    private var angle = 0.0
-    private var speed = 0.0
-    private var spunAt = 0L
-    /** Its fire was on in the last picture. */
-    private var burning = false
-    private val lights = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private var lightsOf: Bitmap? = null
+  protected fun drawPracticeRow(c: Canvas, start: Boolean, close: Boolean) {
+    fun cap(at: P, down: Boolean, red: Boolean) {
+      drawSprite(c, sprite("practice:$red:$down", RectF(at.x - 24, at.y - 24, at.x + 24, at.y + 24), 6f) { cv, pen ->
+        Kit.rubber(cv, pen, Kit.circle(at.x, at.y, 20f), if (red) Colors.hex("#d93a3f") else theme.rubber, down, inWell = true)
+        if (red) Kit.leaveMark(cv, pen, at, 9f, disconnects = false, down = down)
+      })
+    }
+    cap(geometry.start, start, false)
+    cap(geometry.select, close, true)
+  }
+
+  protected fun paintKeyWell(c: Canvas, pen: Pen, at: P, r: Float) {
+    CockpitPaint(c, pen, at, r).well(theme.dpadRecess) { cv, _ -> paintBodyShells(cv, pen) }
+  }
+
+  protected fun paintBigWells(c: Canvas, pen: Pen) {
+    for (key in geometry.big) paintKeyWell(c, pen, key.center, key.r)
+  }
+
+  protected fun paintEngineWell(c: Canvas, pen: Pen) = paintKeyWell(c, pen, geometry.start, CockpitPaint.ENGINE)
+
+  private var engine: BigKeyPart? = null
+  private var regularFire: BigKeyPart? = null
+
+  protected fun addEngineKey(pressed: () -> Boolean) {
+    engine = BigKeyPart("engine", CockpitCap.START, null, pressed) {
+      FaceLegend.text(L10n.upper(if (selectDisconnects) tr("DISCONNECT") else tr("START")))
+    }.also { addPart(it) }
+  }
+
+  protected fun addFireKey(pressed: () -> Boolean, label: () -> FaceLegend) {
+    regularFire = BigKeyPart("fire", CockpitCap.FIRE, null, pressed, label).also { addPart(it) }
+  }
+
+  /** A key has its own render node. Travel only transforms cached pictures. Charge only changes
+   *  the sweep through the luminous track, with a separate picture for each lighting state. */
+  private inner class BigKeyPart(
+    private val name: String, private val cap: CockpitCap, private val button: CockpitButton?,
+    private val pressed: () -> Boolean, private val label: () -> FaceLegend
+  ) : View(context) {
+    private val motion = CockpitMotion()
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var ring: Sprite? = null
+    private var track: Sprite? = null
+    private var light: Sprite? = null
+    private var face: Sprite? = null
+    private lateinit var at: P
+    private var radius = 0f
+    private var unit = 0f
+    private val bounds = RectF()
+    private val faceBounds = RectF()
+    private var drawn = false
+
+    fun placeKey(center: P, r: Float, show: Boolean = true) {
+      visibility = if (show) VISIBLE else GONE
+      if (!show) {
+        drawn = false
+        return
+      }
+      at = center
+      radius = r
+      unit = scale * r / 100
+      val reach = 1.04f * r
+      bounds.set(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
+      val edge = (cap.radius + 6f) * r / 100
+      faceBounds.set(at.x - edge, at.y - edge, at.x + edge, at.y + edge)
+      val box = RectF(bounds).also { mapping.mapRect(it) }
+      val x = floor(box.left).toInt()
+      val y = floor(box.top).toInt()
+      place(this, x, y, ceil(box.right).toInt() - x, ceil(box.bottom).toInt() - y)
+      sync()
+    }
+
+    /** Update the latch on each input, even if a release or an empty level falls between frames. */
+    fun sync() {
+      if (visibility != VISIBLE) return
+      val down = pressed()
+      val charge = if (cap == CockpitCap.BOOST && button != null) (practiceCharge ?: instruments.charge)?.get(button.index) else null
+      if (drawn && down == motion.down && charge == motion.charge) return
+      val changed = down != motion.down || (charge == null) != (motion.charge == null)
+      val lit = motion.lit
+      motion.set(button, down, charge, now(), drawn && ValueAnimator.areAnimatorsEnabled())
+      if (changed || lit != motion.lit) clearPictures() else invalidate()
+    }
+
+    fun clearPictures() {
+      ring = null
+      track = null
+      face = null
+      light = null
+      arc.shader = null
+      invalidate()
+    }
+
+    private fun picture(part: String, area: RectF = bounds, paint: CockpitPaint.() -> Unit) =
+      sprite("$name:$part", area, 1f) { cv, pen -> CockpitPaint(cv, pen, at, radius).paint() }
+
+    /** Keep references to this state so a frame of travel does no bitmap lookup or allocation. */
+    private fun pictures() {
+      val down = motion.down
+      val boost = cap == CockpitCap.BOOST
+      val active = if (boost) motion.burning else down
+      val on = motion.lit
+      val needs = if (motion.charge != null && button != null) button.needs.toFloat() else 0f
+      ring = picture("collar:$needs") { collar(cap, needs) }
+      if (boost) {
+        track = picture("arc:$on:$active") { chargeArc(on, active) }
+        track?.let {
+          arc.shader = BitmapShader(it.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setTranslate(it.left, it.top) })
+          }
+        }
+      }
+      if (down || boost) light = picture("lens:$down:$on") { lens(cap, down, on, active) }
+      face = picture("face:$down:$on", faceBounds) { plunger(cap, label().takeUnless { legendsHidden }, down, on, active) }
+    }
 
     override fun onDraw(c: Canvas) {
-      val key = geometry.big.getOrNull(i) ?: return
-      if (scale <= 0f) return
-      c.translate(-left.toFloat(), -top.toFloat())
-      val button = key.button; val down = i in bigDown; val time = now()
-      if (button.look != CockpitButton.Look.TIRE && button.look != CockpitButton.Look.BOOST)
-        return drawSprite(c, sprite("big:$i:$down", key.rect.rect(), 16f) { cv, pen -> paintCapKey(cv, pen, key, down) })
-      val charge = instruments.charge?.get(button.index)
-      val seconds = ((time - spunAt) / 1000.0).coerceIn(0.0, .05); spunAt = time
-      burning = button.look == CockpitButton.Look.BOOST && button.burns(burning, down, charge)
-      speed = if (ValueAnimator.areAnimatorsEnabled()) CockpitButton.spinSpeed(button.look, speed, if (button.look == CockpitButton.Look.TIRE) down else burning, seconds) else 0.0
-      angle = (angle + speed * seconds) % 360
-      val word = button.label.takeUnless { legendsHidden }
-      if (button.look == CockpitButton.Look.TIRE) {
-        drawSprite(c, picture(key, "tire:$down", 122f, down) { cv, pen -> CockpitPaint.tire(cv, pen, down) })
-        moved(c, key, down, angle.toFloat()) { drawSprite(c, picture(key, "wheel", 96f, paint = CockpitPaint::tireWheel)) }
-        drawSprite(c, picture(key, "tire-over:$down", 122f, down) { cv, pen -> CockpitPaint.tireOver(cv, pen, word, down) })
-        if (down) drawSmoke(c, key, time)
-      } else {
-        val ready = button.ready(charge); val burning = burning
-        val lit = ((charge ?: 1.0) * CockpitPaint.LIGHTS).roundToInt()
-        drawSprite(c, picture(key, "boost:$down:$burning", if (burning) CockpitPaint.REACH else 122f, down) { cv, pen -> CockpitPaint.boost(cv, pen, down, burning) })
-        drawSprite(c, picture(key, "boost-base:$down:$ready", 100f, down) { cv, pen -> CockpitPaint.boostBase(cv, pen, ready) })
-        if (lit > 0) picture(key, "lights:$down:$ready", 106f, down) { cv, pen -> CockpitPaint.chargeLights(cv, pen, ready) }?.let { drawLights(c, key, it, lit, down) }
-        moved(c, key, down, angle.toFloat()) { drawSprite(c, picture(key, "blades:$ready", 72f) { cv, pen -> CockpitPaint.blades(cv, pen, ready) }) }
-        if (burning) moved(c, key, true, size = CockpitPaint.flameAt(time)) { drawSprite(c, picture(key, "flame", 72f, paint = CockpitPaint::flame)) }
-        drawSprite(c, picture(key, "boost-over:$down:$ready:$burning:${charge != null}", 122f, down) { cv, pen -> CockpitPaint.boostOver(cv, pen, word, if (charge == null) 0f else button.needs.toFloat(), ready, burning) })
+      if (unit <= 0f) return
+      val time = now()
+      if (!drawn || !ValueAnimator.areAnimatorsEnabled()) {
+        motion.set(button, motion.down, motion.charge, time, false)
+        drawn = true
       }
-      if (speed > 0 && isShown) postInvalidateOnAnimation()
+      c.translate(-left.toFloat(), -top.toFloat())
+      if (face == null) pictures()
+      drawSprite(c, ring)
+      track?.let { drawCharge(c, it, motion.fill(time)) }
+      drawSprite(c, light)
+      val depth = motion.depth(time)
+      val endpoint = if (motion.down) 1f else 0f
+      if (depth != endpoint) {
+        val k = cap.face(depth) / cap.face(endpoint)
+        c.translate(0f, (CockpitPaint.capY(depth) - CockpitPaint.capY(endpoint)) * unit)
+        c.scale(k, k, at.x * scale, at.y * scale + CockpitPaint.capY(endpoint) * unit)
+      }
+      drawSprite(c, face)
+      if (motion.moving(time) && isShown) postInvalidateOnAnimation()
     }
 
-    /** A picture of a part of this button that reaches [reach] of its own units from the middle, painted for a button that is [held] down or at rest. */
-    private fun picture(key: BigKey, name: String, reach: Float, held: Boolean = false, paint: (Canvas, Pen) -> Unit): Sprite? {
-      val r = key.r * reach / 100
-      return sprite("big:$i:$name", RectF(key.x - r, key.y - r, key.x + r, key.y + r), 2f) { cv, pen -> paint(cv, CockpitPaint.pen(pen, key, held)) }
-    }
-    /** Draws a picture of the button at rest turned about the middle, [size] times as large, and lower while it is held [down]. */
-    private fun moved(c: Canvas, key: BigKey, down: Boolean, turned: Float = 0f, size: Float = 1f, draw: () -> Unit) {
-      val at = view(key.center); val k = size * if (down) CockpitPaint.HELD else 1f
-      c.save()
-      if (down) c.translate(0f, CockpitPaint.SINK * scale)
-      c.rotate(turned, at[0], at[1])
-      c.scale(k, k, at[0], at[1])
-      draw()
-      c.restore()
-    }
-    /** The part of the ring of [all] lights that the charge has reached, cut between two lights. */
-    private fun drawLights(c: Canvas, key: BigKey, all: Sprite, lit: Int, down: Boolean) {
-      if (lit >= CockpitPaint.LIGHTS) return drawSprite(c, all)
-      if (lightsOf !== all.bitmap) {
-        lightsOf = all.bitmap
-        lights.shader = BitmapShader(all.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setTranslate(all.left, all.top) }) }
-      }
-      val at = view(P(key.x, key.y + if (down) CockpitPaint.SINK else 0f)); val r = all.bitmap.width / 2f
-      c.drawArc(at[0] - r, at[1] - r, at[0] + r, at[1] + r, 90f, lit * 360f / CockpitPaint.LIGHTS, true, lights)
-    }
-    /** Smoke off the tread while it slides. */
-    private fun drawSmoke(c: Canvas, key: BigKey, time: Long) {
-      val puff = picture(key, "puff", CockpitPaint.PUFF, paint = CockpitPaint::puff) ?: return
-      val unit = key.r / 100 * scale * CockpitPaint.HELD
-      for (n in 0 until CockpitPaint.PUFFS) {
-        val (x, y, r, strength) = CockpitPaint.puffAt(n, time)
+    private fun drawCharge(c: Canvas, full: Sprite, fill: Float) {
+      if (fill <= 0f) return
+      if (fill >= 1f) return drawSprite(c, full)
+      val x = at.x * scale
+      val y = at.y * scale + CockpitPaint.COLLAR_Y * unit
+      val r = 96 * unit
+      val sweep = CockpitPaint.ARC_SWEEP * fill
+      // Include the halo before the start. Reuse the halo beyond the full track's tip
+      // at the moving end too, so the sector never cuts a hard edge through the blur.
+      c.drawArc(x - r, y - r, x + r, y + r, CockpitPaint.ARC_START - 12, 12 + sweep, true, arc)
+      if (motion.lit) {
         c.save()
-        c.translate(x * unit, y * unit)
-        moved(c, key, true, size = r / CockpitPaint.PUFF) { drawSprite(c, puff, alpha = (strength * 255).roundToInt()) }
+        c.rotate(sweep - CockpitPaint.ARC_SWEEP, x, y)
+        c.drawArc(x - r, y - r, x + r, y + r, CockpitPaint.dial(1f), 12f, true, arc)
         c.restore()
       }
     }
-    /** Its place on the surface, with room for its light and its smoke. */
-    fun placeKey() {
-      val key = geometry.big.getOrNull(i) ?: return
-      val r = key.r * CockpitPaint.REACH / 100
-      val box = RectF(key.x - r, key.y - r, key.x + r, key.y + r).also { mapping.mapRect(it) }
-      place(this, box.left.toInt(), box.top.toInt(), box.width().toInt() + 1, box.height().toInt() + 1)
-    }
   }
+
   /** A at the bottom, B at the bottom or the four shapes, as on the pad. */
   var labelSet = FaceLabelSet.CLASSIC
     set(value) {
@@ -906,7 +961,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       }
     }
   /** Theme colour position (north, east, south, west) for a standard button index. */
-  fun colourPosition(index: Int) = intArrayOf(2, 1, 3, 0)[index]
+  fun colourPosition(index: Int) = FaceButtonLabels.colourPosition(index)
   /** The key that plays on the last computer from the home (the menus' accept key: the bottom one
    *  unless B is printed there), as this controller paints it, for the LCD to draw. */
   open val playKey: LCDKey? get() {
@@ -916,6 +971,15 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   var onInput: (Controls) -> Unit = {}
   protected var inputAt: Double? = null
   var onMenu: () -> Unit = {}
+  var onPractice: () -> Unit = {}
+  var offersPractice = false
+    set(value) {
+      if (field == value) return
+      field = value
+      scanChanged()
+      invalidate()
+      sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
   /** The key that says DISCONNECT ([selectDisconnects]). It is the phone's own, which no game's button is. */
   var onDisconnect: () -> Unit = {}
 
@@ -927,10 +991,10 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   private var geometryCache: SurfaceLayout? = null
   internal val geometry: SurfaceLayout
     get() = geometryCache?.takeIf { it.fit == fit && it.mode == mode && it.lock == max(10.0, settings.wheelRange / 2).toFloat() && it.gasStays == settings.gasStays && it.cockpit == cockpit }
-      ?: SurfaceLayout(fit, mode, max(10.0, settings.wheelRange / 2).toFloat(), settings.gasStays, cockpit).also { geometryCache = it }
+      ?: SurfaceLayout(fit, mode, max(10.0, settings.wheelRange / 2).toFloat(), settings.gasStays, cockpit, selectCloses).also { geometryCache = it }
   var selectCloses = false
     set(value) {
-      if (field != value) { field = value; clearSprites(); redraw(); sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
+      if (field != value) { field = value; clearSprites(); refreshGeometry(); redraw(); scanChanged(); sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
     }
   var selectDisconnects = false
     set(value) {
@@ -963,6 +1027,18 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     val glow = scanGlow
     val light = sprite("scan-ring:${r.left},${r.top},${r.right},${r.bottom}:$glow", r, Kit.scanRingMargin(glow), "scan-ring", keep = 1) { cv, pen -> Kit.scanRingLight(cv, pen, ring, glow) }
     drawSprite(c, light, alpha = (Kit.scanRingAlpha(now()) * 255).roundToInt())
+    if (offersPractice) {
+      val remote = this is RemoteSurface
+      val area = if (remote) (this as RemoteSurface).remoteLayout.motionKey.rect() else geometry.ends.getOrNull(1)?.rect()
+      if (area != null) {
+        val margin = if (remote) 3f else 4f
+        area.inset(-margin, -margin)
+        val lightKey = sprite("practice-ring", area, Kit.scanRingMargin(glow)) { cv, pen ->
+          PracticeKey.light(cv, pen, Kit.rect(area, if (remote) area.height() / 2 else 19f), glow)
+        }
+        drawSprite(c, lightKey, alpha = PracticeKey.alpha(now()))
+      }
+    }
     if (ValueAnimator.areAnimatorsEnabled() && isShown) postInvalidateOnAnimation()
   }
   protected var scale = 1f
@@ -1035,7 +1111,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   /** Redraws the surface and every part (a new finish, effects, labels or mapping). */
   protected fun redraw() {
     invalidate()
-    parts.forEach { it.invalidate() }
+    parts.forEach { if (it is BigKeyPart) it.sync() else it.invalidate() }
   }
 
   /**
@@ -1056,6 +1132,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
   private val recent = HashMap<String, ArrayDeque<String>>()
 
   protected fun clearSprites() {
+    parts.forEach { if (it is BigKeyPart) it.clearPictures() }
     sprites.values.forEach { it.bitmap.recycle() }
     sprites.clear()
     recent.clear()
@@ -1118,9 +1195,12 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       redraw()
     }
     val g = RectF(glass).also { mapping.mapRect(it) }
-    place(screen, g.left.toInt(), g.top.toInt(), g.width().toInt(), g.height().toInt())
+    if (selectCloses) place(screen, g.left.roundToInt(), g.top.roundToInt(), g.width().roundToInt(), g.height().roundToInt())
+    else place(screen, g.left.toInt(), g.top.toInt(), g.width().toInt(), g.height().toInt())
     layoutParts()
-    bigParts.forEach { it.placeKey() }
+    engine?.placeKey(geometry.start, CockpitPaint.ENGINE, cockpit != null && !selectCloses)
+    regularFire?.placeKey(geometry.fire, CockpitPaint.FLIGHT_FIRE, cockpit == null)
+    geometry.big.forEachIndexed { i, key -> bigParts[i].placeKey(key.center, key.r) }
   }
 
   /** The wheel's range, its gas and a game's own buttons reshape it even when the screen's size is unchanged. */
@@ -1221,11 +1301,14 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
     postDelayed({ touchUp(finger, at, cancelled = false) }, 160)
   }
   /** SELECT, which a game's own dash does not have, and START. One of them says DISCONNECT while the game is gone. */
+  internal fun endItem(id: String, i: Int, rect: RectF) = if (i == 1 && offersPractice)
+    AccessItem(tr("Practice"), "controller.practice", rect) { onPractice() }
+  else keyItem(if (i == 0) "L" else "R", if (i == 0) "$id.l" else "$id.r", rect, SurfaceTarget.End(i))
   internal fun selectAndStart(id: String, dash: List<DesignRect>): List<AccessItem> {
-    val own = cockpit != null
+    val own = cockpit != null && !selectCloses
     val start = keyItem(if (own && selectDisconnects) tr("Disconnect") else if (scansOnSelect) tr("Enter code") else tr("Start"), "$id.start", dash[2].rect(),
       if (own && selectDisconnects) SurfaceTarget.Leave else SurfaceTarget.Start)
-    return if (own) listOf(start) else listOf(keyItem(if (selectDisconnects) tr("Disconnect") else if (selectCloses) tr("Close practice") else if (scanning) tr("Scan QR code") else tr("Select"),
+    return if (own) listOf(start) else listOf(keyItem(if (selectDisconnects) tr("Disconnect") else if (selectCloses) tr("Back") else if (scanning) tr("Scan QR code") else tr("Select"),
       "$id.select", dash[1].rect(), if (selectDisconnects) SurfaceTarget.Leave else SurfaceTarget.Select), start)
   }
   /** The D-pad of the wheel and the flight stick, one item a direction as on the gamepad: a screen
@@ -1269,6 +1352,7 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
       info.packageName = context.packageName
       info.className = if (item.adjustable) android.widget.SeekBar::class.java.name else Button::class.java.name
       info.contentDescription = item.label
+      if (item.name == "controller.practice") info.hintText = tr("Small games on this phone")
       info.viewIdResourceName = item.name
       info.isClickable = true
       info.isScrollable = item.adjustable
@@ -1307,10 +1391,4 @@ abstract class DrawnSurface(context: Context) : FrameLayout(context) {
 
   private val nodes = Nodes()
   override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodes
-
-  private companion object {
-    /** How much of a big button's radius its cap takes: FIRE's stands in its guard, a plain one in its well. */
-    const val FIRE_CAP = .84f
-    const val PLAIN_CAP = .9f
-  }
 }

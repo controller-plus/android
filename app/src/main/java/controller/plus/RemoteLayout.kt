@@ -50,7 +50,7 @@ class RemotePreferences(context: Context) {
 
 /** Public browser Remote geometry, in logical units. Shell insets follow remote.css. */
 class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(width>height)24f else 20f, val top: Float = 12f,
-  safeRight: Float = width - if(width>height)24f else 20f, val bottom: Float = height - 12f, val config: RemoteConfig = RemoteConfig()) {
+  safeRight: Float = width - if(width>height)24f else 20f, val bottom: Float = height - 12f, val config: RemoteConfig = RemoteConfig(), practiceScale: Float? = null) {
   companion object {
     /** The sculpted body in a box of [w] by [h], as the browser page draws it (`remoteOutline`): where it starts,
      *  then a line (2 numbers), a quadratic curve (4) or a cubic curve (6) at a time. Its waist leaves the thumb
@@ -97,20 +97,39 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
   private data class Placement(val packed:Pack,val scale:Float,val deckX:Float,val deckY:Float,val railX:Float,val railWidth:Float,val aimHeight:Float)
   private val headerTop=if(wide)10f else 14f
   private val headerHeight=if(h<600)100f else 104f
-  private val buttonRowTop=headerTop+headerHeight+8
+  private val sideTriggers = if (wide && trigger) listOf(
+    pack(if (h < 330) 150f else 92f, if (h < 330) 58f else 138f, high = true),
+    pack(104f,120f,true,high=true), pack(118f,104f,true,high=true),
+    pack(150f,30f,true,high=true), pack(154f,22f,true,high=true),
+  ) else emptyList()
+  private val rail = if (!wide) w - 52 else run {
+    val normal = min(450f, max(234f, w * .45f))
+    // A short sideways Remote can yield some of its screen rail to keep A at least 100 across.
+    val least = 100 / sizeA
+    val deck = if (practiceScale != null) sideTriggers.filter { it.height * least <= h - 64 }.minOfOrNull { it.width } else null
+    if (deck == null) normal else min(normal, w - 58 - deck * least)
+  }
+  private val railLeft = if (wide && config.hand == "left") w - 26 - rail else 26f
+  private val display = practiceScale?.let {
+    val footer = if (wide) 14f else 14 + 230 * 100 / 150f + 38
+    PracticeDisplay(left + railLeft + rail / 2, top + headerTop, rail - 14,
+      h - headerTop - 14 - 8 - 44 - footer, it, 7f, 7f, 160, 144)
+  }
+  private val buttonRowTop = (display?.bezel?.bottom?.minus(top) ?: (headerTop + headerHeight)) + 8
+  private val deckTop = display?.let { buttonRowTop + 44 + 14 }
   private val aimTop=buttonRowTop+44+8
   private fun arrange():Placement {
-    var scale=min(1.24f,min(w/330,h/760))
+    var scale=if (display != null) 1.24f else min(1.24f,min(w/330,h/760))
     var aimHeight=if(wide)min(320f,h-aimTop-12)else min(290f,max(144f,h*.30f))
     val sign=if(config.hand=="left")-1 else 1
     if(wide) {
-      val railWidth=min(450f,max(234f,w*.45f))
+      val railWidth=rail
       val portraitWidth=min(520f,h-16)
-      val minimumScale=44f/if(config.buttons==2)80f else if(config.stick)108f else 124f
+      val minimumScale=if (display != null) 100f/sizeA else 44f/if(config.buttons==2)80f else if(config.stick)108f else 124f
       val portraitScale=max(minimumScale,RemoteLayout(portraitWidth,w+24,0f,0f,portraitWidth,w+24,config).scale)
-      val candidates=if(trigger)mutableListOf(pack(if(h<330)150f else 92f,if(h<330)58f else 138f,high=true))
-        else mutableListOf(pack(if(h<330)132f else 82f,if(h<330)58f else 132f,!(config.stick&&h<330&&config.buttons==2)))
-      for((x,y)in if(trigger)listOf(104f to 120f,118f to 104f,150f to 30f,154f to 22f)else listOf(96f to 112f,110f to 100f,136f to 32f,140f to 24f))candidates.add(pack(x,y,true,high=trigger))
+      val candidates = if (trigger) sideTriggers.toMutableList() else mutableListOf(
+        pack(if(h<330)132f else 82f,if(h<330)58f else 132f,!(config.stick&&h<330&&config.buttons==2)),
+        pack(96f,112f,true), pack(110f,100f,true), pack(136f,32f,true), pack(140f,24f,true))
       if(config.stick)candidates.add(pack(68f,107f,true))
       if(config.stick&&config.buttons==2){candidates.add(pack(86f,93f,true,"short"));candidates.add(pack(70f,106f,true,"narrow"))}
       if(config.stick){candidates.add(pack(136f,32f));candidates.add(pack(140f,24f))}
@@ -124,13 +143,13 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
       return Placement(packed,scale,if(trigger)(if(config.hand=="right")areaRight-packed.width*scale else areaLeft)else (areaLeft+areaRight-packed.width*scale)/2,
         if(trigger)min(12f,(h-packed.height*scale)/2)else (h-packed.height*scale)/2,railX,railWidth,aimHeight)
     }
-    val availableBottom=h-if(h>=650)72 else 38
+    val availableBottom=h-if(h>=650 && (deckTop == null || h-deckTop > 260))72 else 38
     val candidates=if(trigger)mutableListOf(pack(92f,138f),pack(104f,120f),pack(118f,104f),pack(150f,30f),pack(154f,22f))
       else if(config.buttons==2)mutableListOf(pack(82f,132f),pack(96f,112f),pack(110f,100f),pack(136f,32f),pack(140f,24f))else mutableListOf(pack(0f,0f))
     if(config.stick) {candidates.add(pack(82f,132f,true));candidates.add(pack(68f,107f,true))}
     if(config.stick&&config.buttons==2){candidates.add(pack(86f,93f,true,"short"));candidates.add(pack(70f,106f,true,"narrow"))}
     var best:Triple<Pack,Float,Float>?=null
-    for(motionHeight in listOf(aimHeight,128f)) {
+    for(motionHeight in if (deckTop == null) listOf(aimHeight,128f) else listOf(deckTop - aimTop - 14)) {
       for(candidate in candidates) {
         val size=min(scale,min((w-52)/candidate.width,(availableBottom-aimTop-motionHeight-14)/candidate.height))
         if(candidate.controls.minOf {it.size*size}<44)continue
@@ -182,18 +201,19 @@ class RemoteLayout(val width: Float, val height: Float, safeLeft: Float = if(wid
   private val placement=apart?:upright?.placement?:arrange()
   val scale=placement.scale
   private fun box(x:Float,y:Float,width:Float,height:Float)=DesignRect(left+x,top+y,left+x+width,top+y+height)
-  val lcd=if(upright!=null)box(26f+7,upright.headerY+7,w-52-14,upright.headerHeight-14) else box(placement.railX+7,headerTop+7,placement.railWidth-14,headerHeight-14)
-  private val keyRowWidth=if(stickApart)placement.railWidth else max(252f,placement.railWidth)
+  val lcd=display?.glass ?: if(upright!=null)box(26f+7,upright.headerY+7,w-52-14,upright.headerHeight-14) else box(placement.railX+7,headerTop+7,placement.railWidth-14,headerHeight-14)
+  private val keyRowWidth=if(stickApart || display != null)placement.railWidth else max(252f,placement.railWidth)
   private val keyX=if(wide)if(config.hand=="left")placement.railX+placement.railWidth-keyRowWidth else placement.railX else placement.railX-(keyRowWidth-placement.railWidth)/2
-  private val keyWidth=(keyRowWidth-18)/4
+  private val columns = if (display == null) 4 else 3
+  private val keyWidth=(keyRowWidth-6*(columns-1))/columns
   private fun key(index:Int):DesignRect {
     upright?.let {u->
       val keysX=if(config.hand=="right")28+2*u.radius+40 else 26f;val keyW=(w-26-28-2*u.radius-40-8)/2
       return box(keysX+(index%2)*(keyW+8),24+u.radius-48+(index/2)*52f,keyW,44f)
     }
-    val i=if(config.hand=="left")3-index else index;return box(keyX+i*(keyWidth+6),buttonRowTop,keyWidth,44f)
+    val i=if(config.hand=="left")columns-1-index else index;return box(keyX+i*(keyWidth+6),buttonRowTop,keyWidth,44f)
   }
-  val centerKey=key(0);val pageKey=key(1);val motionKey=key(2);val menuKey=key(3)
+  val centerKey=key(0);val pageKey=key(1);val motionKey=key(2);val menuKey=key(columns-1)
   val center=P(centerKey.centerX(),centerKey.centerY());val menu=P(menuKey.centerX(),menuKey.centerY())
   val aim=box(placement.railX,upright?.aimTop?:aimTop,placement.railWidth,placement.aimHeight)
   val notice=lcd
